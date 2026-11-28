@@ -363,8 +363,9 @@ workflows:
           export LISTING_BASE="https://raw.githubusercontent.com/mrnickrushing/crosswind/$REF/"
           export IAP_SCREENSHOT="${LISTING_BASE}docs/appstore/iap_review.png"
           mkdir -p /tmp/cw
-          for f in iap.py capabilities.py gamecenter.py listing.py; do
-            curl -fsSL -o /tmp/cw/$f "${LISTING_BASE}Tools/appstore/$f" || { echo "could not download $f"; exit 1; }
+          # The steps asked for, and iap.py (the others import its helpers): so a new script (status) needs no change here.
+          for f in $(echo iap $STEPS | tr ' ' '\n' | sort -u); do
+            curl -fsSL -o /tmp/cw/$f.py "${LISTING_BASE}Tools/appstore/$f.py" || { echo "could not download $f.py"; exit 1; }
           done
           failed=""
           for s in $STEPS; do
