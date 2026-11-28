@@ -600,6 +600,34 @@ workflows:
           if [ -n "$failed" ]; then echo "SETUP FAILED:$failed"; exit 1; fi
           echo "SETUP done: $STEPS"
 
+  ironclad-gamecenter:
+    name: Ironclad - Game Center only (leaderboards and achievements; nothing else)
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      groups:
+        - ios_credentials
+    scripts:
+      - name: Ironclad Tools/appstore scripts (nothing is submitted for review)
+        script: |
+          set -uo pipefail
+          python3 -m venv /tmp/asc && /tmp/asc/bin/pip install -q pyjwt cryptography
+          REF="${IRONCLAD_REF:-main}"
+          STEPS="gamecenter"      # fixed: this workflow never touches the listing, purchases or capabilities
+          export LISTING_BASE="https://raw.githubusercontent.com/mrnickrushing/ironclad/$REF/"
+          export IAP_SCREENSHOT="${LISTING_BASE}docs/appstore/iap_review.png"
+          mkdir -p /tmp/cw
+          for f in iap.py capabilities.py gamecenter.py listing.py; do
+            curl -fsSL -o /tmp/cw/$f "${LISTING_BASE}Tools/appstore/$f" || { echo "could not download $f"; exit 1; }
+          done
+          failed=""
+          for s in $STEPS; do
+            echo "######## $s"
+            /tmp/asc/bin/python /tmp/cw/$s.py || failed="$failed $s"
+          done
+          if [ -n "$failed" ]; then echo "SETUP FAILED:$failed"; exit 1; fi
+          echo "SETUP done: $STEPS"
+
   ironclad-testflight:
     name: Ironclad - iOS → TestFlight
     max_build_duration: 60
