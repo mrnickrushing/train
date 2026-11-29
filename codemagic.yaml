@@ -628,6 +628,32 @@ workflows:
           if [ -n "$failed" ]; then echo "SETUP FAILED:$failed"; exit 1; fi
           echo "SETUP done: $STEPS"
 
+  ironclad-screenshots:
+    name: Ironclad - store screenshots and the purchase-review picture only (nothing else)
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      groups:
+        - ios_credentials
+    scripts:
+      - name: Ironclad screenshots (nothing is submitted for review)
+        script: |
+          set -uo pipefail
+          python3 -m venv /tmp/asc && /tmp/asc/bin/pip install -q pyjwt cryptography
+          REF="${IRONCLAD_REF:-main}"
+          export LISTING_BASE="https://raw.githubusercontent.com/mrnickrushing/ironclad/$REF/"
+          export IAP_SCREENSHOT="${LISTING_BASE}docs/appstore/iap_review.png"
+          export LISTING_ONLY="screenshots"      # fixed: no text, price, rating or availability changes
+          mkdir -p /tmp/cw
+          for f in iap.py listing.py; do
+            curl -fsSL -o /tmp/cw/$f "${LISTING_BASE}Tools/appstore/$f" || { echo "could not download $f"; exit 1; }
+          done
+          failed=""
+          /tmp/asc/bin/python /tmp/cw/listing.py || failed="$failed listing-screenshots"
+          /tmp/asc/bin/python /tmp/cw/iap.py || failed="$failed iap"
+          if [ -n "$failed" ]; then echo "SCREENSHOTS FAILED:$failed"; exit 1; fi
+          echo "SCREENSHOTS done"
+
   ironclad-testflight:
     name: Ironclad - iOS → TestFlight
     max_build_duration: 60
