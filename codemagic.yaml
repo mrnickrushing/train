@@ -589,7 +589,7 @@ workflows:
           export LISTING_BASE="https://raw.githubusercontent.com/mrnickrushing/ironclad/$REF/"
           export IAP_SCREENSHOT="${LISTING_BASE}docs/appstore/iap_review.png"
           mkdir -p /tmp/cw
-          for f in iap.py capabilities.py gamecenter.py listing.py; do
+          for f in connect.py iap.py capabilities.py gamecenter.py listing.py; do
             curl -fsSL -o /tmp/cw/$f "${LISTING_BASE}Tools/appstore/$f" || { echo "could not download $f"; exit 1; }
           done
           failed=""
@@ -617,7 +617,7 @@ workflows:
           export LISTING_BASE="https://raw.githubusercontent.com/mrnickrushing/ironclad/$REF/"
           export IAP_SCREENSHOT="${LISTING_BASE}docs/appstore/iap_review.png"
           mkdir -p /tmp/cw
-          for f in iap.py capabilities.py gamecenter.py listing.py; do
+          for f in connect.py iap.py capabilities.py gamecenter.py listing.py; do
             curl -fsSL -o /tmp/cw/$f "${LISTING_BASE}Tools/appstore/$f" || { echo "could not download $f"; exit 1; }
           done
           failed=""
@@ -645,7 +645,7 @@ workflows:
           export IAP_SCREENSHOT="${LISTING_BASE}docs/appstore/iap_review.png"
           export LISTING_ONLY="screenshots"      # fixed: no text, price, rating or availability changes
           mkdir -p /tmp/cw
-          for f in iap.py listing.py; do
+          for f in connect.py iap.py listing.py; do
             curl -fsSL -o /tmp/cw/$f "${LISTING_BASE}Tools/appstore/$f" || { echo "could not download $f"; exit 1; }
           done
           failed=""
@@ -698,7 +698,7 @@ workflows:
             || { grep -E "error:|error -|Error Domain|No profiles|No signing|failed" /tmp/xcodebuild_archive.log | sort -u | tail -40; exit 1; }
           # The archive is unsigned, so it carries no entitlements and the export would drop them (Sign in
           # with Apple, iCloud key-value storage, Game Center). An ad-hoc signature stamps them on; export re-signs for the
-          # App Store and keeps what the App Store profile allows. (ironclad Editor/IosCapabilities.cs writes the
+          # App Store and keeps what the App Store profile allows. (ironclad Editor/XcodeFinish.cs writes the
           # file with the team and bundle spelled out: an ad-hoc signature doesn't expand $(TeamIdentifierPrefix).)
           if [ -f ios/Ironclad.entitlements ]; then
             APP=$(ls -d /tmp/Ironclad.xcarchive/Products/Applications/*.app)
