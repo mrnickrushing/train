@@ -12,6 +12,9 @@
         "image": "latest",
         "scheme": "IronhorseFrontier",
         "buildConfiguration": "Release"
+      },
+      "env": {
+        "ASC_API_KEY_ID": "B2C75HN47R"
       }
     }
   },

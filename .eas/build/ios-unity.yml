@@ -57,3 +57,21 @@ build:
           credentials: ${ eas.job.secrets.buildCredentials }
     - eas/run_fastlane
     - eas/find_and_upload_build_artifacts
+
+    # Uploads straight from the build Mac: EAS Submit's free queue can wait over an hour, this takes minutes.
+    # Needs the account-wide EAS secrets ASC_API_KEY_P8 (file) and ASC_API_ISSUER_ID; without them it is skipped
+    # and `eas submit -p ios --latest` still works.
+    - run:
+        name: Upload to TestFlight
+        command: |
+          set -euo pipefail
+          if [ -z "${ASC_API_KEY_P8:-}" ] || [ -z "${ASC_API_KEY_ID:-}" ] || [ -z "${ASC_API_ISSUER_ID:-}" ]; then
+            echo "ASC_API_KEY_P8 / ASC_API_KEY_ID / ASC_API_ISSUER_ID not set: skipping the upload (use eas submit)"; exit 0
+          fi
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          cp "$ASC_API_KEY_P8" "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_API_KEY_ID}.p8"
+          IPA="$(find . -name '*.ipa' -not -path './node_modules/*' | head -1)"
+          test -n "$IPA" || { echo "no .ipa found"; exit 1; }
+          ls -lh "$IPA"
+          xcrun altool --upload-app -f "$IPA" -t ios --apiKey "$ASC_API_KEY_ID" --apiIssuer "$ASC_API_ISSUER_ID"
+          rm -f "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_API_KEY_ID}.p8"
