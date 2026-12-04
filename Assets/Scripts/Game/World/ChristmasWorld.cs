@@ -15,6 +15,8 @@ namespace Ironhorse.Game
 
         ParticleSystem _snow;
         GameObject _tree;
+        GameObject _twinkle;
+        float _twinkleAt;
         bool _on;
         float _check;
         float _cover;
@@ -38,6 +40,12 @@ namespace Ironhorse.Game
                 Shader.SetGlobalFloat("_SnowCover", _cover);
             }
             if (_snow != null && CameraRig.Instance != null) FollowCamera();
+            // Half the fairy lights blink off now and then: a slow, uneven twinkle.
+            if (_twinkle != null && Time.unscaledTime >= _twinkleAt)
+            {
+                _twinkle.SetActive(!_twinkle.activeSelf);
+                _twinkleAt = Time.unscaledTime + (_twinkle.activeSelf ? Random.Range(0.6f, 1.6f) : Random.Range(0.25f, 0.5f));
+            }
         }
 
         void OnDestroy() { Shader.SetGlobalFloat("_SnowCover", 0); }
@@ -151,10 +159,56 @@ namespace Ironhorse.Game
             var art = ModelRegistry.Spawn(ModelRegistry.Buildings, "xmas_tree", root.transform);
             if (art == null) ProceduralTree(root.transform);
             root.transform.rotation = Quaternion.Euler(0, 200, 0); // the model's own root keeps its import rotation
+            if (art != null) FairyLights(art, root.transform);
             // A warm glow from the lights after dark, and the star.
             NightLights.Attach(root.transform, new Vector3(0, 5, 0), LightType.Point, 16, 6, NightLights.Warm);
             NightLights.Attach(root.transform, new Vector3(0, 13.5f, 0), LightType.Point, 10, 4, new Color(1f, 0.85f, 0.4f));
             return root;
+        }
+
+        /// <summary>
+        /// Strings of bulbs spiralling down the modelled tree, set on its foliage (rays against a temporary mesh
+        /// collider). Glow vertices (MeshBuilder.Glow) light up after dusk with _NightGlow; by day they read as
+        /// small coloured baubles. Every other bulb goes in a second mesh that the Update loop blinks.
+        /// </summary>
+        void FairyLights(GameObject art, Transform root)
+        {
+            var b = ModelRegistry.RendererBounds(art);
+            var cols = new System.Collections.Generic.List<MeshCollider>();
+            foreach (var mf in art.GetComponentsInChildren<MeshFilter>())
+            {
+                if (mf.sharedMesh == null) continue;
+                var c = mf.gameObject.AddComponent<MeshCollider>();
+                c.sharedMesh = mf.sharedMesh;
+                cols.Add(c);
+            }
+            Physics.SyncTransforms();
+            var sets = new[] { new MeshBuilder(), new MeshBuilder() };
+            Color[] bulbs = { new Color(1f, 0.85f, 0.55f), new Color(1f, 0.25f, 0.2f), new Color(1f, 0.75f, 0.2f), new Color(0.35f, 0.6f, 1f), new Color(1f, 0.85f, 0.55f), new Color(0.4f, 1f, 0.5f) };
+            var rng = new System.Random(1225);
+            const int count = 150;
+            const float turns = 7.5f;
+            float r = Mathf.Max(b.extents.x, b.extents.z) + 2f;
+            for (int i = 0; i < count; i++)
+            {
+                float t = i / (count - 1f);
+                float y = Mathf.Lerp(b.min.y + b.size.y * 0.12f, b.max.y - b.size.y * 0.1f, t);
+                float ang = t * turns * Mathf.PI * 2 + (float)rng.NextDouble() * 0.25f;
+                var dir = new Vector3(Mathf.Cos(ang), 0, Mathf.Sin(ang));
+                var ray = new Ray(new Vector3(b.center.x, y, b.center.z) + dir * r, -dir);
+                RaycastHit best = default;
+                bool found = false;
+                foreach (var c in cols)
+                    if (c.Raycast(ray, out var hit, r) && (!found || hit.distance < best.distance)) { best = hit; found = true; }
+                if (!found) continue;
+                var mb = sets[i % 2];
+                mb.Mat(0.5f, 0, true);
+                var local = root.InverseTransformPoint(best.point + best.normal * 0.08f);
+                mb.Box(local, Vector3.one * 0.2f, bulbs[rng.Next(bulbs.Length)]);
+            }
+            foreach (var c in cols) Destroy(c);
+            sets[0].ToObject("Fairy Lights", root, false);
+            _twinkle = sets[1].ToObject("Fairy Lights (twinkle)", root, false);
         }
 
         /// <summary>Stand-in until the modelled tree is imported: stacked cones, baubles and a gold star.</summary>

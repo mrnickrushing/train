@@ -57,6 +57,10 @@ namespace Ironhorse.Game
             if (albedo != null && template != null)
             {
                 m = new Material(template) { name = id };
+                // Scenery takes the snow in December (Ironhorse/ArtLit: URP Lit's lighting plus _SnowCover);
+                // vehicles and people keep URP Lit.
+                float snow = SnowFor(category, id);
+                if (snow > 0 && Snowy != null) { m.shader = Snowy; m.SetFloat("_Snow", snow); }
                 m.SetTexture("_BaseMap", albedo);
                 m.SetColor("_BaseColor", new Color(1.14f, 1.1f, 1.04f)); // AI albedo maps run a bit dark next to the sunlit world
                 // Per-model corrections: the boulders' sandstone came out hot orange in the sun, and the new lumber
@@ -85,6 +89,25 @@ namespace Ironhorse.Game
             }
             _mats[key] = m;
             return m;
+        }
+
+        static Shader _snowy;
+        static bool _snowyLooked;
+        static Shader Snowy
+        {
+            get
+            {
+                if (!_snowyLooked) { _snowyLooked = true; _snowy = Shader.Find("Ironhorse/ArtLit"); if (_snowy != null && !_snowy.isSupported) _snowy = null; }
+                return _snowy;
+            }
+        }
+
+        /// <summary>How much snow a model's upward faces take (0: none).</summary>
+        static float SnowFor(string category, string id)
+        {
+            if (category == Buildings) return id == "xmas_tree" ? 0.5f : 1f;
+            if (category == "Props" || category == "Trees") return 0.9f;
+            return 0;
         }
 
         /// <summary>World-space bounds of all renderers under a model.</summary>
