@@ -99,6 +99,54 @@ namespace Ironhorse.EditorTools
                 PlayerSettings.iOS.SetLaunchScreenImage(launch, iOSLaunchScreenImageType.iPadImage);
             }
             PlayerSettings.SplashScreen.backgroundColor = new Color(0.23f, 0.15f, 0.09f);
+            ApplyAndroidSettings();
+        }
+
+        /// <summary>Google Play: same package name as the iOS bundle id (it can never change once uploaded), 64-bit
+        /// IL2CPP (Play rejects 32-bit-only and Mono builds), the API level Play requires for new apps and updates.</summary>
+        public const int AndroidTargetApi = 36, AndroidMinApi = 24;
+
+        public static void ApplyAndroidSettings()
+        {
+            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, BundleId);
+            PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
+            PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.Android, ManagedStrippingLevel.Low);
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            PlayerSettings.Android.minSdkVersion = (AndroidSdkVersions)AndroidMinApi;
+            PlayerSettings.Android.targetSdkVersion = (AndroidSdkVersions)AndroidTargetApi;
+            PlayerSettings.Android.preferredInstallLocation = AndroidPreferredInstallLocation.Auto;
+            PlayerSettings.Android.androidIsGame = true;
+            PlayerSettings.Android.startInFullscreen = true;
+            PlayerSettings.Android.renderOutsideSafeArea = false;
+            PlayerSettings.Android.minAspectRatio = 1f;
+            PlayerSettings.Android.resizeableActivity = true; // tablets, foldables, Android 16's large-screen rules
+            PlayerSettings.Android.defaultWindowWidth = 1920; PlayerSettings.Android.defaultWindowHeight = 1080;
+            PlayerSettings.Android.applicationEntry = AndroidApplicationEntry.Activity; // AdMob and RevenueCat expect the classic activity
+            // Assets/Plugins/Android/AndroidManifest.xml adds the ironhorse:// deep link and POST_NOTIFICATIONS.
+            var so = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset")[0]);
+            var custom = so.FindProperty("useCustomMainManifest");
+            if (custom != null && !custom.boolValue) { custom.boolValue = true; so.ApplyModifiedProperties(); }
+            RegisterNotificationIcon();
+        }
+
+        /// <summary>The white locomotive silhouette Android shows in the status bar for reminders (Reminders.cs: "icon_0").</summary>
+        public const string NotificationIcon = "Assets/Art/notification_small.png";
+
+        static void RegisterNotificationIcon()
+        {
+            var imp = AssetImporter.GetAtPath(NotificationIcon) as TextureImporter;
+            if (imp == null) return;
+            if (!imp.isReadable || imp.textureCompression != TextureImporterCompression.Uncompressed || imp.mipmapEnabled)
+            {
+                imp.textureType = TextureImporterType.Default;
+                imp.isReadable = true; imp.mipmapEnabled = false; imp.alphaIsTransparency = true;
+                imp.npotScale = TextureImporterNPOTScale.None;
+                imp.textureCompression = TextureImporterCompression.Uncompressed;
+                imp.SaveAndReimport();
+            }
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(NotificationIcon);
+            Unity.Notifications.NotificationSettings.AndroidSettings.RemoveDrawableResource("icon_0");
+            Unity.Notifications.NotificationSettings.AndroidSettings.AddDrawableResource("icon_0", tex, Unity.Notifications.NotificationIconType.Small);
         }
     }
 
@@ -142,6 +190,31 @@ namespace Ironhorse.EditorTools
             }
             var icon = AssetDatabase.LoadAssetAtPath<Texture2D>(Path_);
             if (icon != null) PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
+            if (icon != null) AndroidIcons(icon);
+        }
+
+        /// <summary>Android 8+ launchers mask "adaptive" icons into their own shape (a plain icon is shrunk onto a white
+        /// disc): the key art is the background layer (the centre two thirds show), over it a transparent foreground.
+        /// Round icons (Android 7.1) use the art as it is. Kinds are found by name so the Editor assembly needs no
+        /// reference to the Android module.</summary>
+        static void AndroidIcons(Texture2D art)
+        {
+            var target = NamedBuildTarget.Android;
+            var fg = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/AppIconForeground.png");
+            foreach (var kind in PlayerSettings.GetSupportedIconKindsForPlatform(BuildTargetGroup.Android))
+            {
+                string name = kind.ToString(); // e.g. "Adaptive (API 26)", "Round (API 25)", "Legacy"
+                bool adaptive = name.Contains("Adaptive");
+                if (!adaptive && !name.Contains("Round") && !name.Contains("Legacy")) continue;
+                var icons = PlayerSettings.GetPlatformIcons(target, kind);
+                foreach (var ic in icons)
+                {
+                    if (adaptive) { ic.SetTexture(art, 0); if (fg != null) ic.SetTexture(fg, 1); }
+                    else ic.SetTexture(art, 0);
+                }
+                PlayerSettings.SetPlatformIcons(target, kind, icons);
+                Debug.Log("[Ironhorse] Android icons: " + name + " x" + icons.Length);
+            }
         }
     }
 }

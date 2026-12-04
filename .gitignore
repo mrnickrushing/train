@@ -40,3 +40,4 @@ Tools/**/obj/
 # AI art working files (concepts, raw GLBs; large)
 /art-src/
 __pycache__/
+/android/

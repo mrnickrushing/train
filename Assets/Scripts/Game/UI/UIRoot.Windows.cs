@@ -141,9 +141,12 @@ namespace Ironhorse.Game
                 UIKit.Stretch(panel.gameObject);
                 Stack(panel.gameObject, 18, new RectOffset(30, 30, 30, 30), TextAnchor.MiddleCenter);
                 T(panel.transform, "Delete your account and data?", 56, BBad, TextAnchor.MiddleCenter, true);
-                T(panel.transform, "This signs you out of Sign in with Apple, unlinks your purchases from your Apple ID and erases your railroad, coins and nuggets on this device. "
+                bool android = Application.platform == RuntimePlatform.Android;
+                T(panel.transform, (android ? "This erases your railroad, coins and nuggets on this device. "
+                    : "This signs you out of Sign in with Apple, unlinks your purchases from your Apple ID and erases your railroad, coins and nuggets on this device. ")
                     + "Ironhorse Frontier keeps no data on its own servers. One-time purchases such as the Big Tender come back with Restore purchases. This cannot be undone.", 32, Color.white, TextAnchor.MiddleCenter, false, UIKit.Heading);
-                T(panel.transform, "To also remove the app from your Apple ID: iPhone Settings › your name › Sign in with Apple.", 28, BLabel, TextAnchor.MiddleCenter, false, UIKit.Heading);
+                if (!android)
+                    T(panel.transform, "To also remove the app from your Apple ID: iPhone Settings › your name › Sign in with Apple.", 28, BLabel, TextAnchor.MiddleCenter, false, UIKit.Heading);
                 Flex(panel.transform);
                 var row = HBox(panel.transform, 24, 0, TextAnchor.MiddleCenter, -1, 100);
                 Big(row.transform, "Keep my account", UIKit.Green, () => CloseWindow(), 420, 96, true, 40);

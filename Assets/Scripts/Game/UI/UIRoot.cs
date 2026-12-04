@@ -112,6 +112,8 @@ namespace Ironhorse.Game
 
         void Update()
         {
+            // Android's back button (Escape on a keyboard): closes the top popup, then the open window.
+            if (Input.GetKeyDown(KeyCode.Escape)) Back();
             bool wasDirty = _dirty;
             if (_dirty)
             {
@@ -662,6 +664,29 @@ namespace Ironhorse.Game
         }
 
         public bool WindowOpen { get { return _window != null; } }
+
+        /// <summary>Back: presses the Close button of the topmost popup (or its dim backdrop, when tapping outside closes
+        /// it), else of the open window. Popups without a way out (the coach, a celebration playing) stay.</summary>
+        public void Back()
+        {
+            for (int i = _popupLayer.childCount - 1; i >= 0; i--)
+            {
+                var top = _popupLayer.GetChild(i);
+                if (!top.gameObject.activeInHierarchy) continue;
+                PressClose(top);
+                return;
+            }
+            if (_window != null && !PressClose(_window.transform)) CloseWindow();
+        }
+
+        static bool PressClose(Transform root)
+        {
+            foreach (var b in root.GetComponentsInChildren<Button>())
+                if (b.name == "Close" && b.interactable) { b.onClick.Invoke(); return true; }
+            var dim = root.GetComponent<Button>();
+            if (dim != null && dim.interactable) { dim.onClick.Invoke(); return true; }
+            return false;
+        }
 
         /// <summary>A full-body character standing at the right edge of the open sheet, in front of the frame.</summary>
         void WindowFigure(string art)

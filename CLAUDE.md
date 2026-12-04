@@ -169,6 +169,19 @@ raycast, string lights on the eaves of every building model in `ModelRegistry.Li
 buildings, props and trees (URP Lit's lighting plus snow on faces open to the sky; `SnowFor` sets how much per category);
 locomotives, wagons and people stay on URP Lit. Music: `Resources/Audio/music_christmas.ogg` replaces `music` during the season.
 
+## Android (Google Play)
+
+`Tools/android-build.sh` builds the signed App Bundle (`android/ironhorse.aab`) with Unity in **batch mode** from a second
+worktree (`git worktree add ../train-android`; the project must not be open in an Editor), so the main Editor stays on iOS.
+Batch mode matters: the AdMob plugin runs the dependency resolver before every Android build and it asks with a dialog.
+The upload key lives outside the repo in `~/.android-keys/ironhorse-upload.{jks,properties}`; `BuildScript.BuildAndroid`
+reads it from the environment and clears it from ProjectSettings afterwards. Version code = commit count.
+`ProjectSetup.ApplyAndroidSettings`: same package as the iOS bundle id, IL2CPP ARM64, API 24-36, Activity entry, adaptive
+icon from the key art. `Assets/Plugins/Android/AndroidManifest.xml` adds the `ironhorse://` link and POST_NOTIFICATIONS and
+removes AdMob's advertising-ID permissions (non-personalised adverts only; Play's Advertising ID answer is "No").
+Android branches: RevenueCat `goog_` key, AdMob Android units, `Reminders` (channel + permission), `Haptics`
+(performHapticFeedback), back button (`UIRoot.Back`: top popup's Close, else the window), Apple-only rows hidden.
+
 ## Deep links
 
 `ironhorse://christmas[/advent|wishes|market]` and `ironhorse://shop` (`UI/UIRoot.Links.cs`, scheme registered in
