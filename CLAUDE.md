@@ -177,7 +177,8 @@ Batch mode matters: the AdMob plugin runs the dependency resolver before every A
 The upload key lives outside the repo in `~/.android-keys/ironhorse-upload.{jks,properties}`; `BuildScript.BuildAndroid`
 reads it from the environment and clears it from ProjectSettings afterwards. Version code = commit count.
 `ProjectSetup.ApplyAndroidSettings`: same package as the iOS bundle id, IL2CPP ARM64, API 24-36, Activity entry, adaptive
-icon from the key art. `Assets/Plugins/Android/AndroidManifest.xml` adds the `ironhorse://` link and POST_NOTIFICATIONS and
+icon from the key art. The game data ships as an install-time asset pack (`splitApplicationBinary`): Play allows only
+200 MB for the base module (now ~38 MB compressed; the pack ~210 MB). `Assets/Plugins/Android/AndroidManifest.xml` adds the `ironhorse://` link and POST_NOTIFICATIONS and
 removes AdMob's advertising-ID permissions (non-personalised adverts only; Play's Advertising ID answer is "No").
 Android branches: RevenueCat `goog_` key, AdMob Android units, `Reminders` (channel + permission), `Haptics`
 (performHapticFeedback), back button (`UIRoot.Back`: top popup's Close, else the window), Apple-only rows hidden.
