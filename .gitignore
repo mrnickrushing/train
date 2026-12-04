@@ -41,3 +41,4 @@ Tools/**/obj/
 /art-src/
 __pycache__/
 /android/
+node_modules/

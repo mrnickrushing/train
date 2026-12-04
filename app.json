@@ -1,0 +1,31 @@
+{
+  "expo": {
+    "name": "Ironhorse Frontier",
+    "slug": "ironhorse-frontier",
+    "owner": "rushingtechnologies",
+    "version": "1.3",
+    "orientation": "landscape",
+    "platforms": [
+      "ios"
+    ],
+    "ios": {
+      "bundleIdentifier": "com.rushingtech.ironhorsefrontier",
+      "supportsTablet": true,
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "usesAppleSignIn": true,
+      "entitlements": {
+        "com.apple.developer.applesignin": [
+          "Default"
+        ],
+        "com.apple.developer.game-center": true
+      }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "4376b009-c5fc-46db-b08e-8e61d2821d71"
+      }
+    }
+  }
+}

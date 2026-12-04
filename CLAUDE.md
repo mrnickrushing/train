@@ -27,10 +27,13 @@ install it with `dotnet-install.sh --channel 8.0` if `dotnet --list-sdks` lacks 
 
 ## iPhone builds (TestFlight)
 
-`Tools/ios-export.sh` exports the Xcode project from the running Editor (iOS Build Support module,
-local Unity Personal license) and uploads it as the `ios-latest` GitHub release asset; then start the
-Codemagic workflow `ios-testflight` (app **train**), which signs with the App Store Connect API key in
-the Codemagic variable group `ios_credentials` and uploads to TestFlight. See README → "Building for iPhone with Codemagic".
+`Tools/ios-export.sh` exports the Xcode project from the running Editor (iOS Build Support module, local Unity Personal
+license) and uploads it as the `ios-latest` GitHub release asset. Then build, sign and upload with **Expo Build (EAS)**:
+`eas build -p ios --profile production --auto-submit` (project @rushingtechnologies/ironhorse-frontier; the custom
+build `.eas/build/ios-unity.yml` downloads the export, EAS signs it with the project's iOS credentials and submits to
+App Store Connect). `.easignore` keeps the upload to the four EAS files (the Unity project is never sent).
+Codemagic (`codemagic.yaml`, workflow `ios-testflight`, variable group `ios_credentials`) is kept as the fallback but
+no longer started: it costs money per build minute. See README → "Building for iPhone".
 
 ## Before committing
 
