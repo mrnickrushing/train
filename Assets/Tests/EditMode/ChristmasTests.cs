@@ -183,6 +183,27 @@ namespace Ironhorse.Tests
         }
 
         [Test]
+        public void XmasPass_Purchase_OpensThePremiumTrack_Once()
+        {
+            Assert.IsFalse(_s.State.christmas.premium);
+            Assert.IsTrue(_s.GrantPurchase(Catalog.XmasPass, "t1").Ok);
+            Assert.IsTrue(_s.State.christmas.premium);
+            Assert.IsFalse(_s.GrantPurchase(Catalog.XmasPass, "t1").Ok, "same transaction");
+            Assert.IsFalse(_s.GrantPurchase(Catalog.XmasPass, "t2").Ok, "already premium");
+            Assert.IsFalse(_s.BuyXmasPremium().Ok);
+        }
+
+        [Test]
+        public void CanePacks_AddCanes_AndCountTowardTheTier()
+        {
+            Assert.IsTrue(_s.GrantPurchase(Catalog.CanesLarge, "c1").Ok);
+            Assert.AreEqual(Christmas.CanePackLarge, _s.Canes);
+            Assert.AreEqual(Christmas.CanePackLarge / Christmas.CanesPerTier, _s.XmasTier);
+            Assert.IsTrue(_s.GrantPurchase(Catalog.CanesSmall, "c2").Ok);
+            Assert.AreEqual(Christmas.CanePackLarge + Christmas.CanePackSmall, _s.Canes);
+        }
+
+        [Test]
         public void Sleigh_CanBeCaughtOnceADay()
         {
             Assert.IsTrue(_s.SleighReady);

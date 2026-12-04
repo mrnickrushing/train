@@ -157,7 +157,8 @@ everything (`LocalDate`, from `UtcOffsetSeconds`): `ChristmasSeason` (Dec 1-26) 
 State is `State.christmas`, reset when a new year's season starts (`RollChristmas`). Candy canes come from every
 `AddPassXp` (trains, contracts, goods, building), daily jobs, wishes and presents. The 25-tier Christmas Pass has a
 free track (five Evergreen blueprints = the full set) and a premium track for 450 nuggets (the Evergreen Express itself
-at tier 12; a full blueprint set if every platform is taken). Spending canes in the Market never lowers the tier. Also:
+at tier 12; a full blueprint set if every platform is taken). Spending canes in the Market never lowers the tier. Real money: `ironhorse.xmas_pass` ($4.99, the premium track, consumable so it sells again next year) and
+cane packs `ironhorse.canes_150` / `canes_550` ($0.99 / $2.99), all in `Catalog.Products`. Also:
 the advent calendar (missed doors for 10 nuggets or an advert, `AdReward.Advent`), three townsfolk wishes paid in
 goods, and `MapEventKind.Present` gifts in town. The Evergreen is `Seasonal`: never in crates, hidden in the depot outside
 the event unless owned or part-built. UI: `UI/UIRoot.Christmas.cs` (HUD tile beside the bottom bar, board, welcome card
