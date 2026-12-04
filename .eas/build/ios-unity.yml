@@ -21,7 +21,16 @@ build:
           s = open(p, encoding="utf-8").read()
           old = 'name = "Unity-iPhone";'
           assert s.count(old) == 1, "expected exactly one Unity-iPhone app target"
-          open(p, "w", encoding="utf-8").write(s.replace(old, "name = IronhorseFrontier;"))
+          s = s.replace(old, "name = IronhorseFrontier;")
+          # Unity exports the app target asking for a development certificate; EAS signs with the App Store
+          # distribution one. Only the app target's configurations (the ones with entitlements) change.
+          import re
+          def dist(m):
+              b = m.group(0)
+              return b.replace('"iPhone Developer"', '"iPhone Distribution"') if "CODE_SIGN_ENTITLEMENTS" in b else b
+          s, n = re.subn(r"\t\t[0-9A-F]{24} /\* \w+ \*/ = \{\n\t\t\tisa = XCBuildConfiguration;.*?\n\t\t\};\n", dist, s, flags=re.S)
+          assert n >= 4 and '"iPhone Distribution"' in s, "app target build configurations not found"
+          open(p, "w", encoding="utf-8").write(s)
           p = "ios/Unity-iPhone.xcodeproj/xcshareddata/xcschemes/Unity-iPhone.xcscheme"
           s = open(p, encoding="utf-8").read()
           assert 'BlueprintName="Unity-iPhone"' in s
