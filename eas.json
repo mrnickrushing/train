@@ -10,7 +10,7 @@
       "autoIncrement": true,
       "ios": {
         "image": "latest",
-        "scheme": "Unity-iPhone",
+        "scheme": "IronhorseFrontier",
         "buildConfiguration": "Release"
       }
     }
