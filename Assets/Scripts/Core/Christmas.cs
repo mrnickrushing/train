@@ -61,6 +61,9 @@ namespace Ironhorse.Core
         public static int PresentCanes(int level) { return 8 + level / 2; }
         public static int PresentCoins(int level) { return 40 + 20 * level; }
 
+        /// <summary>Candy cane packs (real money): a little over one and four and a half tiers of the pass.</summary>
+        public const int CanePackSmall = 150, CanePackLarge = 550;
+
         /// <summary>Catching Santa's sleigh as it crosses the night sky (once a day).</summary>
         public static Grant SleighReward(int level) { return new Grant { Canes = 40 + level, Coins = 150 + 50 * level, Nuggets = 5 }; }
 

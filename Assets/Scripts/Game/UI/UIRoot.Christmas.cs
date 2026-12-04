@@ -127,9 +127,10 @@ namespace Ironhorse.Game
             if (S.State.christmas.premium) Tag(buy.transform, "PREMIUM ACTIVE", UIKit.Green, 280);
             else if (S.ChristmasActive)
             {
-                Tag(buy.transform, "PREMIUM TRACK", UIKit.Gold, 280);
-                PriceBtn(buy.transform, "Unlock", UIKit.Green, tr => UIKit.NuggetIcon(tr, 44), Fmt.Num(Christmas.PremiumNuggets),
-                    () => { var r = S.BuyXmasPremium(); Result(r, Sfx.LevelUp); if (r.Ok) Celebrations.Instance.Confetti(); }, 320, 86, true, 34);
+                // Real money (App Store, Catalog.XmasPass) or nuggets: the same premium track.
+                Big(buy.transform, "Premium  " + Store.PriceOf(Catalog.XmasPass), UIKit.Green, () => BuyProduct(Catalog.XmasPass), 320, 70, true, 32);
+                PriceBtn(buy.transform, "Unlock", UIKit.Gold, tr => UIKit.NuggetIcon(tr, 38), Fmt.Num(Christmas.PremiumNuggets),
+                    () => { var r = S.BuyXmasPremium(); Result(r, Sfx.LevelUp); if (r.Ok) Celebrations.Instance.Confetti(); }, 320, 60, true, 28);
             }
 
             // Tiers left to right: tier medal, free reward, premium reward.
@@ -392,10 +393,19 @@ namespace Ironhorse.Game
             Stack(panel.gameObject, 12, new RectOffset(18, 18, 14, 16));
             T1(panel.transform, "Spend your candy canes. Spending them never lowers your Christmas Pass tier. Stock lasts until Christmas is over.",
                 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
+            // More canes for real money (App Store consumables).
+            var packs = HBox(panel.transform, 16, 0, TextAnchor.MiddleLeft, -1, 76);
+            var more = T(packs.transform, "More candy canes:", 30, BGold, TextAnchor.MiddleLeft, true);
+            UIKit.Size(more.gameObject, 300, 76);
+            foreach (var (pid, n) in new[] { (Catalog.CanesSmall, Christmas.CanePackSmall), (Catalog.CanesLarge, Christmas.CanePackLarge) })
+            {
+                string id = pid;
+                PriceBtn(packs.transform, Store.PriceOf(id), UIKit.Green, tr => UIKit.Icon(tr, "candy_cane", 46), n.ToString(), () => BuyProduct(id), 330, 72, true, 30);
+            }
             var grid = UIKit.Node("Grid", panel.transform);
             UIKit.Size(grid, -1, -1, 1, 1);
             var gl = grid.AddComponent<GridLayoutGroup>();
-            gl.cellSize = new Vector2(500, 300);
+            gl.cellSize = new Vector2(500, 262);
             gl.spacing = new Vector2(16, 16);
             gl.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             gl.constraintCount = 3;
@@ -409,22 +419,22 @@ namespace Ironhorse.Game
             bool can = left > 0 && S.Canes >= m.Canes;
             var card = Box(p, left > 0 ? BCard : BCardDeep, -1, -1, m.Id);
             Row(card.gameObject, 16, new RectOffset(16, 18, 14, 14));
-            var art = Box(card.transform, HollyDeep, 190, 250, "Art");
+            var art = Box(card.transform, HollyDeep, 180, 226, "Art");
             Stack(art.gameObject, 0, new RectOffset(4, 4, 4, 4), TextAnchor.MiddleCenter);
             if (m.Icon != null) Ico(m.Icon, 170)(art.transform);
             else LocoArt(art.transform, GameDatabase.Locomotive(Christmas.Loco), 180, 90);
             var col = VBox(card.transform, 8, 0, TextAnchor.UpperLeft, -1, -1, 1);
             col.GetComponent<VerticalLayoutGroup>().childForceExpandHeight = false;
             var name = T(col.transform, m.Name, 32, BGold, TextAnchor.UpperLeft, true);
-            UIKit.Size(name.gameObject, -1, 82);
+            UIKit.Size(name.gameObject, -1, 72);
             var g = m.Grant(S.Level);
             var what = T(col.transform, g.ToString(), 26, Color.white, TextAnchor.UpperLeft, false, UIKit.Heading);
-            UIKit.Size(what.gameObject, -1, 64);
+            UIKit.Size(what.gameObject, -1, 56);
             T(col.transform, left > 0 ? left + " of " + m.Stock + " left" : "Sold out", 24, left > 0 ? BLabel : BBad, TextAnchor.MiddleLeft, false, UIKit.Heading);
             Flex(col.transform);
             string id = m.Id;
             PriceBtn(col.transform, "Buy", can ? UIKit.Green : UIKit.Disabled, tr => UIKit.Icon(tr, "candy_cane", 40), m.Canes.ToString(),
-                () => Result(S.BuyMarket(id), Sfx.Coin), -1, 70, can, 30);
+                () => Result(S.BuyMarket(id), Sfx.Coin), -1, 62, can, 30);
         }
 
         // ================================================================ Welcome card

@@ -15,6 +15,7 @@ namespace Ironhorse.Core
         public string LocomotiveId;
         public ResourceAmount[] Resources = new ResourceAmount[0];
         public bool PassPremium;
+        public bool XmasPremium;     // the Christmas Pass premium track (this year's)
         public bool FuelTank;
         public string BlueprintLoco;
         public int Blueprints;
@@ -31,6 +32,7 @@ namespace Ironhorse.Core
             if (Fuel > 0) parts.Add(Fuel + " fuel");
             foreach (var r in Resources) parts.Add(r.amount + " " + GameDatabase.Resource(r.id).Name);
             if (PassPremium) parts.Add("Premium Season Pass");
+            if (XmasPremium) parts.Add("Christmas Pass premium track");
             if (BlueprintLoco != null && Blueprints > 0) parts.Add(Blueprints + " " + GameDatabase.Locomotive(BlueprintLoco).Name + " blueprint" + (Blueprints > 1 ? "s" : ""));
             if (FuelTank) parts.Add("+" + Balance.FuelTankBonus + " max fuel forever");
             if (Wrenches > 0) parts.Add(Wrenches + " wrench" + (Wrenches > 1 ? "es" : ""));
@@ -80,6 +82,9 @@ namespace Ironhorse.Core
         public const string StarterPack = "ironhorse.starter_pack";
         public const string SeasonPass = "ironhorse.season_pass";
         public const string FuelTank = "ironhorse.fuel_tank";
+        // Christmas (Core/Christmas.cs): the premium track (consumable, so it can be sold again next December) and cane packs.
+        public const string XmasPass = "ironhorse.xmas_pass";
+        public const string CanesSmall = "ironhorse.canes_150", CanesLarge = "ironhorse.canes_550";
 
         public static readonly List<ProductDef> Products = new List<ProductDef>
         {
@@ -92,6 +97,9 @@ namespace Ironhorse.Core
                 new Grant { Nuggets = 300, Coins = 5000, Fuel = 120, LocomotiveId = "lark", Resources = new[] { new ResourceAmount("timber", 60), new ResourceAmount("planks", 30) } }),
             P(FuelTank, ProductKind.NonConsumable, "Big Tender Upgrade", "$4.99", new Grant { FuelTank = true, Fuel = 200 }),
             P(SeasonPass, ProductKind.Consumable, "Rail Season Pass", "$7.99", new Grant { PassPremium = true }),
+            P(XmasPass, ProductKind.Consumable, "Christmas Pass", "$4.99", new Grant { XmasPremium = true }),
+            P(CanesSmall, ProductKind.Consumable, "Bundle of Candy Canes", "$0.99", new Grant { Canes = Christmas.CanePackSmall }),
+            P(CanesLarge, ProductKind.Consumable, "Sleigh-load of Candy Canes", "$2.99", new Grant { Canes = Christmas.CanePackLarge }),
             P("ironhorse.bundle_ironbison", ProductKind.Consumable, "Iron Bison Bundle", "$9.99",
                 new Grant { LocomotiveId = "ironbison", Coins = 15000, Fuel = 150, Resources = new[] { new ResourceAmount("steel", 40) } }),
             P("ironhorse.bundle_silverarrow", ProductKind.Consumable, "Silver Arrow Bundle", "$19.99",

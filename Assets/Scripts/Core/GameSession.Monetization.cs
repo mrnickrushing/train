@@ -233,6 +233,7 @@ namespace Ironhorse.Core
             if (!string.IsNullOrEmpty(transactionId) && State.transactions.Contains(transactionId)) return ActionResult.Fail("Already delivered");
             if (p.Kind == ProductKind.NonConsumable && Owns(p.Id)) return ActionResult.Fail("Already owned");
             if (p.Id == Catalog.SeasonPass && State.passPremium) return ActionResult.Fail("Premium Pass already active this season");
+            if (p.Id == Catalog.XmasPass) { RollChristmas(); if (State.christmas.premium) return ActionResult.Fail("The Christmas premium track is already yours"); }
 
             if (!string.IsNullOrEmpty(transactionId)) State.transactions.Add(transactionId); // kept for good: a few bytes a purchase
             if (p.Kind == ProductKind.NonConsumable) State.ownedProducts.Add(p.Id);
@@ -372,6 +373,7 @@ namespace Ironhorse.Core
             if (g.BlueprintLoco != null && g.Blueprints > 0) State.blueprints.Change(g.BlueprintLoco, g.Blueprints);
             if (g.Wrenches > 0) AddWrenches(g.Wrenches);
             if (g.Canes > 0) GiveCanes(g.Canes);
+            if (g.XmasPremium) { RollChristmas(); State.christmas.premium = true; }
             string extra = "";
             if (g.LocomotiveId != null)
             {
