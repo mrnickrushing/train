@@ -169,6 +169,11 @@ raycast, string lights on the eaves of every building model in `ModelRegistry.Li
 buildings, props and trees (URP Lit's lighting plus snow on faces open to the sky; `SnowFor` sets how much per category);
 locomotives, wagons and people stay on URP Lit. Music: `Resources/Audio/music_christmas.ogg` replaces `music` during the season.
 
+## Deep links
+
+`ironhorse://christmas[/advent|wishes|market]` and `ironhorse://shop` (`UI/UIRoot.Links.cs`, scheme registered in
+`ProjectSetup`). The App Store in-app event's deep link is `ironhorse://christmas`. Links wait in the welcome queue.
+
 ## Rewarded adverts
 
 `Game/Monetization/AdService.cs` (`IAds`, `Ads.Watch`) with `AdMobAds.cs` on the phone (Google AdMob through
