@@ -14,6 +14,19 @@ build:
           curl -fL --retry 3 -o /tmp/ios-xcode.zip "https://github.com/mrnickrushing/train/releases/download/ios-latest/ios-xcode.zip"
           rm -rf ios && unzip -q /tmp/ios-xcode.zip -d .
           test -d ios/Unity-iPhone.xcodeproj || { echo "the export has no ios/Unity-iPhone.xcodeproj"; exit 1; }
+          # EAS signs the target named after the app (app.json name without spaces: IronhorseFrontier); Unity
+          # calls its app target Unity-iPhone. Rename the target (the scheme keeps its name and follows it).
+          python3 - <<'PY'
+          p = "ios/Unity-iPhone.xcodeproj/project.pbxproj"
+          s = open(p, encoding="utf-8").read()
+          old = 'name = "Unity-iPhone";'
+          assert s.count(old) == 1, "expected exactly one Unity-iPhone app target"
+          open(p, "w", encoding="utf-8").write(s.replace(old, "name = IronhorseFrontier;"))
+          p = "ios/Unity-iPhone.xcodeproj/xcshareddata/xcschemes/Unity-iPhone.xcscheme"
+          s = open(p, encoding="utf-8").read()
+          assert 'BlueprintName="Unity-iPhone"' in s
+          open(p, "w", encoding="utf-8").write(s.replace('BlueprintName="Unity-iPhone"', 'BlueprintName="IronhorseFrontier"'))
+          PY
           # Only standard HTTPS: answers App Store Connect's export-compliance question up front.
           /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" ios/Info.plist 2>/dev/null \
             || /usr/libexec/PlistBuddy -c "Set :ITSAppUsesNonExemptEncryption false" ios/Info.plist
