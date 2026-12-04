@@ -1,0 +1,7 @@
+# Expo Build (EAS) uploads only what the custom build needs: the Xcode project itself comes from the
+# ios-latest GitHub release (Tools/ios-export.sh), so none of the Unity project is sent.
+/*
+!/package.json
+!/app.json
+!/eas.json
+!/.eas/

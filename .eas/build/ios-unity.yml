@@ -1,0 +1,32 @@
+# Expo Build (EAS) custom build for the iOS app (replaces Codemagic's ios-testflight; codemagic.yaml stays as the
+# fallback). Unity exports the Xcode project on the dev machine (Tools/ios-export.sh, local Unity Personal license)
+# and publishes it as the ios-latest GitHub release; this downloads it, then the standard EAS steps sign it with the
+# project's iOS credentials, set the build number and build the ipa. `eas submit -p ios` (or --auto-submit) uploads it.
+build:
+  name: Ironhorse Frontier iOS (Unity export + EAS signing)
+  steps:
+    - eas/checkout
+
+    - run:
+        name: Download the exported Xcode project
+        command: |
+          set -euo pipefail
+          curl -fL --retry 3 -o /tmp/ios-xcode.zip "https://github.com/mrnickrushing/train/releases/download/ios-latest/ios-xcode.zip"
+          rm -rf ios && unzip -q /tmp/ios-xcode.zip -d .
+          test -d ios/Unity-iPhone.xcodeproj || { echo "the export has no ios/Unity-iPhone.xcodeproj"; exit 1; }
+          # Only standard HTTPS: answers App Store Connect's export-compliance question up front.
+          /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" ios/Info.plist 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Set :ITSAppUsesNonExemptEncryption false" ios/Info.plist
+          # Unity writes <true />, which some plist parsers reject; normalise the entitlements (Sign in with Apple,
+          # Game Center) so signing keeps them.
+          plutil -convert xml1 ios/Ironhorse.entitlements
+          cat ios/Ironhorse.entitlements
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" ios/Info.plist
+
+    - eas/configure_ios_credentials
+    - eas/configure_ios_version
+    - eas/generate_gymfile_from_template:
+        inputs:
+          credentials: ${ eas.job.secrets.buildCredentials }
+    - eas/run_fastlane
+    - eas/find_and_upload_build_artifacts
