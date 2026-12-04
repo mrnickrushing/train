@@ -122,6 +122,9 @@ namespace Ironhorse.EditorTools
             PlayerSettings.Android.resizeableActivity = true; // tablets, foldables, Android 16's large-screen rules
             PlayerSettings.Android.defaultWindowWidth = 1920; PlayerSettings.Android.defaultWindowHeight = 1080;
             PlayerSettings.Android.applicationEntry = AndroidApplicationEntry.Activity; // AdMob and RevenueCat expect the classic activity
+            // Play allows 200 MB for the base module; the game's data goes into an install-time asset pack instead
+            // (Play Asset Delivery: downloaded with the app, nothing changes for the player).
+            PlayerSettings.Android.splitApplicationBinary = true;
             // Assets/Plugins/Android/AndroidManifest.xml adds the ironhorse:// deep link and POST_NOTIFICATIONS.
             var so = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset")[0]);
             var custom = so.FindProperty("useCustomMainManifest");
