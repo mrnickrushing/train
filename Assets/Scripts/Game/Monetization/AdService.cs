@@ -23,7 +23,7 @@ namespace Ironhorse.Game
             get
             {
                 if (_ads != null) return _ads;
-#if UNITY_IOS && !UNITY_EDITOR
+#if (UNITY_IOS || UNITY_ANDROID) && !UNITY_EDITOR
                 _ads = new AdMobAds();
 #else
                 _ads = new TestAds();

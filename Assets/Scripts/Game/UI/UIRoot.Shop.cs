@@ -782,7 +782,7 @@ namespace Ironhorse.Game
             if (!GameCenter.Supported)
             {
                 Flex(panel.transform);
-                T(panel.transform, "The leaderboard uses Game Center on iPhone and iPad.", 36, Color.white, TextAnchor.MiddleCenter, false, UIKit.Heading);
+                T(panel.transform, Application.platform == RuntimePlatform.Android ? "The season leaderboard is coming to Google Play Games." : "The leaderboard uses Game Center on iPhone and iPad.", 36, Color.white, TextAnchor.MiddleCenter, false, UIKit.Heading);
                 Flex(panel.transform);
                 return;
             }

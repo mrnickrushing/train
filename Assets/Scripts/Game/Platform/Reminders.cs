@@ -6,6 +6,9 @@ using UnityEngine;
 #if UNITY_IOS
 using Unity.Notifications.iOS;
 #endif
+#if UNITY_ANDROID
+using Unity.Notifications.Android;
+#endif
 
 namespace Ironhorse.Game
 {
@@ -21,15 +24,36 @@ namespace Ironhorse.Game
 
         public static bool Enabled { get { return G.Session != null && G.Session.State.settings.notifications; } }
 
-        /// <summary>Asks iOS for permission once (after the first dispatch).</summary>
+        /// <summary>Asks for permission once (after the first dispatch): iOS, and Android 13+ (POST_NOTIFICATIONS).</summary>
         public static void AskOnce()
         {
-#if UNITY_IOS && !UNITY_EDITOR
+#if (UNITY_IOS || UNITY_ANDROID) && !UNITY_EDITOR
             if (PlayerPrefs.GetInt(AskedKey, 0) == 1) return;
             PlayerPrefs.SetInt(AskedKey, 1);
             GameRoot.Instance.StartCoroutine(Ask());
 #endif
         }
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+        const string Channel = "reminders";
+        static bool _channel;
+
+        /// <summary>The one notification channel (Android 8+ shows it in the app's notification settings).</summary>
+        static void EnsureChannel()
+        {
+            if (_channel) return;
+            _channel = true;
+            AndroidNotificationCenter.RegisterNotificationChannel(new AndroidNotificationChannel(Channel, "Railroad reminders",
+                "Trains arriving, goods ready, payday and the advent calendar.", Importance.Default));
+        }
+
+        static System.Collections.IEnumerator Ask()
+        {
+            EnsureChannel();
+            var req = new PermissionRequest(); // Android 13+ shows the system prompt; older versions are granted already
+            while (req.Status == PermissionStatus.RequestPending) yield return null;
+        }
+#endif
 
 #if UNITY_IOS && !UNITY_EDITOR
         static System.Collections.IEnumerator Ask()
@@ -46,6 +70,8 @@ namespace Ironhorse.Game
             iOSNotificationCenter.RemoveAllScheduledNotifications();
             iOSNotificationCenter.RemoveAllDeliveredNotifications();
             iOSNotificationCenter.ApplicationBadge = 0;
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            AndroidNotificationCenter.CancelAllNotifications(); // scheduled and shown
 #endif
         }
 
@@ -119,6 +145,21 @@ namespace Ironhorse.Game
                     ForegroundPresentationOption = PresentationOption.Alert | PresentationOption.Sound,
                     Trigger = new iOSNotificationTimeIntervalTrigger { TimeInterval = TimeSpan.FromSeconds(Math.Max(1, secs)), Repeats = false },
                 });
+            }
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            Clear();
+            if (!Enabled || G.Session == null) return;
+            if (AndroidNotificationCenter.UserPermissionToPost != PermissionStatus.Allowed) return;
+            EnsureChannel();
+            foreach (var (secs, title, body) in Plan(G.Session))
+            {
+                AndroidNotificationCenter.SendNotification(new AndroidNotification
+                {
+                    Title = title,
+                    Text = body,
+                    SmallIcon = "icon_0", // Notifications settings: the white silhouette icon
+                    FireTime = DateTime.Now.AddSeconds(Math.Max(1, secs)),
+                }, Channel);
             }
 #endif
         }

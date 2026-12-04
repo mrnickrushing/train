@@ -28,7 +28,9 @@ namespace Ironhorse.Game
             Social.localUser.Authenticate(ok =>
             {
                 if (!ok) { Debug.Log("[GameCenter] not signed in"); return; }
+#if UNITY_IOS || UNITY_STANDALONE_OSX // the GameCenter namespace only exists on Apple platforms
                 UnityEngine.SocialPlatforms.GameCenter.GameCenterPlatform.ShowDefaultAchievementCompletionBanner(true);
+#endif
                 Sync();
             });
         }
@@ -103,7 +105,9 @@ namespace Ironhorse.Game
         public static void ShowSeasonBoard()
         {
             if (!SignedIn) { Start(); return; }
+#if UNITY_IOS || UNITY_STANDALONE_OSX
             UnityEngine.SocialPlatforms.GameCenter.GameCenterPlatform.ShowLeaderboardUI(GameCenterContent.SeasonBoard, TimeScope.AllTime);
+#endif
         }
     }
 }

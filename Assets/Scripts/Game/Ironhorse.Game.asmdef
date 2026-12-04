@@ -8,7 +8,8 @@
         "Unity.RenderPipelines.Core.Runtime",
         "revenuecat.purchases-unity",
         "AppleAuth",
-        "Unity.Notifications.iOS"
+        "Unity.Notifications.iOS",
+        "Unity.Notifications.Android"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

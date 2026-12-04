@@ -1,4 +1,4 @@
-#if UNITY_IOS && !UNITY_EDITOR
+#if (UNITY_IOS || UNITY_ANDROID) && !UNITY_EDITOR
 using System;
 using GoogleMobileAds.Api;
 using UnityEngine;
@@ -15,9 +15,19 @@ namespace Ironhorse.Game
         // The rewarded unit from the AdMob account. Development and TestFlight builds use Google's public test unit,
         // which only ever serves test adverts and always has one: nobody testing taps a real advert (Google closes
         // accounts for that), and a new ad unit that isn't serving yet doesn't hide the feature from testers.
+#if UNITY_ANDROID
+        // Android: development builds use the test unit. Play testing tracks run the release build that goes to
+        // production, so testers' tablets are registered as AdMob test devices instead (TestDevices).
+        const string LiveUnit = "ca-app-pub-2509790196257770/2052065102", TestUnit = "ca-app-pub-3940256099942544/5224354917";
+        static bool TestBuild { get { return Debug.isDebugBuild; } }
+#else
         const string LiveUnit = "ca-app-pub-2509790196257770/8616657817", TestUnit = "ca-app-pub-3940256099942544/1712485313";
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern bool IHIsTestFlight();
         static bool TestBuild { get { try { return Debug.isDebugBuild || IHIsTestFlight(); } catch (Exception) { return Debug.isDebugBuild; } } }
+#endif
+        /// <summary>AdMob test device ids (the hashed id AdMob prints in the device log on the first ad request): these
+        /// devices only ever get test adverts, even from the live unit.</summary>
+        static readonly System.Collections.Generic.List<string> TestDevices = new System.Collections.Generic.List<string>();
         static string RewardedUnit { get { return TestBuild ? TestUnit : LiveUnit; } }
 
         RewardedAd _ad;
@@ -28,7 +38,7 @@ namespace Ironhorse.Game
         {
             MobileAds.RaiseAdEventsOnUnityMainThread = true;
             MobileAds.SetiOSAppPauseOnBackground(true);
-            MobileAds.SetRequestConfiguration(new RequestConfiguration { MaxAdContentRating = MaxAdContentRating.G });      // family-safe adverts only
+            MobileAds.SetRequestConfiguration(new RequestConfiguration { MaxAdContentRating = MaxAdContentRating.G, TestDeviceIds = TestDevices }); // family-safe adverts only
             MobileAds.Initialize(_ => Load());
         }
 

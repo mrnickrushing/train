@@ -300,11 +300,14 @@ namespace Ironhorse.Game
             Toggle(left.transform, "Vibration", null, set.haptics, () => { set.haptics = !set.haptics; Haptics.On = set.haptics; if (set.haptics) Haptics.Play(Haptic.Medium); });
             Toggle(left.transform, "Reminders", "When trains return, fuel is full or goods are ready", set.notifications, () => { set.notifications = !set.notifications; if (set.notifications) Reminders.AskOnce(); });
             Toggle(left.transform, "Battery saver", null, QualitySetup.Lite, () => { bool lite = !QualitySetup.Lite; set.graphics = lite ? 2 : 1; QualitySetup.SetLite(lite); });
-            T(left.transform, "Game Center", 34, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
-            var gc = HBox(left.transform, 14, 0, TextAnchor.MiddleLeft, -1, 88);
-            Big(gc.transform, "Achievements", BBlue, GameCenter.ShowAchievements, 340, 84, true, 34);
-            Big(gc.transform, "Leaderboards", BBlue, GameCenter.ShowLeaderboards, 340, 84, true, 34);
-            if (!GameCenter.Supported) T(left.transform, "Game Center is available on iPhone and iPad.", 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
+            if (Application.platform != RuntimePlatform.Android) // Game Center is Apple's; Android gets Google Play Games
+            {
+                T(left.transform, "Game Center", 34, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
+                var gc = HBox(left.transform, 14, 0, TextAnchor.MiddleLeft, -1, 88);
+                Big(gc.transform, "Achievements", BBlue, GameCenter.ShowAchievements, 340, 84, true, 34);
+                Big(gc.transform, "Leaderboards", BBlue, GameCenter.ShowLeaderboards, 340, 84, true, 34);
+                if (!GameCenter.Supported) T(left.transform, "Game Center is available on iPhone and iPad.", 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
+            }
 
             var panel = Box(row.transform, BTile, -1, -1, "Account");
             UIKit.Size(panel.gameObject, -1, -1, 1);
@@ -316,6 +319,8 @@ namespace Ironhorse.Game
                 T(list, "Signed in with Apple" + (AppleAccount.DisplayName.Length > 0 ? " as " + AppleAccount.DisplayName : "") + ". Purchases follow your Apple ID to any device.", 30, Color.white, TextAnchor.MiddleLeft, false, UIKit.Heading);
                 Big(list, "Sign out", UIKit.WoodLight, () => { AppleAccount.SignOut(); Toast("Signed out", true); RebuildWindow(); }, -1, 84, true, 34);
             }
+            else if (Application.platform == RuntimePlatform.Android)
+                T(list, "Purchases are kept with the Google account that made them. Restore them on any device signed in to it.", 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
             else
             {
                 AppleSignInButton(list, () => AppleAccount.SignIn((ok, err) =>

@@ -130,9 +130,15 @@ namespace Ironhorse.Game
     /// </summary>
     public sealed class RevenueCatStore : IStore
     {
-        /// <summary>RevenueCat → Project → API keys → Apple App Store public key (appl_...).</summary>
-        public const string ApiKey = "appl_hOYAoqSxxCnnylmiftOJFDxdFmi"; // public by design (ships in the app)
-        public static bool Configured { get { return ApiKey.StartsWith("appl_") && !ApiKey.Contains("REPLACE"); } }
+        /// <summary>RevenueCat → Project → API keys: the App Store (appl_...) and Play Store (goog_...) public keys.
+        /// Public by design (they ship in the app).</summary>
+        public const string AppleKey = "appl_hOYAoqSxxCnnylmiftOJFDxdFmi", GoogleKey = "goog_pPToQbJOJTUAoGaeeLPBrDJJVvU";
+#if UNITY_ANDROID
+        public const string ApiKey = GoogleKey;
+#else
+        public const string ApiKey = AppleKey;
+#endif
+        public static bool Configured { get { return (ApiKey.StartsWith("appl_") || ApiKey.StartsWith("goog_")) && !ApiKey.Contains("REPLACE"); } }
 
         Purchases _purchases;
         bool _booted; // Purchases configures itself in its Start(); calls before that hit an unset native wrapper
@@ -178,7 +184,8 @@ namespace Ironhorse.Game
             UnityEngine.Object.DontDestroyOnLoad(go);
             go.SetActive(false);
             s._purchases = go.AddComponent<Purchases>();
-            s._purchases.revenueCatAPIKeyApple = ApiKey;
+            s._purchases.revenueCatAPIKeyApple = AppleKey;
+            s._purchases.revenueCatAPIKeyGoogle = GoogleKey; // the SDK picks the key for the platform it runs on
             s._purchases.useRuntimeSetup = false;
             s._purchases.productIdentifiers = Catalog.Products.Select(p => p.Id).ToArray();
             s._purchases.listener = go.AddComponent<Listener>();

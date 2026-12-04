@@ -16,13 +16,13 @@ MonoBehaviour:
     verboseLogging:
       value: 0
     enableAutoResolution:
-      value: 1
+      value: 0
     autoResolveOnBuild:
       value: 1
     autoResolutionDisabledWarning:
-      value: 1
+      value: 0
     promptBeforeAutoResolution:
-      value: 1
+      value: 0
     patchAndroidManifest:
       value: 1
     useJetifier:
