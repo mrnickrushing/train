@@ -61,6 +61,9 @@ namespace Ironhorse.Core
         public static int PresentCanes(int level) { return 8 + level / 2; }
         public static int PresentCoins(int level) { return 40 + 20 * level; }
 
+        /// <summary>Catching Santa's sleigh as it crosses the night sky (once a day).</summary>
+        public static Grant SleighReward(int level) { return new Grant { Canes = 40 + level, Coins = 150 + 50 * level, Nuggets = 5 }; }
+
         static List<Grant> _free, _premium;
 
         /// <summary>Free track: coins, fuel, wrenches, parts and five Evergreen blueprints (tiers 5, 10, 15, 20, 25).</summary>

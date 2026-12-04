@@ -183,6 +183,22 @@ namespace Ironhorse.Tests
         }
 
         [Test]
+        public void Sleigh_CanBeCaughtOnceADay()
+        {
+            Assert.IsTrue(_s.SleighReady);
+            int canes = _s.Canes, nuggets = _s.Nuggets;
+            Assert.IsTrue(_s.CatchSleigh().Ok);
+            Assert.AreEqual(canes + Christmas.SleighReward(_s.State.level).Canes, _s.Canes);
+            Assert.AreEqual(nuggets + 5, _s.Nuggets);
+            Assert.IsFalse(_s.SleighReady);
+            Assert.IsFalse(_s.CatchSleigh().Ok, "once a day");
+            Go(2026, 12, 4, 1);
+            Assert.IsTrue(_s.SleighReady, "a new day, a new chance");
+            Go(2026, 12, 27);
+            Assert.IsFalse(_s.SleighReady, "no sleigh after Christmas");
+        }
+
+        [Test]
         public void Presents_AppearInTown_AndPayCanes()
         {
             var ev = new MapEventState { uid = 999, kind = MapEventKind.Present, startsAt = _clock.Now, expiresAt = _clock.Now + Christmas.PresentSeconds };

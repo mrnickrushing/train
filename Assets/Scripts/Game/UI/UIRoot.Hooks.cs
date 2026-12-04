@@ -474,6 +474,7 @@ namespace Ironhorse.Game
         /// <summary>World markers for the traveler at the station and tumbleweeds rolling through town.</summary>
         void UpdateEventMarkers()
         {
+            SleighMarker();
             foreach (var e in S.State.events)
             {
                 if (S.EventLeft(e) <= 0) continue;

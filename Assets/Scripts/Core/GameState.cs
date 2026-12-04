@@ -147,6 +147,8 @@ namespace Ironhorse.Core
         public double nextWishAt;
         public int wishesGranted;
         public int presentsFound;
+        public int sleighDay;    // local day Santa's sleigh was last caught (once a day)
+        public int sleighsCaught;
         /// <summary>Christmas Market purchases: item id, how many bought.</summary>
         public List<ResourceAmount> market = new List<ResourceAmount>();
         /// <summary>The Christmas welcome card has been shown.</summary>

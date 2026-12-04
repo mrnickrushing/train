@@ -329,6 +329,21 @@ namespace Ironhorse.Core
 
         // ================================================================ Presents around town
 
+        /// <summary>Santa's sleigh can be caught today (it flies every night; the gift comes once a day).</summary>
+        public bool SleighReady { get { return ChristmasActive && State.christmas.sleighDay < LocalDay; } }
+
+        public ActionResult CatchSleigh()
+        {
+            if (!ChristmasActive) return ActionResult.Fail("Christmas is over");
+            if (!SleighReady) return ActionResult.Fail("Santa has been by today. Look up again tomorrow night!");
+            var g = Christmas.SleighReward(State.level);
+            State.christmas.sleighDay = LocalDay;
+            State.christmas.sleighsCaught++;
+            var text = Apply(g);
+            RaiseChanged();
+            return ActionResult.Success("Santa waved! " + text);
+        }
+
         /// <summary>What the last present held (for the gift card).</summary>
         public Grant LastPresent { get; private set; }
 

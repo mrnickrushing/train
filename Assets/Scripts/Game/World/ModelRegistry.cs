@@ -13,6 +13,9 @@ namespace Ironhorse.Game
         public const string Locomotives = "Locomotives", Wagons = "Wagons", Buildings = "Buildings";
         static readonly Dictionary<string, GameObject> _cache = new Dictionary<string, GameObject>();
 
+        /// <summary>Building models spawned so far (destroyed ones drop out); ChristmasWorld hangs lights on them.</summary>
+        public static readonly List<GameObject> LiveBuildings = new List<GameObject>();
+
         public static GameObject Prefab(string category, string id)
         {
             string key = category + "/" + id;
@@ -34,6 +37,7 @@ namespace Ironhorse.Game
             if (prefab == null) return null;
             var go = Object.Instantiate(prefab, parent, false);
             go.name = id;
+            if (category == Buildings) { LiveBuildings.RemoveAll(x => x == null); LiveBuildings.Add(go); }
             foreach (var c in go.GetComponentsInChildren<Collider>()) Object.Destroy(c);
             var mat = Material(category, id);
             if (mat != null)
