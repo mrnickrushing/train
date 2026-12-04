@@ -149,6 +149,21 @@ the Codemagic variable group `ios_credentials` and uploads to TestFlight. See RE
   `mb.Surf` to override it.
 - Drop-in 3D models: `docs/ART_PIPELINE.md`. Fonts are Barlow (OFL) in `Assets/Resources/Fonts`.
 
+## Christmas event (December 1-26)
+
+`Core/Christmas.cs` (content, tuning, reward tables) and `Core/GameSession.Christmas.cs`. The player's local date decides
+everything (`LocalDate`, from `UtcOffsetSeconds`): `ChristmasSeason` (Dec 1-26) drives the look, `ChristmasActive`
+(season, level 2, past the tutorial) the gameplay, `ChristmasOpen` keeps the board open until the 31st while rewards wait.
+State is `State.christmas`, reset when a new year's season starts (`RollChristmas`). Candy canes come from every
+`AddPassXp` (trains, contracts, goods, building), daily jobs, wishes and presents. The 25-tier Christmas Pass has a
+free track (five Evergreen blueprints = the full set) and a premium track for 450 nuggets (the Evergreen Express itself
+at tier 12; a full blueprint set if every platform is taken). Spending canes in the Market never lowers the tier. Also:
+the advent calendar (missed doors for 10 nuggets or an advert, `AdReward.Advent`), three townsfolk wishes paid in
+goods, and `MapEventKind.Present` gifts in town. The Evergreen is `Seasonal`: never in crates, hidden in the depot outside
+the event unless owned or part-built. UI: `UI/UIRoot.Christmas.cs` (HUD tile beside the bottom bar, board, welcome card
+queued after payday). World: `World/ChristmasWorld.cs` (snow via the terrain's global `_SnowCover`, snowfall around the
+camera, the town tree at `TreeSpot`). Music: `Resources/Audio/music_christmas.ogg` replaces `music` during the season.
+
 ## Rewarded adverts
 
 `Game/Monetization/AdService.cs` (`IAds`, `Ads.Watch`) with `AdMobAds.cs` on the phone (Google AdMob through

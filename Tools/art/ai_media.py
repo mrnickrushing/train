@@ -22,6 +22,12 @@ STYLE = ("Cinematic semi-realistic illustration in the style of a premium mobile
          "no watermarks.")
 
 M = {
+    "christmas": dict(still="Christmas on the frontier: a small 1880s railroad town under fresh snow at blue dusk, a holly-green and "
+                            "cranberry-red 4-4-0 steam locomotive with a wreath on its smokebox pulling into a wooden clock-tower depot "
+                            "strung with warm lights and pine garlands, a tall decorated Christmas tree with a gold star in the town "
+                            "square, glowing windows, townsfolk in coats carrying presents, gentle snowfall, snowy pine-covered "
+                            "mountains beyond. Cinematic semi-realistic illustration in the style of a premium mobile railroad tycoon "
+                            "game, rich color, crisp detail, wide 16:9 composition. No text, no letters, no logos, no watermarks."),
     "loading": dict(still="Epic key art: a crimson and brass 4-4-0 steam locomotive with a coal tender charging toward the viewer "
                           "along a curving track through a sunlit prairie valley, billowing white steam, a small frontier town with "
                           "a clock-tower depot in the middle distance, red mesas and pine-covered mountains under a dramatic sky. " + STYLE),

@@ -64,7 +64,8 @@ namespace Ironhorse.Game
             Recorded(Sfx.Build, "build"); Recorded(Sfx.Bell, "bell"); Recorded(Sfx.LevelUp, "levelup"); Recorded(Sfx.Deliver, "deliver");
             _chuff = Load("chuff") ?? _chuff;
             _whistle = Load("whistle") ?? _whistle;
-            var music = Load("music");
+            // December 1 to 26: the Christmas tune (Christmas on the Frontier) in place of the usual one.
+            var music = (G.Session != null && G.Session.ChristmasSeason ? Load("music_christmas") : null) ?? Load("music");
             _ambDay = Load("amb_day");
             _ambNight = Load("amb_night");
             _recordedBeds = _ambDay != null && _ambNight != null;

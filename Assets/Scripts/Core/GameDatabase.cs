@@ -50,6 +50,8 @@ namespace Ironhorse.Core
             L("sundown",     "Sundown Express 4-6-4", Era.GoldenAge, Rarity.Epic,      LocoStyle.SteamStreamlined,  6, 72, 16, 0,     180, 0x1F3A68, 0xE8C26A, "Shrouded steam, art-deco lines, chasing the sunset."),
             L("silverarrow", "Silver Arrow",          Era.GoldenAge, Rarity.Epic,      LocoStyle.DieselStreamliner, 8, 82, 18, 42000, 0,   0xC0C6CC, 0xB22222, "Stainless steel and a twin-prime-mover heart."),
             L("thunderhead", "Thunderhead Twin",      Era.GoldenAge, Rarity.Legendary, LocoStyle.DieselTwin,       10, 78, 22, 0,     420, 0x5B2A86, 0xF2C14E, "Two units, one roar. The territory's mightiest hauler."),
+            // Christmas on the Frontier: assembled from blueprints earned in December, or on the Christmas Pass.
+            L("evergreen",   "Evergreen Express 4-4-0", Era.Frontier, Rarity.Epic,    LocoStyle.SteamAmerican,     5, 60, 1,  0,     0,   0x1E5631, 0xB3202A, "Wreathed in pine and ribbon, it brings Christmas down the line."),
         };
 
         static GameDatabase()
@@ -57,6 +59,8 @@ namespace Ironhorse.Core
             Locomotive("sundown").Blueprints = 12;
             Locomotive("silverarrow").Blueprints = 14;
             Locomotive("thunderhead").Blueprints = 20;
+            Locomotive("evergreen").Blueprints = 10;
+            Locomotive("evergreen").Seasonal = true;
         }
 
         public static readonly List<WagonDef> Wagons = new List<WagonDef>

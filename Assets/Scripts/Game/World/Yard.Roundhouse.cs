@@ -423,7 +423,7 @@ namespace Ironhorse.Game
         static void ParkedEngines(Transform root)
         {
             var owned = new HashSet<string>(G.Session != null ? G.Session.State.trains.Select(t => t.defId) : Enumerable.Empty<string>());
-            var ids = GameDatabase.Locomotives.Select(l => l.Id).Where(id => ModelRegistry.Has(ModelRegistry.Locomotives, id))
+            var ids = GameDatabase.Locomotives.Where(l => !l.Seasonal || owned.Contains(l.Id)).Select(l => l.Id).Where(id => ModelRegistry.Has(ModelRegistry.Locomotives, id))
                 .OrderBy(id => owned.Contains(id) ? 1 : 0).ToList();
             if (ids.Count == 0) return;
             ParkedAt.Clear();

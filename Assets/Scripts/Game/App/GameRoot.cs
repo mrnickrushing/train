@@ -153,6 +153,7 @@ namespace Ironhorse.Game
             Child<DestinationSites>("Destinations");
             Child<RegionFog>("Region Fog");
             Child<Museum>("Museum");
+            Child<ChristmasWorld>("Christmas");
             Child<PostFx>("Post FX");
             Child<Life>("Townsfolk");
             Child<AudioManager>("Audio");

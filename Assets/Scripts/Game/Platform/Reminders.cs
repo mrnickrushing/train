@@ -89,6 +89,13 @@ namespace Ironhorse.Game
             var tg = s.Telegram;
             if (tg != null && s.TelegramLeft(tg) > 45 * 60)
                 list.Add((s.TelegramLeft(tg) - 30 * 60, "Telegram expiring!", GameSession.TelegramText(tg).Replace("in 2 hours", "in 30 minutes")));
+            // Christmas: tomorrow's advent door, at 9 in the morning local time.
+            if (s.ChristmasActive && s.ChristmasDay < Christmas.AdventDays)
+            {
+                double local = s.Now + s.UtcOffsetSeconds;
+                double door = (Math.Floor(local / 86400.0) + 1) * 86400.0 + 9 * 3600 - local;
+                list.Add((door, "Advent door " + (s.ChristmasDay + 1) + " is ready", s.ChristmasDay + 1 == Christmas.AdventDays ? "Merry Christmas! The biggest gift of the calendar is waiting." : "A new gift in the Christmas calendar. Open it before the day is out!"));
+            }
             list.Add((24 * 3600, "The railhead is quiet", "Contracts are piling up on the board in " + s.State.townName + "."));
             return list;
         }

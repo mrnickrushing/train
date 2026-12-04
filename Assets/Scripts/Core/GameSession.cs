@@ -155,6 +155,7 @@ namespace Ironhorse.Core
             RepairDepth();
             RepairHooks();
             RepairFrontier();
+            RepairChristmas();
             RepairPlatforms();
             RepairHaulage();
             RepairTrucks();
@@ -197,6 +198,7 @@ namespace Ironhorse.Core
             if (FillContracts(force: false)) changed = true;
             if (TickHooks()) changed = true;
             if (TickFrontier()) changed = true;
+            if (TickChristmas()) changed = true;
             if (TickPlatforms()) changed = true;
             if (TickHaulage()) changed = true;
             if (TickTrucks()) changed = true;

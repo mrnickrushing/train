@@ -135,6 +135,7 @@ namespace Ironhorse.Core
             State.dailyPoints += Frontier.DailyTaskPoints;
             State.weeklyPoints += Frontier.DailyTaskPoints;
             AddXp(10 + 2 * State.level);
+            EarnCanes(Christmas.DailyTaskCanes);
             RaiseChanged();
             return ActionResult.Success("+" + Frontier.DailyTaskPoints + " points");
         }

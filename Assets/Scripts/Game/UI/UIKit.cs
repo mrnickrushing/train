@@ -709,6 +709,7 @@ namespace Ironhorse.Game
         {
             if (seconds <= 0) return "Ready";
             var s = (int)Math.Ceiling(seconds);
+            if (s >= 2 * 86400) return (s / 86400) + "d " + (s % 86400 / 3600) + "h";
             if (s >= 3600) return (s / 3600) + "h " + (s % 3600 / 60).ToString("00") + "m";
             if (s >= 60) return (s / 60) + "m " + (s % 60).ToString("00") + "s";
             return s + "s";

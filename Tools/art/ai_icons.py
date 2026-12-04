@@ -98,9 +98,17 @@ I = {
     # Traveling peddler
     "peddler": "a colorful traveling peddler's wagon with a canvas canopy, pots, pans and lanterns hanging off the sides",
     "foreman": "a friendly portrait of a weathered railroad foreman with a grey moustache, a brown bowler hat and a red neckerchief, head and shoulders",
+    # Christmas event (medium quality)
+    "candy_cane": "a single red and white striped peppermint candy cane with a small sprig of green holly and red berries tied on with a red bow",
+    "gift": "a wrapped Christmas present box in bright red paper with a shiny gold ribbon and a big bow, a dusting of snow on the lid",
+    "xmas_tree": "a small decorated Christmas fir tree with red and gold baubles, warm glowing lights and a shining gold star on top, in a little wooden tub",
+    "advent": "a wooden Christmas advent calendar shaped like a little snowy cottage with many small shuttered doors, one door open with warm golden light and a tiny wrapped present inside, holly on the roof",
+    "wish": "a folded Christmas wish letter on cream paper tied with a red ribbon, with a sprig of holly and a short pencil",
+    "xmas_market": "a festive wooden Christmas market stall with a red and white striped canopy, pine garlands, hanging lanterns and wrapped gifts on the counter",
 }
 
 MEDIUM = {"payday", "telegram", "crate_mystery", "bandit", "tumbleweed", "traveler", "album", "peddler"}
+MEDIUM |= {"candy_cane", "gift", "xmas_tree", "advent", "wish", "xmas_market"}
 MEDIUM |= {k for k in I if k.startswith("eng_") or k.startswith("curio_")}
 
 

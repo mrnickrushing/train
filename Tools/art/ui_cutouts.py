@@ -20,7 +20,7 @@ from ai_assets import ROOT  # noqa: E402
 SRC = os.path.join(ROOT, "art-src")
 OUT = os.path.join(ROOT, "Assets", "Resources", "UI")
 
-LOCOS = ["dusty", "lark", "redmesa", "copperqueen", "ironbison", "sundown", "silverarrow", "thunderhead"]
+LOCOS = ["dusty", "lark", "redmesa", "copperqueen", "ironbison", "sundown", "silverarrow", "thunderhead", "evergreen"]
 WAGONS = ["flatcar", "hopper", "boxcar", "stockcar", "mailcoach", "longflat", "steelhopper", "reefer", "tankcar", "pullman"]
 BUILDINGS = ["cabin", "clapboard", "boarding", "rowhouse", "grandhotel", "sawmill", "gristmill", "packing", "smelter",
              "toolworks", "wireworks", "assay", "refinery", "watertower", "saloon", "telegraph", "schoolhouse", "bank",

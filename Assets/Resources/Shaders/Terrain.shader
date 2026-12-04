@@ -30,6 +30,7 @@ Shader "Ironhorse/Terrain"
         float4 _RoadMaskRect; // haul roads across the whole valley: r = dirt, g = wheel ruts
         TEXTURE2D(_GroundTint); SAMPLER(sampler_GroundTint);
         float4 _GroundTintRect; // world colour map (GroundTint.cs): rgb * 2 multiplies the grass
+        float _SnowCover; // global, 0..1 (ChristmasWorld.cs): a blanket of snow on flat ground in December
         CBUFFER_START(UnityPerMaterial)
             float4 _MacroTex_ST;
         CBUFFER_END
@@ -242,6 +243,21 @@ Shader "Ironhorse/Terrain"
                 float remainder = saturate(1 - wsum);
                 albedo = lerp(albedo, vcol, remainder);
 
+                // Winter: snow settles on flat ground and thins out on slopes; roads and wheel ruts stay
+                // trodden (slushy, darker); the ground texture still shows through as drifts and footprints.
+                float snowAmt = 0;
+                if (_SnowCover > 0.001)
+                {
+                    float flat = saturate((nGeo.y - 0.55) * 4.5);
+                    float drift = saturate(0.95 + (anti - 0.5) * 1.1);
+                    float lumS = dot(albedo, float3(0.3, 0.59, 0.11));
+                    float trodden = saturate(cover * 0.9 + town.a);
+                    snowAmt = _SnowCover * flat * drift * (1 - trodden * 0.6);
+                    float3 snow = float3(0.72, 0.76, 0.82) * lerp(0.88, 1.06, saturate(lumS * 3));
+                    float3 slush = lerp(albedo * 0.75, snow * 0.7, 0.45);
+                    albedo = lerp(albedo, lerp(snow, slush, trodden), saturate(snowAmt * 1.5));
+                }
+
                 float2 nxy = float2(n.a, n.g) * 2 - 1;
                 float3 normalWS = normalize(nGeo + float3(nxy.x, 0, nxy.y) * (1 - remainder) * 1.15);
 
@@ -258,7 +274,7 @@ Shader "Ironhorse/Terrain"
                 SurfaceData s = (SurfaceData)0;
                 s.albedo = albedo;
                 s.metallic = 0;
-                s.smoothness = lerp(saturate(1 - n.b) * 0.5, 0.1, remainder);
+                s.smoothness = lerp(lerp(saturate(1 - n.b) * 0.5, 0.1, remainder), 0.32, saturate(snowAmt));
                 s.occlusion = lerp(lerp(1, n.r, 0.8), 1, remainder);
                 s.alpha = 1;
 

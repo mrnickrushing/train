@@ -1,0 +1,454 @@
+using System;
+using System.Linq;
+using Ironhorse.Core;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Ironhorse.Game
+{
+    /// <summary>
+    /// Christmas on the Frontier: the HUD button, the Christmas board (pass, advent calendar, wishes, market),
+    /// the welcome card and presents around town. Logic: Core/GameSession.Christmas.cs.
+    /// </summary>
+    public sealed partial class UIRoot
+    {
+        static readonly Color Holly = Palette.Hex(0x1E5631);
+        static readonly Color HollyDeep = Palette.Hex(0x143D23);
+        static readonly Color Berry = Palette.Hex(0xB3202A);
+        static readonly Color BerryDeep = Palette.Hex(0x6E1218);
+
+        string _xmasTab = "pass";
+        GameObject _xmasButton, _xmasWelcome;
+        Text _xmasBadge, _xmasTimer;
+
+        // ================================================================ HUD
+
+        /// <summary>A tile of its own at the bottom right, between the bottom bar and the Shop.</summary>
+        void BuildChristmasButton()
+        {
+            var slot = UIKit.Node("ChristmasSlot", _safe);
+            UIKit.Place(slot, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-206, 16), new Vector2(170, 180));
+            UIKit.VStack(slot, 0, 0, TextAnchor.LowerCenter);
+            _xmasBadge = SideButton(slot.transform, "Christmas", Berry, () => OpenChristmas(), t => Ico("xmas_tree", 110)(t), out _xmasTimer);
+            _xmasButton = slot;
+            _xmasButton.SetActive(false);
+        }
+
+        void RefreshChristmasHud()
+        {
+            if (_xmasButton == null) return;
+            bool open = S.ChristmasOpen;
+            if (_xmasButton.activeSelf != open) _xmasButton.SetActive(open);
+            if (!open) return;
+            int n = S.ChristmasClaimable;
+            _xmasBadge.text = n.ToString();
+            _xmasBadge.transform.parent.gameObject.SetActive(n > 0);
+            _xmasTimer.text = S.ChristmasActive ? Fmt.Time(S.ChristmasEndsIn) : "CLAIM";
+        }
+
+        // ================================================================ Board
+
+        public void OpenChristmas(string tab = null)
+        {
+            if (!S.ChristmasOpen) { Toast("Christmas on the Frontier comes back next December!", false); return; }
+            if (tab != null) _xmasTab = tab;
+            if (!S.ChristmasActive) _xmasTab = "pass";
+            ShowBoard("Christmas", ChristmasBoard);
+        }
+
+        void ChristmasBoard(Transform body, Transform right)
+        {
+            Pill(right, t => UIKit.Icon(t, "candy_cane", 46), Fmt.Num(S.Canes), 34, Color.white, BerryDeep);
+            var ends = Pill(right, tr => ClockIcon(tr, 40), "", 30);
+            var et = ends.GetComponentInChildren<Text>();
+            Action live = () => et.text = S.ChristmasActive ? "Ends in " + Fmt.Time(S.ChristmasEndsIn) : "Claim by Dec " + Christmas.ClaimUntilDay;
+            live(); Live(live);
+
+            var row = UIKit.Node("Row", body);
+            UIKit.Stretch(row);
+            Row(row, 12, new RectOffset(0, 0, 0, 0)).childForceExpandHeight = true;
+            if (S.ChristmasActive)
+            {
+                int wishes = S.State.christmas.wishes.Count(S.CanGrantWish);
+                bool door = S.Advent(S.ChristmasDay) == GameSession.AdventDoor.Today;
+                SideTabs(row.transform, 200, 168, new (string, Action<Transform>, bool, Action)[]
+                {
+                    ("Pass", Ico("xmas_tree", 92), _xmasTab == "pass", () => _xmasTab = "pass"),
+                    ("Advent" + (door ? " (1)" : ""), Ico("advent", 92), _xmasTab == "advent", () => _xmasTab = "advent"),
+                    ("Wishes" + (wishes > 0 ? " (" + wishes + ")" : ""), Ico("wish", 92), _xmasTab == "wishes", () => _xmasTab = "wishes"),
+                    ("Market", Ico("xmas_market", 92), _xmasTab == "market", () => _xmasTab = "market"),
+                });
+            }
+            var holder = UIKit.Node("Holder", row.transform);
+            UIKit.Size(holder, -1, -1, 1, 1);
+            switch (_xmasTab)
+            {
+                case "advent": AdventBoard(holder.transform); break;
+                case "wishes": WishesBoard(holder.transform); break;
+                case "market": MarketBoard(holder.transform); break;
+                default: XmasPassBoard(holder.transform); break;
+            }
+        }
+
+        // ---------------------------------------------------------------- Christmas Pass
+
+        void XmasPassBoard(Transform body)
+        {
+            _boardSub = "Christmas Pass";
+            var panel = Box(body, BDeep, -1, -1, "Panel");
+            UIKit.Stretch(panel.gameObject);
+            Stack(panel.gameObject, 12, new RectOffset(16, 16, 14, 14));
+
+            // Header: tier medal, progress, how to earn, and the premium track.
+            var head = UIKit.KitImage(panel.transform, "hero_red", "Head", 170);
+            UIKit.Size(head.gameObject, -1, 170);
+            var hh = UIKit.HStack(head.gameObject, 22, 0, TextAnchor.MiddleLeft);
+            hh.padding = new RectOffset(22, 22, 14, 18);
+            var medal = UIKit.KitImage(head.transform, "round_gold", "Tier");
+            UIKit.Size(medal.gameObject, 124, 124);
+            var mt = UIKit.Label(medal.transform, S.XmasTier.ToString(), 56, Color.white, TextAnchor.MiddleCenter, false, FontStyle.Bold);
+            mt.font = UIKit.Display; mt.fontStyle = FontStyle.Normal;
+            UIKit.Stretch(mt.gameObject, 8);
+            UIKit.Stroke(mt, new Color(0.36f, 0.2f, 0.02f, 0.95f), 3f);
+            var hc = VBox(head.transform, 8, 0, TextAnchor.MiddleLeft, -1, -1, 1);
+            hc.GetComponent<VerticalLayoutGroup>().childForceExpandHeight = false;
+            var title = UIKit.Label(hc.transform, "TIER " + S.XmasTier + " / " + Christmas.Tiers, 40, Color.white, TextAnchor.MiddleLeft, false, FontStyle.Bold);
+            title.font = UIKit.Display; title.fontStyle = FontStyle.Normal;
+            UIKit.Size(title.gameObject, -1, 48);
+            UIKit.Stroke(title, new Color(0.3f, 0.03f, 0.03f, 0.9f), 2.5f);
+            var bar = Track(hc.transform, 30, BGold);
+            UIKit.SetBar(bar, S.XmasTierProgress);
+            var bt = T(bar.transform.parent, S.XmasTier >= Christmas.Tiers ? "Every tier reached. Merry Christmas!" :
+                (S.State.christmas.earned % Christmas.CanesPerTier) + " / " + Christmas.CanesPerTier + " candy canes to the next tier", 24, Color.white, TextAnchor.MiddleCenter, true);
+            UIKit.Stretch(bt.gameObject);
+            var how = T(hc.transform, "Every train, contract, batch of goods, daily job, wish and present earns candy canes.", 24, new Color(1, 0.93f, 0.86f), TextAnchor.MiddleLeft, false, UIKit.Heading);
+            UIKit.Size(how.gameObject, -1, 32);
+            var buy = VBox(head.transform, 8, 0, TextAnchor.MiddleCenter, 330);
+            if (S.State.christmas.premium) Tag(buy.transform, "PREMIUM ACTIVE", UIKit.Green, 280);
+            else if (S.ChristmasActive)
+            {
+                Tag(buy.transform, "PREMIUM TRACK", UIKit.Gold, 280);
+                PriceBtn(buy.transform, "Unlock", UIKit.Green, tr => UIKit.NuggetIcon(tr, 44), Fmt.Num(Christmas.PremiumNuggets),
+                    () => { var r = S.BuyXmasPremium(); Result(r, Sfx.LevelUp); if (r.Ok) Celebrations.Instance.Confetti(); }, 320, 86, true, 34);
+            }
+
+            // Tiers left to right: tier medal, free reward, premium reward.
+            var strip = HBox(panel.transform, 12, 0, TextAnchor.UpperLeft, -1, -1, -1, 1);
+            var labels = VBox(strip.transform, 12, 0, TextAnchor.UpperCenter, 128);
+            labels.GetComponent<VerticalLayoutGroup>().childForceExpandHeight = false;
+            UIKit.Size(UIKit.Node("Pad", labels.transform), 128, 70);
+            XmasTrackLabel(labels.transform, "FREE", Holly);
+            XmasTrackLabel(labels.transform, "PREMIUM", Berry);
+            if (!_scrollMemo.ContainsKey("xpass")) _scrollMemo["xpass"] = new Vector2(Mathf.Clamp01((S.XmasTier - 2) / (float)(Christmas.Tiers - 6)), 0);
+            var list = Scroller(strip.transform, "xpass", true, 10);
+            for (int tier = 1; tier <= Christmas.Tiers; tier++) XmasTierColumn(list, tier);
+        }
+
+        static void XmasTrackLabel(Transform p, string text, Color c)
+        {
+            var b = Box(p, c, 128, 196, text);
+            var t = T(b.transform, text, 26, Color.white, TextAnchor.MiddleCenter, true);
+            UIKit.Stretch(t.gameObject, 4);
+            t.transform.localRotation = Quaternion.Euler(0, 0, 90);
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+        }
+
+        void XmasTierColumn(Transform list, int tier)
+        {
+            bool reached = tier <= S.XmasTier;
+            var col = VBox(list, 12, 0, TextAnchor.UpperCenter, 216);
+            col.GetComponent<VerticalLayoutGroup>().childForceExpandHeight = false;
+            var top = HBox(col.transform, 0, 0, TextAnchor.MiddleCenter, 216, 70);
+            var tb = UIKit.KitImage(top.transform, reached ? "round_gold" : "round_brown", "Tier");
+            UIKit.Size(tb.gameObject, 66, 66);
+            var tl = T(tb.transform, tier.ToString(), 32, reached ? Color.white : new Color(0.85f, 0.8f, 0.74f), TextAnchor.MiddleCenter, true);
+            UIKit.Stretch(tl.gameObject);
+            XmasCell(col.transform, tier, false);
+            XmasCell(col.transform, tier, true);
+        }
+
+        void XmasCell(Transform p, int tier, bool premium)
+        {
+            var g = S.XmasReward(tier, premium);
+            var claimed = (premium ? S.State.christmas.claimedPremium : S.State.christmas.claimedFree).Contains(tier);
+            bool reached = tier <= S.XmasTier;
+            bool locked = premium && !S.State.christmas.premium;
+            var bg = claimed ? Palette.Hex(0x2B3A2A) : reached && !locked ? (premium ? BerryDeep : HollyDeep) : BCardDeep;
+            var cell = Box(p, bg, 216, 196, "Cell");
+            if (g.LocomotiveId != null) { var o = cell.gameObject.AddComponent<Outline>(); o.effectColor = BGold; o.effectDistance = new Vector2(3, -3); }
+            Stack(cell.gameObject, 6, new RectOffset(8, 8, 10, 10), TextAnchor.UpperCenter);
+            var art = HBox(cell.transform, 6, 0, TextAnchor.MiddleCenter, -1, 104);
+            if (g.LocomotiveId != null)
+            {
+                LocoArt(art.transform, GameDatabase.Locomotive(g.LocomotiveId), 196, 92);
+            }
+            else
+            {
+                var tiles = HBox(art.transform, 0, 0, TextAnchor.MiddleCenter, -1, 98);
+                GrantTiles(tiles.transform, g, ChristmasTileSize(g));
+            }
+            var act = HBox(cell.transform, 0, 0, TextAnchor.MiddleCenter, -1, 64);
+            if (claimed) CheckBadge(act.transform, 54);
+            else if (S.CanClaimXmas(tier, premium))
+            {
+                int t = tier; bool pr = premium;
+                Big(act.transform, "Claim", premium ? UIKit.Gold : UIKit.Green, () =>
+                {
+                    var r = S.ClaimXmas(t, pr);
+                    Result(r, Sfx.Coin);
+                    if (r.Ok && S.XmasReward(t, pr).LocomotiveId != null) Celebrations.Instance.Confetti();
+                }, 180, 62, true, 30);
+            }
+            else if (locked) UIKit.Icon(act.transform, "lock", 50);
+            else if (g.LocomotiveId != null) T(act.transform, "Evergreen Express", 22, BGold, TextAnchor.MiddleCenter, true);
+        }
+
+        /// <summary>Smaller tiles when a reward has several parts, so they fit a pass cell.</summary>
+        static float ChristmasTileSize(Grant g)
+        {
+            int parts = (g.Nuggets > 0 ? 1 : 0) + (g.Coins > 0 ? 1 : 0) + (g.Fuel > 0 ? 1 : 0) + (g.Resources != null ? g.Resources.Length : 0)
+                        + (g.Wrenches > 0 ? 1 : 0) + (g.Canes > 0 ? 1 : 0) + (g.Blueprints > 0 ? 1 : 0);
+            return parts <= 1 ? 96 : parts == 2 ? 92 : 60;
+        }
+
+        // ---------------------------------------------------------------- Advent calendar
+
+        void AdventBoard(Transform body)
+        {
+            _boardSub = "Advent calendar";
+            var panel = Box(body, HollyDeep, -1, -1, "Panel");
+            UIKit.Stretch(panel.gameObject);
+            Stack(panel.gameObject, 12, new RectOffset(18, 18, 14, 16));
+            T1(panel.transform, "A door a day until Christmas. Missed one? Open it with " + Christmas.AdventCatchUpNuggets + " nuggets or an advert. Christmas Day holds the biggest gift.",
+                28, new Color(1, 0.94f, 0.86f), TextAnchor.MiddleLeft, false, UIKit.Heading);
+            var grid = UIKit.Node("Grid", panel.transform);
+            UIKit.Size(grid, -1, -1, 1, 1);
+            var gl = grid.AddComponent<GridLayoutGroup>();
+            gl.cellSize = new Vector2(166, 196);
+            gl.spacing = new Vector2(12, 12);
+            gl.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            gl.constraintCount = 9;
+            gl.childAlignment = TextAnchor.UpperCenter;
+            for (int day = 1; day <= Christmas.AdventDays; day++) AdventTile(grid.transform, day);
+        }
+
+        void AdventTile(Transform p, int day)
+        {
+            var state = S.Advent(day);
+            bool big = day == Christmas.AdventDays;
+            Color bg = state == GameSession.AdventDoor.Opened ? Palette.Hex(0x2B3A2A)
+                     : state == GameSession.AdventDoor.Today ? Palette.Hex(0x8C6A1A)
+                     : state == GameSession.AdventDoor.Missed ? BerryDeep
+                     : big ? Palette.Hex(0x5A1A20) : BCardDeep;
+            var tile = Box(p, bg, -1, -1, "Door " + day);
+            if (state == GameSession.AdventDoor.Today || big) { var o = tile.gameObject.AddComponent<Outline>(); o.effectColor = BGold; o.effectDistance = new Vector2(3, -3); }
+            Stack(tile.gameObject, 4, new RectOffset(6, 6, 6, 8), TextAnchor.UpperCenter);
+            var num = T(tile.transform, day.ToString(), 46, state == GameSession.AdventDoor.Locked ? new Color(1, 1, 1, 0.45f) : Color.white, TextAnchor.MiddleCenter, true);
+            UIKit.Size(num.gameObject, -1, 52);
+            var mid = HBox(tile.transform, 0, 0, TextAnchor.MiddleCenter, -1, 70);
+            var g = S.AdventGrant(day);
+            if (state == GameSession.AdventDoor.Opened || state == GameSession.AdventDoor.Today || big) GrantTiles(mid.transform, g, 60);
+            else if (UIKit.Icon(mid.transform, state == GameSession.AdventDoor.Locked ? "lock" : "gift", 64) == null) { }
+            var act = HBox(tile.transform, 6, 0, TextAnchor.MiddleCenter, -1, 54);
+            int d = day;
+            switch (state)
+            {
+                case GameSession.AdventDoor.Opened: CheckBadge(act.transform, 46); break;
+                case GameSession.AdventDoor.Today:
+                    Big(act.transform, "Open", UIKit.Green, () => OpenDoor(d), 150, 54, true, 28);
+                    break;
+                case GameSession.AdventDoor.Missed:
+                    PriceBtn(act.transform, "", UIKit.Gold, tr => UIKit.NuggetIcon(tr, 30), Christmas.AdventCatchUpNuggets.ToString(), () => OpenDoor(d), 80, 52, S.Nuggets >= Christmas.AdventCatchUpNuggets, 24);
+                    if (S.AdsLeft(AdReward.Advent) > 0 && Ads.Current.Available)
+                        Big(act.transform, "Ad", UIKit.Green, () => Ads.Watch(AdReward.Advent, d, r => AdDone(AdReward.Advent, r)), 72, 52, true, 26);
+                    break;
+                default:
+                    T(act.transform, "Dec " + day, 24, BLabel, TextAnchor.MiddleCenter, false, UIKit.Heading);
+                    break;
+            }
+        }
+
+        void OpenDoor(int day)
+        {
+            var r = S.OpenAdvent(day);
+            Result(r, Sfx.LevelUp);
+            if (r.Ok) Celebrations.Instance.Confetti(null, day == Christmas.AdventDays ? 140 : 60);
+        }
+
+        // ---------------------------------------------------------------- Wishes
+
+        void WishesBoard(Transform body)
+        {
+            _boardSub = "Christmas wishes";
+            var panel = Box(body, BDeep, -1, -1, "Panel");
+            UIKit.Stretch(panel.gameObject);
+            Stack(panel.gameObject, 14, new RectOffset(18, 18, 14, 16));
+            T1(panel.transform, "The townsfolk have written to Santa, care of the railroad. Wrap the goods from your warehouse and send them for candy canes.",
+                28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
+            var row = HBox(panel.transform, 16, 0, TextAnchor.UpperLeft, -1, -1, -1, 1);
+            row.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = true;
+            row.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = true;
+            var wishes = S.State.christmas.wishes;
+            for (int i = 0; i < Christmas.WishSlots; i++)
+            {
+                if (i < wishes.Count) WishCard(row.transform, wishes[i]);
+                else EmptyWish(row.transform);
+            }
+        }
+
+        void WishCard(Transform p, WishState w)
+        {
+            bool can = S.CanGrantWish(w);
+            var card = Box(p, can ? Palette.Hex(0x2E4A2C) : BCard, -1, -1, "Wish");
+            UIKit.Size(card.gameObject, -1, -1, 1, 1);
+            Stack(card.gameObject, 12, new RectOffset(20, 20, 16, 18), TextAnchor.UpperCenter);
+            var top = HBox(card.transform, 12, 0, TextAnchor.MiddleLeft, -1, 110);
+            UIKit.Icon(top.transform, "wish", 104);
+            var who = T1(top.transform, w.who.Length > 0 ? char.ToUpperInvariant(w.who[0]) + w.who.Substring(1) : w.who, 36, BGold, TextAnchor.MiddleLeft, true);
+            UIKit.Size(who.gameObject, -1, -1, 1);
+            var text = T(card.transform, "“" + GameSession.WishText(w) + "”", 28, Color.white, TextAnchor.UpperLeft, false, UIKit.Body);
+            text.fontStyle = FontStyle.Italic;
+            UIKit.Size(text.gameObject, -1, 110);
+            var need = HBox(card.transform, 14, 0, TextAnchor.MiddleCenter, -1, 110);
+            string id = w.resourceId;
+            Well(need.transform, 104, tr => UIKit.ResIcon(tr, id, 70), S.Amount(id) + "/" + w.amount, null, can ? Color.white : BBad);
+            T(need.transform, "→", 48, BLabel, TextAnchor.MiddleCenter, true);
+            GrantTiles(need.transform, new Grant { Canes = w.canes, Coins = w.coins }, 96);
+            Flex(card.transform);
+            int uid = w.uid;
+            var btns = HBox(card.transform, 12, 0, TextAnchor.MiddleCenter, -1, 84);
+            Big(btns.transform, can ? "Wrap & send" : "Need more", can ? UIKit.Green : UIKit.Disabled, () =>
+            {
+                var r = S.GrantWish(uid);
+                Result(r, Sfx.Deliver);
+                if (r.Ok) Celebrations.Instance.Confetti();
+            }, 300, 80, can, 34);
+            Big(btns.transform, "Pass", UIKit.WoodLight, () => Result(S.SkipWish(uid), Sfx.Click), 130, 80, true, 30);
+        }
+
+        void EmptyWish(Transform p)
+        {
+            var card = Box(p, BCardDeep, -1, -1, "Wish");
+            UIKit.Size(card.gameObject, -1, -1, 1, 1);
+            Stack(card.gameObject, 14, new RectOffset(20, 20, 20, 20), TextAnchor.MiddleCenter);
+            Flex(card.transform);
+            var ic = HBox(card.transform, 0, 0, TextAnchor.MiddleCenter, -1, 130);
+            var img = UIKit.Icon(ic.transform, "wish", 120);
+            if (img != null) foreach (var g in img.GetComponentsInChildren<Image>()) g.color = new Color(1, 1, 1, 0.35f);
+            var t = T(card.transform, "", 30, BLabel, TextAnchor.MiddleCenter, false, UIKit.Heading);
+            UIKit.Size(t.gameObject, -1, 80);
+            Action live = () => t.text = "A new letter arrives in\n" + Fmt.Time(S.NextWishIn);
+            live(); Live(live);
+            Flex(card.transform);
+        }
+
+        // ---------------------------------------------------------------- Christmas Market
+
+        void MarketBoard(Transform body)
+        {
+            _boardSub = "Christmas Market";
+            var panel = Box(body, BDeep, -1, -1, "Panel");
+            UIKit.Stretch(panel.gameObject);
+            Stack(panel.gameObject, 12, new RectOffset(18, 18, 14, 16));
+            T1(panel.transform, "Spend your candy canes. Spending them never lowers your Christmas Pass tier. Stock lasts until Christmas is over.",
+                28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
+            var grid = UIKit.Node("Grid", panel.transform);
+            UIKit.Size(grid, -1, -1, 1, 1);
+            var gl = grid.AddComponent<GridLayoutGroup>();
+            gl.cellSize = new Vector2(500, 300);
+            gl.spacing = new Vector2(16, 16);
+            gl.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            gl.constraintCount = 3;
+            gl.childAlignment = TextAnchor.UpperCenter;
+            foreach (var m in Christmas.Market) MarketCard(grid.transform, m);
+        }
+
+        void MarketCard(Transform p, MarketItemDef m)
+        {
+            int left = S.MarketLeft(m);
+            bool can = left > 0 && S.Canes >= m.Canes;
+            var card = Box(p, left > 0 ? BCard : BCardDeep, -1, -1, m.Id);
+            Row(card.gameObject, 16, new RectOffset(16, 18, 14, 14));
+            var art = Box(card.transform, HollyDeep, 190, 250, "Art");
+            Stack(art.gameObject, 0, new RectOffset(4, 4, 4, 4), TextAnchor.MiddleCenter);
+            if (m.Icon != null) Ico(m.Icon, 170)(art.transform);
+            else LocoArt(art.transform, GameDatabase.Locomotive(Christmas.Loco), 180, 90);
+            var col = VBox(card.transform, 8, 0, TextAnchor.UpperLeft, -1, -1, 1);
+            col.GetComponent<VerticalLayoutGroup>().childForceExpandHeight = false;
+            var name = T(col.transform, m.Name, 32, BGold, TextAnchor.UpperLeft, true);
+            UIKit.Size(name.gameObject, -1, 82);
+            var g = m.Grant(S.Level);
+            var what = T(col.transform, g.ToString(), 26, Color.white, TextAnchor.UpperLeft, false, UIKit.Heading);
+            UIKit.Size(what.gameObject, -1, 64);
+            T(col.transform, left > 0 ? left + " of " + m.Stock + " left" : "Sold out", 24, left > 0 ? BLabel : BBad, TextAnchor.MiddleLeft, false, UIKit.Heading);
+            Flex(col.transform);
+            string id = m.Id;
+            PriceBtn(col.transform, "Buy", can ? UIKit.Green : UIKit.Disabled, tr => UIKit.Icon(tr, "candy_cane", 40), m.Canes.ToString(),
+                () => Result(S.BuyMarket(id), Sfx.Coin), -1, 70, can, 30);
+        }
+
+        // ================================================================ Welcome card
+
+        void MaybeWelcomeChristmas()
+        {
+            if (!S.ChristmasWelcomePending) return;
+            S.MarkChristmasWelcomed();
+            AudioManager.Play(Sfx.Bell);
+            foreach (Transform old in _popupLayer) if (old.name == "Christmas") Destroy(old.gameObject);
+            var dim = UIKit.Panel(_popupLayer, UIKit.Dim, "Christmas");
+            dim.sprite = null;
+            UIKit.Stretch(dim.gameObject);
+            _xmasWelcome = dim.gameObject;
+            var stack = UIKit.Node("Stack", dim.transform);
+            UIKit.Place(stack, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1500, 900));
+            UIKit.VStack(stack, 0, 0, TextAnchor.UpperCenter).childForceExpandWidth = false;
+            stack.AddComponent<WindowIntro>();
+            UIDeco.Ribbon(stack.transform, "Christmas on the Frontier", Berry, 1040, 120);
+            var card = UIKit.Panel(stack.transform, new Color(0.08f, 0.1f, 0.13f, 0.97f), "Card", null, true);
+            UIKit.Size(card.gameObject, 1400, 760);
+            card.gameObject.AddComponent<Outline>().effectColor = UIKit.Brass;
+            var v = UIKit.Node("V", card.transform);
+            UIKit.Stretch(v, 26);
+            UIKit.VStack(v, 16, 0, TextAnchor.UpperCenter);
+            var tex = Resources.Load<Texture2D>("UI/Cinematics/christmas");
+            if (tex != null) Photo(v.transform, tex, 1348, 400);
+            var lines = new[]
+            {
+                "Snow has come to the valley! Until December " + Christmas.LastDay + ":",
+                "• Every train, contract and job earns candy canes for the 25-tier Christmas Pass.",
+                "• Open an advent door each day, grant the townsfolk's wishes and find presents in town.",
+                "• Build the Evergreen Express from blueprints, or get it at tier " + Christmas.PremiumLocoTier + " of the premium track.",
+            };
+            for (int i = 0; i < lines.Length; i++)
+            {
+                var t = UIKit.Label(v.transform, lines[i], i == 0 ? 32 : 28, i == 0 ? UIKit.Gold : UIKit.Cream, TextAnchor.MiddleLeft, i == 0, i == 0 ? FontStyle.Bold : FontStyle.Normal);
+                UIKit.Size(t.gameObject, 1330, 42);
+                UIKit.OneLine(t, 18);
+            }
+            var go = dim.gameObject;
+            var row = UIKit.Row(v.transform, 96, 20, TextAnchor.MiddleCenter);
+            UIKit.Btn(row.transform, "Later", UIKit.WoodLight, () => Destroy(go), 32, 240, 88);
+            UIKit.Btn(row.transform, "Let's go!", UIKit.Green, () => { Destroy(go); OpenChristmas("advent"); }, 36, 360, 88);
+            Celebrations.Instance.Confetti(dim.transform, 90);
+        }
+
+        // ================================================================ Presents around town
+
+        /// <summary>A present sits somewhere in town (the spot is fixed per present) until tapped.</summary>
+        static Vector3 PresentPosition(MapEventState e)
+        {
+            var town = WorldLayout.TownRect;
+            float u = 0.12f + (e.spot % 89) / 89f * 0.76f;
+            float w = 0.12f + (e.spot * 7 % 83) / 83f * 0.76f;
+            float x = Mathf.Lerp(town.xMin, town.xMax, u), z = Mathf.Lerp(town.yMin, town.yMax, w);
+            return new Vector3(x, ValleyTerrain.Height(x, z) + 6, z);
+        }
+
+        void PresentMarker(MapEventState e)
+        {
+            int uid = e.uid;
+            var pos = PresentPosition(e);
+            ShowMarker(pos, "gift", h => UIKit.Icon(h, "gift", 66), Fmt.Time(S.EventLeft(e)), -1, () => ClaimMapEvent(uid, pos), true);
+        }
+    }
+}

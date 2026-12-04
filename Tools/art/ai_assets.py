@@ -53,6 +53,9 @@ loco("sundown", 19.4, "an original 1930s art-deco streamlined 4-6-4 steam locomo
 loco("silverarrow", 15.0, "an original 1940s streamlined diesel passenger locomotive, a single cab unit: fluted brushed stainless steel (#C0C6CC) body with a rounded slanted nose and wraparound cab windows, bold red (#B22222) nose stripes and side band, round porthole windows along the side, two three-axle trucks, chrome headlights", flip=True)
 loco("thunderhead", 15.1, "an original 1940s streamlined diesel freight-passenger locomotive cab unit: deep royal purple (#5B2A86) body with bright gold (#F2C14E) chevron stripes sweeping back from a rounded bulldog nose, gold side band, wraparound cab windows, louvered side grilles, two three-axle trucks, chrome headlights", twin=True)
 
+# Christmas event (Dec 2026): the holiday engine, assembled from blueprints or won on the Christmas Pass.
+loco("evergreen", 15.5, "an original American 4-4-0 steam locomotive dressed for Christmas, with its separate coal tender: deep holly green (#1E5631) boiler with polished brass bands, bright cranberry red (#B3202A) cab, cowcatcher and spoked driving wheels, fine gold (#E8C26A) lining, a big round evergreen wreath with a red bow on the smokebox front, garlands of pine with red berries draped along both sides of the boiler, a brass bell tied with a red ribbon, tall flared diamond smokestack, square oil headlamp, a four-wheel leading truck and two large red spoked driving wheels with steel side rods, holly green tender heaped with coal and a few wrapped presents with gold ribbons on top")
+
 A["dusty"]["flip"] = True        # saddle tank: the dome/cab outrank the stack in height
 A["thunderhead"]["flip"] = True  # diesel: no stack to find; cab noses must face outward
 
@@ -91,6 +94,9 @@ bldg("clocktower", "an original town clock tower: a tall brick and stone tower w
 bldg("lamppost", "an original Victorian cast-iron gas street lamp: a fluted black iron post on a round base with a four-sided glass lantern on top and a small ladder bar", base="cobblestones", footprint=2.2, height=5.5)
 bldg("garden", "an original small town flower garden: neat flower beds with red, yellow and purple blooms, low hedges, a white wooden picket fence, a gravel path and a wooden bench", base="grass", footprint=11.0)
 bldg("fountain", "an original town square fountain: a round stone basin with a tiered cast-iron fountain spraying water, a ring of cobblestones and four flower planters", base="cobblestones", footprint=9.0)
+
+# Christmas event: the town Christmas tree, put up in the square from December 1 to 26.
+bldg("xmas_tree", "ONLY a single standalone Christmas tree and nothing else (no house, no building, no fence, no walls behind it): a big full fir tree decorated with red and gold glass baubles, strings of warm glowing lights, candy canes, white popcorn garlands and a shining gold star on top, a pile of wrapped presents with ribbons around the trunk", base="trodden snow", footprint=7.0, height=13.0)
 
 # Station pieces (wide footprints: the long side runs along the tracks)
 bldg("station", "an original long frontier railway depot station, about four and a half times as long as it is deep: a central two-storey block with a clock tower and a pointed copper-green roof, two long single-storey wings with red hip roofs, cream board-and-batten walls with brown trim, a wooden platform canopy with brackets along the front, ticket windows, benches, luggage carts", base="a stone platform edge", footprint=36.0, wide=True)

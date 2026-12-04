@@ -84,6 +84,7 @@ namespace Ironhorse.Core
                 case MapEventKind.GoldStrike: return "Gold Strike!";
                 case MapEventKind.Tumbleweed: return "Tumbleweeds";
                 case MapEventKind.Windfall: return "Windfall";
+                case MapEventKind.Present: return "Christmas Present";
                 default: return "Bandits!";
             }
         }

@@ -896,7 +896,8 @@ namespace Ironhorse.Game
 
         void LocoDepot(Transform body)
         {
-            var locos = GameDatabase.Locomotives.ToList();
+            // Holiday engines only while their event is on, or once the player owns one or holds its blueprints.
+            var locos = GameDatabase.Locomotives.Where(l => !l.Seasonal || S.ChristmasActive || S.BlueprintsOf(l.Id) > 0 || S.State.trains.Any(t => t.defId == l.Id)).ToList();
             var d = _depotLoco != null ? GameDatabase.Locomotive(_depotLoco) : null;
             if (d == null)
             {

@@ -142,12 +142,13 @@ namespace Ironhorse.Game
         {
             if (S.Away != null) _welcome.Enqueue(ShowAway);
             _welcome.Enqueue(() => { if (S.CanClaimPayday && S.State.settings.tutorialDone) OpenPayday(); });
+            _welcome.Enqueue(MaybeWelcomeChristmas);
             _welcomeWait = 0.6f;
         }
 
         void UpdateWelcome()
         {
-            if (_welcome.Count == 0 || WindowOpen || Celebrations.Instance == null || Celebrations.Instance.Busy) { _welcomeWait = 0.6f; return; }
+            if (_welcome.Count == 0 || WindowOpen || _xmasWelcome != null || Celebrations.Instance == null || Celebrations.Instance.Busy) { _welcomeWait = 0.6f; return; }
             _welcomeWait -= Time.unscaledDeltaTime;
             if (_welcomeWait > 0) return;
             _welcomeWait = 0.6f;
@@ -407,6 +408,7 @@ namespace Ironhorse.Game
                 case MapEventKind.GoldStrike: AudioManager.Play(Sfx.Bell); Toast("Gold strike rumor at " + d.Name + "! Double cargo from there for an hour.", true); break;
                 case MapEventKind.Bandits: Toast("Bandits spotted on the " + d.Name + " line!", false); break;
                 case MapEventKind.Traveler: Toast("A stranded traveler is waiting at the station.", true); break;
+                case MapEventKind.Present: AudioManager.Play(Sfx.Bell); Toast("Someone left a Christmas present in town. Find it!", true); break;
                 case MapEventKind.Windfall: AudioManager.Play(Sfx.Bell); Toast("A windfall of " + GameDatabase.Resource(d.ResourceId).Name + " is waiting at " + d.Name + "!", true); break;
                 default: Toast("Tumbleweeds are blowing through town. Tap them for coins!", true); break;
             }
@@ -490,6 +492,7 @@ namespace Ironhorse.Game
                     string res = d.ResourceId;
                     ShowMarker(pos, "windfall:" + res, h => UIKit.ResIcon(h, res, 66), "+" + Hooks.WindfallAmount(S.Level), -1, () => ClaimMapEvent(uid, pos), true);
                 }
+                else if (e.kind == MapEventKind.Present) PresentMarker(e);
                 else if (e.kind == MapEventKind.Tumbleweed)
                 {
                     var pos = TumbleweedPosition(e);

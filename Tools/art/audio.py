@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Game audio from the Higgsfield takes in art-src/audio (free; needs ffmpeg).
 
-  python3 Tools/art/audio.py
+  python3 Tools/art/audio.py [name ...]
 
 Sound effects are trimmed to the useful hit, faded and peak-normalised, mono; the ambience beds and the
 music are cut to a seamless loop (the tail crossfaded into the head). Everything is written as OGG Vorbis to
@@ -42,6 +42,8 @@ LOOPS = {
     "amb_day":   ("amb_day.mp3",   0.2, 10.0, 2.0, 0.30, 1, "highpass=f=90,lowpass=f=900"),
     "amb_night": ("amb_night.mp3", 0.2, 10.0, 2.0, 0.40, 1, None),
     "music":     ("music.m4a",     4.0, 84.0, 3.0, 0.70, 2, None),
+    # Christmas on the Frontier (Sonilo, 2026-12-04): played instead of "music" from December 1 to 26.
+    "music_christmas": ("music_christmas.m4a", 5.5, 81.0, 3.0, 0.70, 2, None),
     # Positional loops on the map (Seed Audio, 2026-11-06): vehicles and the places they go.
     "loop_wagon":     ("wagon.wav",       0.5, 13.0, 1.5, 0.80, 1, None),
     "loop_paddle":    ("paddle.wav",      0.5, 21.5, 2.0, 0.80, 1, None),
@@ -101,14 +103,16 @@ def loop(src, start, end, xfade, peak, channels, af=None):
     return normalise(body, peak)
 
 
-def main():
+def main(only=None):
     if not os.path.isdir(SRC):
         sys.exit("missing " + SRC)
     for name, spec in SFX.items():
-        print(name, save(name, sfx(name, *spec)))
+        if not only or name in only:
+            print(name, save(name, sfx(name, *spec)))
     for name, spec in LOOPS.items():
-        print(name, save(name, loop(*spec)))
+        if not only or name in only:
+            print(name, save(name, loop(*spec)))
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])  # names to rebuild (default: everything)

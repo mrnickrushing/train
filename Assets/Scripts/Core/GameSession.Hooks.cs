@@ -237,7 +237,7 @@ namespace Ironhorse.Core
         string CrateBlueprintLoco()
         {
             foreach (var d in GameDatabase.Locomotives)
-                if (d.Blueprints > 0 && !State.album.Contains(d.Id)) return d.Id;
+                if (d.Blueprints > 0 && !d.Seasonal && !State.album.Contains(d.Id)) return d.Id;
             return "sundown";
         }
 
@@ -347,7 +347,8 @@ namespace Ironhorse.Core
 
         MapEventState RollEvent(Random rng)
         {
-            var weights = new[] { (MapEventKind.Tumbleweed, 30), (MapEventKind.Traveler, 20), (MapEventKind.Windfall, 30), (MapEventKind.GoldStrike, 15), (MapEventKind.Bandits, 15) };
+            var weights = new List<(MapEventKind, int)> { (MapEventKind.Tumbleweed, 30), (MapEventKind.Traveler, 20), (MapEventKind.Windfall, 30), (MapEventKind.GoldStrike, 15), (MapEventKind.Bandits, 15) };
+            if (ChristmasActive) weights.Add((MapEventKind.Present, Christmas.PresentWeight));
             var free = FreeOutposts();
             var options = weights.Where(w => State.level >= Hooks.EventLevelFor(w.Item1) && State.events.All(e => e.kind != w.Item1)
                 && (free.Count > 0 || (w.Item1 != MapEventKind.GoldStrike && w.Item1 != MapEventKind.Bandits && w.Item1 != MapEventKind.Windfall))).ToList();
@@ -355,7 +356,7 @@ namespace Ironhorse.Core
             int roll = rng.Next(options.Sum(o => o.Item2));
             var kind = options[0].Item1;
             foreach (var o in options) { if (roll < o.Item2) { kind = o.Item1; break; } roll -= o.Item2; }
-            var ev = new MapEventState { uid = NewUid(), kind = kind, spot = rng.Next(1000), startsAt = Now, expiresAt = Now + Hooks.EventSeconds(kind) };
+            var ev = new MapEventState { uid = NewUid(), kind = kind, spot = rng.Next(1000), startsAt = Now, expiresAt = Now + (kind == MapEventKind.Present ? Christmas.PresentSeconds : Hooks.EventSeconds(kind)) };
             if (kind == MapEventKind.GoldStrike || kind == MapEventKind.Bandits || kind == MapEventKind.Windfall) ev.destinationId = free[rng.Next(free.Count)].Id;
             return ev;
         }
@@ -366,6 +367,7 @@ namespace Ironhorse.Core
             switch (e.kind)
             {
                 case MapEventKind.Traveler: return "A traveler missed the stage and needs a ride into town.";
+                case MapEventKind.Present: return "Someone left a Christmas present in town. Tap it before it's gone!";
                 case MapEventKind.Tumbleweed: return "Tumbleweeds are blowing through the yard. Some have coins caught in them!";
                 case MapEventKind.Windfall: return "A windfall of " + GameDatabase.Resource(d.ResourceId).Name + " is waiting at " + d.Name + ". Tap it to haul it in!";
                 case MapEventKind.GoldStrike: return "Rumor of a strike at " + d.Name + ": every load hauled from there is doubled.";
@@ -389,6 +391,9 @@ namespace Ironhorse.Core
                     AddXp(Hooks.TravelerXp(State.level));
                     State.stats.passengers++;
                     msg = "The traveler pays " + fare + " coins for the ride. Much obliged!";
+                    break;
+                case MapEventKind.Present:
+                    msg = ClaimPresent();
                     break;
                 case MapEventKind.Tumbleweed:
                     var rng = NextRng();

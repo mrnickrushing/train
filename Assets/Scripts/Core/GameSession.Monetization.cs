@@ -134,6 +134,7 @@ namespace Ironhorse.Core
             RollSeason();
             State.passXp = Math.Min(State.passXp + amount, Balance.PassTiers * Balance.PassXpPerTier);
             State.seasonScore += Math.Max(0, amount); // the season leaderboard keeps counting past the last tier
+            EarnCanes(Christmas.CanesFor(amount));
         }
 
         public bool CanClaimPass(int tier, bool premium)
@@ -338,6 +339,11 @@ namespace Ironhorse.Core
                     AddWrenches(1);
                     msg = "+1 wrench";
                     break;
+                case AdReward.Advent:
+                    var door = OpenAdventDoor(trainUid, false);
+                    if (!door) return door;
+                    msg = door.Message;
+                    break;
                 default:
                     var t = Train(trainUid);
                     if (t == null || !IsEnRoute(t)) return ActionResult.Fail("That train isn't on a trip");
@@ -364,6 +370,8 @@ namespace Ironhorse.Core
             if (g.PassPremium) { RollSeason(); State.passPremium = true; }
             if (g.FuelTank && !State.ownedProducts.Contains(Catalog.FuelTank)) State.ownedProducts.Add(Catalog.FuelTank);
             if (g.BlueprintLoco != null && g.Blueprints > 0) State.blueprints.Change(g.BlueprintLoco, g.Blueprints);
+            if (g.Wrenches > 0) AddWrenches(g.Wrenches);
+            if (g.Canes > 0) GiveCanes(g.Canes);
             string extra = "";
             if (g.LocomotiveId != null)
             {
@@ -379,6 +387,12 @@ namespace Ironhorse.Core
                     var granted = new TrainState { uid = NewUid(), defId = d.Id, platform = FreePlatform() };
                     State.trains.Add(granted);
                     RaiseLocomotiveAdded(granted);
+                }
+                else if (d.Seasonal && d.Blueprints > 0)
+                {
+                    // A holiday engine can't be bought later: hand over a full set of blueprints to assemble it.
+                    State.blueprints.Change(d.Id, d.Blueprints);
+                    extra = " (platforms full: the full set of " + d.Blueprints + " blueprints is in the depot, assemble it when a platform is free)";
                 }
                 else
                 {

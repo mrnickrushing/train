@@ -277,7 +277,7 @@ namespace Ironhorse.Tests
         [Test]
         public void Blueprints_EveryAssemblableLocomotiveIsReachableThroughPlay()
         {
-            foreach (var loco in GameDatabase.Locomotives.Where(l => l.Blueprints > 0))
+            foreach (var loco in GameDatabase.Locomotives.Where(l => l.Blueprints > 0 && !l.Seasonal)) // holiday engines: ChristmasTests
             {
                 int total = DepthContent.Projects.Where(p => p.Reward.BlueprintLoco == loco.Id).Sum(p => p.Reward.Blueprints);
                 for (int i = 0; i < 60; i++)

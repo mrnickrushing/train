@@ -121,8 +121,49 @@ namespace Ironhorse.Core
         /// <summary>The free Dart Runabout that comes with the first Motor Garage has been given.</summary>
         public bool starterTruck;
 
+        // Christmas on the Frontier (see GameSession.Christmas.cs)
+        public ChristmasState christmas = new ChristmasState();
+
         public Stats stats = new Stats();
         public Settings settings = new Settings();
+    }
+
+    /// <summary>This Christmas's event progress. Starts over each year (see <see cref="year"/>).</summary>
+    [Serializable]
+    public class ChristmasState
+    {
+        /// <summary>The Christmas this progress belongs to (0 = never joined).</summary>
+        public int year;
+        /// <summary>Candy canes to spend at the Christmas Market.</summary>
+        public int canes;
+        /// <summary>Candy canes earned this Christmas, spent or not: they fill the Christmas Pass.</summary>
+        public int earned;
+        public bool premium;
+        public List<int> claimedFree = new List<int>();
+        public List<int> claimedPremium = new List<int>();
+        /// <summary>Advent calendar doors opened (1..25).</summary>
+        public List<int> advent = new List<int>();
+        public List<WishState> wishes = new List<WishState>();
+        public double nextWishAt;
+        public int wishesGranted;
+        public int presentsFound;
+        /// <summary>Christmas Market purchases: item id, how many bought.</summary>
+        public List<ResourceAmount> market = new List<ResourceAmount>();
+        /// <summary>The Christmas welcome card has been shown.</summary>
+        public bool welcomed;
+    }
+
+    /// <summary>A townsperson's Christmas wish: one good from the warehouse, paid in candy canes and coins.</summary>
+    [Serializable]
+    public class WishState
+    {
+        public int uid;
+        public string who = "";
+        public string resourceId = "";
+        public int amount;
+        public int canes;
+        public int coins;
+        public int xp;
     }
 
     public enum DailyKind { Dispatch, Contracts, Produce, Collect, Passengers, Crates, Events, Rent, EarnCoins, ProjectDeliveries, TruckDeliveries }
@@ -162,7 +203,7 @@ namespace Ironhorse.Core
         public bool sold;
     }
 
-    public enum MapEventKind { Traveler, GoldStrike, Tumbleweed, Bandits, Windfall }
+    public enum MapEventKind { Traveler, GoldStrike, Tumbleweed, Bandits, Windfall, Present }
 
     /// <summary>Something happening on the map for a while: a traveler, a gold strike, tumbleweeds, bandits.</summary>
     [Serializable]
