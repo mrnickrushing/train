@@ -21,7 +21,8 @@ namespace Ironhorse.Core
         Cabin, ClapboardHouse, BoardingHouse, BrickRowhouse, GrandHotel,
         Sawmill, Smelter, GristMill, PackingHouse, ToolWorks, WireWorks, AssayOffice, Refinery,
         WaterTower, Saloon, Schoolhouse, TelegraphOffice, Bank, ClockTower,
-        LampPost, Garden, Fountain
+        LampPost, Garden, Fountain,
+        Garage
     }
 
     public enum CivicEffect { None, TrainSpeed, Income, ContractSlot, CoinCap, Xp, Yield }
@@ -69,6 +70,8 @@ namespace Ironhorse.Core
         public int PriceNuggets;
         /// <summary>When &gt; 0 the locomotive can be assembled from this many blueprints.</summary>
         public int Blueprints;
+        /// <summary>A holiday engine: only offered while its event is on (owners and blueprint holders still see it).</summary>
+        public bool Seasonal;
         public uint PrimaryRgb;
         public uint TrimRgb;
         public string Blurb;

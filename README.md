@@ -46,24 +46,22 @@ and skipping time.
 
 ## Building for iPhone with Codemagic
 
-`codemagic.yaml` defines the `ios-testflight` workflow. It installs Unity on a cloud Mac, runs the
-tests, exports the Xcode project via `Ironhorse.EditorTools.BuildScript.BuildIos`, signs it and
-uploads it to **TestFlight**.
+`codemagic.yaml` has two workflows. Both read an App Store Connect API key (Admin role) from a
+Codemagic variable group `ios_credentials` (`APP_STORE_CONNECT_PRIVATE_KEY` = the `.p8` contents,
+`APP_STORE_CONNECT_KEY_IDENTIFIER`, `APP_STORE_CONNECT_ISSUER_ID`). Xcode signs automatically with
+it (bundle id `com.rushingtech.ironhorsefrontier`) and Codemagic uploads to **TestFlight**.
 
-One-time setup:
+- **`ios-testflight`** (works with Unity Personal): export the Xcode project here, then build it on
+  Codemagic.
+  1. Once: `unity install-modules --editor-version 6000.0.85f1 -m ios --cm --accept-eula -y`.
+  2. `Tools/ios-export.sh` exports from the running Editor (using your local Unity license) and
+     uploads `ios-xcode.zip` to the `ios-latest` GitHub release.
+  3. Start `ios-testflight` in Codemagic (app **train**).
+- **`ios-unity`** runs Unity on the Mac itself. It needs a variable group `unity_credentials` with
+  `UNITY_EMAIL`, `UNITY_PASSWORD` and `UNITY_SERIAL` (Unity Plus/Pro).
 
-1. **Apple:** you need a paid Apple Developer account. In App Store Connect, create the app with
-   bundle id `com.rushingtech.ironhorsefrontier` (or change `ProjectSetup.BundleId` and
-   `codemagic.yaml` to your own).
-2. **Codemagic → Teams → Integrations → App Store Connect:** add an API key and name it
-   `Ironhorse ASC Key`. Codemagic uses it to create signing certificates and profiles and to upload.
-3. **Codemagic → Environment variables:** create a group `unity_credentials` with `UNITY_EMAIL`,
-   `UNITY_PASSWORD` and `UNITY_SERIAL`. Codemagic's Unity workflow activates a license by serial.
-   Check Codemagic's current Unity docs for which Unity plans they support. If you only have
-   Unity Personal, Unity's own cloud builder (**Unity Build Automation**) is an alternative.
-4. In `codemagic.yaml`, set `UNITY_VERSION` and `UNITY_CHANGESET` to your editor version. Both
-   are listed on the Unity download archive.
-5. Start a build. When it finishes, install from TestFlight on your iPhone.
+The App Store Connect app record must exist (My Apps → + → New App, same bundle id) for the upload;
+the signed `.ipa` is kept as a build artifact either way.
 
 ## Tests
 

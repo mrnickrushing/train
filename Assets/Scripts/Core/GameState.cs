@@ -11,11 +11,21 @@ namespace Ironhorse.Core
     {
         public int version = 1;
         public string townName = "Dry Creek";
+        /// <summary>Story beats already shown (see StoryContent), so each plays once per save.</summary>
+        public List<string> storySeen = new List<string>();
+        /// <summary>Chapter rewards already claimed (ChapterContent ids).</summary>
+        public List<string> chaptersClaimed = new List<string>();
         public int coins;
         public int nuggets;
+        /// <summary>Wrenches in the toolbox: one mends an engine or a truck (GameSession.Wear).</summary>
+        public int wrenches = 3;
         public int xp;
         public int level = 1;
         public int warehouseLevel = 1;
+        /// <summary>Platforms laid at the station (0 in saves from before platforms were laid one at a time).</summary>
+        public int platforms;
+        /// <summary>When the track crew finishes the next platform (0 = no work under way).</summary>
+        public double platformReadyAt;
         public int unlockedPlots;
         public int nextUid = 1;
         public int rngSeed;
@@ -35,9 +45,13 @@ namespace Ironhorse.Core
         public double fuelAt;               // last time fuel was settled
         public List<string> ownedProducts = new List<string>();
         public List<string> transactions = new List<string>();
+        /// <summary>Store purchases opened on this device whose reward isn't saved yet (see ReconcilePurchases).</summary>
+        public List<PendingPurchase> pendingPurchases = new List<PendingPurchase>();
         public List<string> offerPurchases = new List<string>();
         public int passSeason = -1;
         public int passXp;
+        /// <summary>Season Pass XP earned this season without the tier cap: the season leaderboard's score.</summary>
+        public int seasonScore;
         public bool passPremium;
         public List<int> passClaimedFree = new List<int>();
         public List<int> passClaimedPremium = new List<int>();
@@ -49,13 +63,160 @@ namespace Ironhorse.Core
         public int hiredCrew;
         public List<ResourceAmount> blueprints = new List<ResourceAmount>();
         public List<ProjectProgress> projects = new List<ProjectProgress>();
+        /// <summary>Road and river vehicles that carry goods out to territory projects (see GameSession.Haulage.cs).</summary>
+        public List<HaulerState> haulers = new List<HaulerState>();
+        /// <summary>The free starter freight wagon has been handed out.</summary>
+        public bool haulerGranted;
         public int taskSet;
         public List<int> taskBaselines = new List<int>();
         /// <summary>Per task in the current set: true when it was swapped for a repeatable fallback at set start.</summary>
         public List<bool> taskFallback = new List<bool>();
 
+        // Daily hooks (see GameSession.Hooks.cs)
+        /// <summary>Consecutive paydays claimed; missing a day starts again at day 1.</summary>
+        public int paydayStreak;
+        /// <summary>Local day number of the last payday claimed (-1 = never).</summary>
+        public int paydayLastDay = -1;
+        /// <summary>Full 7-day weeks completed, which picks the next day-7 blueprint.</summary>
+        public int paydayWeeks;
+        public double nextExpressAt;
+        public double nextEventAt;
+        public List<MapEventState> events = new List<MapEventState>();
+        /// <summary>Dispatches since the last mystery crate (a dry spell guarantees one).</summary>
+        public int crateDry;
+        public int cratesOpened;
+        /// <summary>Local day of the last crate and how many have come that day (crates are capped per day).</summary>
+        public int crateDay = -1;
+        public int cratesToday;
+        /// <summary>Every locomotive and wagon ever owned, for the Roundhouse album.</summary>
+        public List<string> album = new List<string>();
+        public List<string> albumClaimed = new List<string>();
+
+        // Dispatcher's board (see GameSession.Daily.cs)
+        public int dailyDay = -1;
+        public List<DailyTask> dailyTasks = new List<DailyTask>();
+        public int dailyPoints;
+        public List<int> dailyChests = new List<int>();
+        public int weeklyWeek = -1;
+        public int weeklyPoints;
+        public List<int> weeklyChests = new List<int>();
+        // Engineers
+        public List<EngineerState> engineers = new List<EngineerState>();
+        // Traveling peddler
+        public double peddlerUntil;
+        public double nextPeddlerAt;
+        public List<DealState> deals = new List<DealState>();
+        // Full Steam combo
+        public int comboCount;
+        public double comboUntil;
+        // Frontier curios
+        public List<string> curios = new List<string>();
+        public List<string> shelvesClaimed = new List<string>();
+        // New territory charters: 1 for the first town, +1 for each charter
+        public int territory = 1;
+        // Motor Age (see GameSession.Trucks.cs)
+        public List<TruckState> trucks = new List<TruckState>();
+        public List<DeliveryState> deliveries = new List<DeliveryState>();
+        public double nextDeliveryAt;
+        /// <summary>The free Dart Runabout that comes with the first Motor Garage has been given.</summary>
+        public bool starterTruck;
+
+        // Christmas on the Frontier (see GameSession.Christmas.cs)
+        public ChristmasState christmas = new ChristmasState();
+
         public Stats stats = new Stats();
         public Settings settings = new Settings();
+    }
+
+    /// <summary>This Christmas's event progress. Starts over each year (see <see cref="year"/>).</summary>
+    [Serializable]
+    public class ChristmasState
+    {
+        /// <summary>The Christmas this progress belongs to (0 = never joined).</summary>
+        public int year;
+        /// <summary>Candy canes to spend at the Christmas Market.</summary>
+        public int canes;
+        /// <summary>Candy canes earned this Christmas, spent or not: they fill the Christmas Pass.</summary>
+        public int earned;
+        public bool premium;
+        public List<int> claimedFree = new List<int>();
+        public List<int> claimedPremium = new List<int>();
+        /// <summary>Advent calendar doors opened (1..25).</summary>
+        public List<int> advent = new List<int>();
+        public List<WishState> wishes = new List<WishState>();
+        public double nextWishAt;
+        public int wishesGranted;
+        public int presentsFound;
+        /// <summary>Christmas Market purchases: item id, how many bought.</summary>
+        public List<ResourceAmount> market = new List<ResourceAmount>();
+        /// <summary>The Christmas welcome card has been shown.</summary>
+        public bool welcomed;
+    }
+
+    /// <summary>A townsperson's Christmas wish: one good from the warehouse, paid in candy canes and coins.</summary>
+    [Serializable]
+    public class WishState
+    {
+        public int uid;
+        public string who = "";
+        public string resourceId = "";
+        public int amount;
+        public int canes;
+        public int coins;
+        public int xp;
+    }
+
+    public enum DailyKind { Dispatch, Contracts, Produce, Collect, Passengers, Crates, Events, Rent, EarnCoins, ProjectDeliveries, TruckDeliveries }
+
+    [Serializable]
+    public class DailyTask
+    {
+        public DailyKind kind;
+        public int count;
+        /// <summary>The metric's value when the day started.</summary>
+        public int baseline;
+        public bool claimed;
+    }
+
+    [Serializable]
+    public class EngineerState
+    {
+        public string id;
+        /// <summary>0 until recruited.</summary>
+        public int level;
+        public int shards;
+        /// <summary>Locomotive they ride (0 = in the bunkhouse).</summary>
+        public int trainUid;
+    }
+
+    public enum DealKind { Goods, Parts, Blueprint, Shards, Fuel }
+
+    /// <summary>One of the traveling peddler's offers.</summary>
+    [Serializable]
+    public class DealState
+    {
+        public DealKind kind;
+        public string id = "";
+        public int amount;
+        public int coins;
+        public int nuggets;
+        public bool sold;
+    }
+
+    public enum MapEventKind { Traveler, GoldStrike, Tumbleweed, Bandits, Windfall, Present }
+
+    /// <summary>Something happening on the map for a while: a traveler, a gold strike, tumbleweeds, bandits.</summary>
+    [Serializable]
+    public class MapEventState
+    {
+        public int uid;
+        public MapEventKind kind;
+        /// <summary>Outpost the gold strike or the bandits are at.</summary>
+        public string destinationId = "";
+        /// <summary>Random number the world uses to place it.</summary>
+        public int spot;
+        public double startsAt;
+        public double expiresAt;
     }
 
     [Serializable]
@@ -64,6 +225,11 @@ namespace Ironhorse.Core
         public int uid;
         public string defId;
         public int level = 1;
+        /// <summary>0 fresh .. 1 worn out, as it stood at <see cref="wearAt"/> (GameSession.Wear: time mends it).</summary>
+        public float wear;
+        public double wearAt;
+        /// <summary>Durability upgrades bought: each is one more trip before it is worn out.</summary>
+        public int durability;
         public string nickname;
         /// <summary>Empty when idle at the station.</summary>
         public string destinationId = "";
@@ -71,10 +237,58 @@ namespace Ironhorse.Core
         public double arrivesAt;
         public string cargoId = "";
         public int cargoAmount;
-        /// <summary>Platform the train parks at (0..Balance.Platforms-1).</summary>
+        /// <summary>Platform the train parks at (0..platforms-1).</summary>
         public int platform;
+        /// <summary>A mystery crate rode home with this trip; it stays until tapped.</summary>
+        public bool crate;
+        /// <summary>Cargo bandits took on this trip (shown when it arrives).</summary>
+        public int robbed;
+        /// <summary>This trip went to a gold strike and brought home double.</summary>
+        public bool boom;
+        /// <summary>Full Steam bonus on this trip, in percent (0 = none).</summary>
+        public int combo;
+        /// <summary>A curio found on this trip, collected when the train gets home.</summary>
+        public string curio = "";
+        /// <summary>Cargo on this trip that earns XP: the normal load, without Full Steam, engineer or gold-strike
+        /// extras (those pay in goods, not levels). -1 for trips from older saves: all of it counts.</summary>
+        public int xpCargo = -1;
 
         public bool IsIdle { get { return string.IsNullOrEmpty(destinationId); } }
+    }
+
+    /// <summary>A motor truck in the garage or out on a delivery.</summary>
+    [Serializable]
+    public class TruckState
+    {
+        public int uid;
+        public string defId;
+        public int level = 1;
+        /// <summary>0 fresh .. 1 worn out, as it stood at <see cref="wearAt"/> (GameSession.Wear: time mends it).</summary>
+        public float wear;
+        public double wearAt;
+        /// <summary>Durability upgrades bought: each is one more trip before it is worn out.</summary>
+        public int durability;
+        /// <summary>Garage bay it parks in (0..bays-1).</summary>
+        public int bay;
+        /// <summary>The delivery it's out on; uid 0 when it's in the garage (JsonUtility never leaves it null).</summary>
+        public DeliveryState job = new DeliveryState();
+        public double departedAt;
+        public double returnsAt;
+
+        public bool OnJob { get { return job != null && job.uid != 0; } }
+    }
+
+    /// <summary>An order on the local delivery board: one good for one customer, carried by truck.</summary>
+    [Serializable]
+    public class DeliveryState
+    {
+        public int uid;
+        public string customerId = "";
+        public string resourceId = "";
+        public int amount;
+        public int rewardCoins;
+        public int rewardXp;
+        public List<ResourceAmount> rewardParts = new List<ResourceAmount>();
     }
 
     [Serializable]
@@ -118,6 +332,29 @@ namespace Ironhorse.Core
     }
 
     [Serializable]
+    public class HaulerState
+    {
+        public int uid;
+        public string defId;
+        public int level = 1;
+        /// <summary>0 fresh .. 1 worn out, as it stood at <see cref="wearAt"/> (GameSession.Wear: time mends it).</summary>
+        public float wear;
+        public double wearAt;
+        /// <summary>Durability upgrades bought: each is one more trip before it is worn out.</summary>
+        public int durability;
+        /// <summary>Project the current load is bound for (empty when the vehicle is in the yard).</summary>
+        public string projectId = "";
+        public string resourceId = "";
+        public int amount;
+        /// <summary>Which stage the load is for: it only counts toward that stage.</summary>
+        public int stage;
+        public double departedAt;
+        public double arrivesAt;
+
+        public bool IsIdle { get { return string.IsNullOrEmpty(projectId); } }
+    }
+
+    [Serializable]
     public class ProjectProgress
     {
         public string id;
@@ -136,6 +373,9 @@ namespace Ironhorse.Core
         public int rewardXp;
         public int rewardNuggets;
         public List<ResourceAmount> rewardParts = new List<ResourceAmount>();
+        /// <summary>Express telegram: a rush order that pays triple and disappears at <see cref="expiresAt"/>.</summary>
+        public bool express;
+        public double expiresAt;
     }
 
     [Serializable]
@@ -146,6 +386,13 @@ namespace Ironhorse.Core
     }
 
     [Serializable]
+    public class PendingPurchase
+    {
+        public string productId;
+        public double startedAt;
+    }
+
+    [Serializable]
     public class Stats
     {
         public int dispatches;
@@ -153,6 +400,10 @@ namespace Ironhorse.Core
         public int coinsEarned;
         public int passengers;
         public int projectDeliveries;
+        public int eventsDone;
+        public int rentCollections;
+        public int truckDeliveries;
+        public int repairs;
         public List<ResourceAmount> collected = new List<ResourceAmount>();
         public List<ResourceAmount> produced = new List<ResourceAmount>();
     }
@@ -162,7 +413,13 @@ namespace Ironhorse.Core
     {
         public bool music = true;
         public bool sfx = true;
+        public bool haptics = true;
+        public bool notifications = true; // local reminders (train arrivals, fuel, production)
         public bool tutorialDone;
+        /// <summary>One-time feature tips already shown (after the first-launch guide).</summary>
+        public List<string> tipsSeen = new List<string>();
+        /// <summary>Graphics: 0 = automatic (battery saver on phones with little memory), 1 = full detail, 2 = battery saver.</summary>
+        public int graphics;
     }
 
     public static class ResourceListExt

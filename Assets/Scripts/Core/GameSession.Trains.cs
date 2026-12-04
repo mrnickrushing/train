@@ -12,11 +12,30 @@ namespace Ironhorse.Core
         public double Seconds;
         public int Xp;
         public int Fuel;
+        /// <summary>A gold strike doubled the load.</summary>
+        public bool Boom;
+        /// <summary>Bandits are on this line.</summary>
+        public bool Bandits;
+        /// <summary>Full Steam multiplier this dispatch would get (1 = none).</summary>
+        public float Combo;
+        /// <summary>The load without Full Steam, engineer and gold-strike extras (what earns XP).</summary>
+        public int BaseAmount;
     }
 
     public sealed partial class GameSession
     {
         public TrainState Train(int uid) { return State.trains.FirstOrDefault(t => t.uid == uid); }
+
+        /// <summary>The name without the wheel arrangement ("Dusty", "Prairie Lark"), for tight spots.</summary>
+        public static string ShortName(TrainState t)
+        {
+            string n = Name(t);
+            if (!string.IsNullOrEmpty(t.nickname)) return n;
+            var parts = n.Split(' ');
+            for (int i = 1; i < parts.Length; i++)
+                if (parts[i].Length >= 5 && char.IsDigit(parts[i][0]) && parts[i].IndexOf('-') > 0) return string.Join(" ", parts, 0, i);
+            return n;
+        }
 
         public static string Name(TrainState t)
         {
@@ -62,13 +81,19 @@ namespace Ironhorse.Core
                 var wd = GameDatabase.Wagon(w.defId);
                 if (wd.Cargo == res.Cargo) capacity += wd.Capacity;
             }
-            p.Amount = (int)Math.Round(capacity * Balance.LocoCapacityMultiplier(t.level) * d.Yield * (1 + CivicBonus(CivicEffect.Yield)));
+            p.Combo = NextCombo;
+            p.BaseAmount = (int)Math.Round(capacity * Balance.LocoCapacityMultiplier(t.level) * d.Yield * (1 + CivicBonus(CivicEffect.Yield)));
+            p.Amount = (int)Math.Round(capacity * Balance.LocoCapacityMultiplier(t.level) * d.Yield * (1 + CivicBonus(CivicEffect.Yield) + EngineerValue(t, EngineerPerk.Cargo, res.Cargo)) * p.Combo);
             if (d.IsTown) p.Amount = Math.Min((int)Math.Round(capacity * Balance.LocoCapacityMultiplier(t.level)), Balance.PassengerDemand(Population));
-            p.Xp = Balance.XpForCargo(res, p.Amount);
+            else if (BoomAt(d.Id)) { p.Amount *= 2; p.Boom = true; }
+            p.Bandits = BanditsOn(d.Id);
+            if (d.IsTown) p.BaseAmount = p.Amount;
+            p.Xp = Balance.XpForCargo(res, Math.Min(p.Amount, p.BaseAmount));
             p.Fuel = FuelCost(t, d);
 
             if (!IsDestinationUnlocked(d)) p.Reason = "Unlocks at level " + d.UnlockLevel;
             else if (!t.IsIdle) p.Reason = "Train is busy";
+            else if (WornOut(WearOf(t), t.durability, Name(t)) != null) p.Reason = WornOut(WearOf(t), t.durability, Name(t));
             else if (capacity == 0) p.Reason = "Needs a " + CargoWagonName(res.Cargo);
             else if (Fuel < p.Fuel) p.Reason = "Needs " + p.Fuel + " fuel (have " + Fuel + ")";
             else p.Possible = true;
@@ -92,7 +117,7 @@ namespace Ironhorse.Core
         public double TripSeconds(TrainState t, DestinationDef d)
         {
             var loco = GameDatabase.Locomotive(t.defId);
-            double speed = loco.Speed * Balance.LocoSpeedMultiplier(t.level) * (1 + CivicBonus(CivicEffect.TrainSpeed));
+            double speed = loco.Speed * Balance.LocoSpeedMultiplier(t.level) * (1 + CivicBonus(CivicEffect.TrainSpeed) + EngineerValue(t, EngineerPerk.Speed));
             return Math.Max(10, d.BaseSeconds * Balance.ReferenceSpeed / speed);
         }
 
@@ -105,17 +130,22 @@ namespace Ironhorse.Core
             if (!p.Possible) return ActionResult.Fail(p.Reason);
             if (!TrySpendFuel(p.Fuel)) return ActionResult.Fail("Not enough fuel");
             AddPassXp(Balance.PassXpDispatch);
+            string crate = t.crate ? OpenCrateOn(t) : null; // never lose an unopened crate
 
             t.destinationId = d.Id;
             t.departedAt = Now;
             t.arrivesAt = Now + p.Seconds;
+            WearTrip(ref t.wear, ref t.wearAt, t.durability);
             t.cargoId = d.ResourceId;
             t.cargoAmount = p.Amount;
+            t.xpCargo = p.BaseAmount;
             _arrivalSeen.Remove(t.uid);
             State.stats.dispatches++;
+            RollTrip(t, p);
+            ChainCombo(t);
             TrainDeparted?.Invoke(t);
             RaiseChanged();
-            return ActionResult.Success(Name(t) + " departs for " + d.Name);
+            return ActionResult.Success(Name(t) + " departs for " + d.Name + (crate != null ? ". " + crate : ""));
         }
 
         /// <summary>Unload an arrived train. If the warehouse is short on space, the rest stays aboard.</summary>
@@ -127,6 +157,15 @@ namespace Ironhorse.Core
             if (!HasArrived(t)) return ActionResult.Fail("Still on the line");
 
             var cargoDef = GameDatabase.Resource(t.cargoId);
+            if (cargoDef == null)
+            {
+                // Cargo this version doesn't know (an old or damaged save): bring the train home empty.
+                t.destinationId = "";
+                t.cargoId = "";
+                t.cargoAmount = 0;
+                RaiseChanged();
+                return ActionResult.Success(Name(t) + " is back at the station");
+            }
             if (cargoDef.IsPassenger) return UnloadPassengers(t);
 
             int moved = Math.Min(t.cargoAmount, WarehouseFree);
@@ -136,7 +175,9 @@ namespace Ironhorse.Core
             State.inventory.Change(t.cargoId, moved);
             State.stats.collected.Change(t.cargoId, moved);
             t.cargoAmount -= moved;
-            AddXp(Balance.XpForCargo(res, moved));
+            int xpMoved = t.xpCargo < 0 ? moved : Math.Min(moved, t.xpCargo);
+            if (t.xpCargo >= 0) t.xpCargo -= xpMoved;
+            AddXp(Balance.XpForCargo(res, xpMoved));
 
             string msg = "+" + moved + " " + res.Name;
             if (t.cargoAmount <= 0)
@@ -154,7 +195,7 @@ namespace Ironhorse.Core
         {
             var d = GameDatabase.Destination(t.destinationId);
             float mult = d != null ? d.Yield : 1;
-            return (int)Math.Round(t.cargoAmount * Balance.FarePerPassenger * mult * (1 + CivicBonus(CivicEffect.Income)));
+            return (int)Math.Round(t.cargoAmount * Balance.FarePerPassenger * mult * (1 + CivicBonus(CivicEffect.Income) + EngineerValue(t, EngineerPerk.Fares)) * (1 + t.combo / 100f));
         }
 
         ActionResult UnloadPassengers(TrainState t)
@@ -189,20 +230,19 @@ namespace Ironhorse.Core
         // ---------------------------------------------------------------- Rolling stock
 
         public bool IsLocoUnlocked(LocomotiveDef d) { return State.level >= d.UnlockLevel; }
-        public int FleetCapacity { get { return Balance.Platforms; } }
 
         public ActionResult BuyLocomotive(string defId)
         {
             var d = GameDatabase.Locomotive(defId);
             if (d == null) return ActionResult.Fail("Unknown locomotive");
             if (!IsLocoUnlocked(d)) return ActionResult.Fail("Unlocks at level " + d.UnlockLevel);
-            if (State.trains.Count >= FleetCapacity) return ActionResult.Fail("All platforms are full");
+            if (State.trains.Count >= FleetCapacity) return ActionResult.Fail(FullText);
             if (!CanAfford(d.PriceCoins, null, d.PriceNuggets)) return ActionResult.Fail(MissingText(d.PriceCoins, null, d.PriceNuggets));
             Pay(d.PriceCoins, null, d.PriceNuggets);
 
-            int platform = Enumerable.Range(0, Balance.Platforms).First(p => State.trains.All(t => t.platform != p));
-            var train = new TrainState { uid = NewUid(), defId = d.Id, platform = platform };
+            var train = new TrainState { uid = NewUid(), defId = d.Id, platform = FreePlatform() };
             State.trains.Add(train);
+            RaiseLocomotiveAdded(train);
             RaiseChanged();
             return ActionResult.Success(d.Name + " joins your fleet!");
         }
@@ -225,6 +265,27 @@ namespace Ironhorse.Core
             }
             RaiseChanged();
             return ActionResult.Success(d.Name + " bought");
+        }
+
+        /// <summary>Coins back for selling a wagon: half its price.</summary>
+        public static int WagonSellPrice(WagonDef d) { return d.PriceCoins / 2; }
+
+        /// <summary>How many of a wagon type the player owns, and how many of those sit in the depot.</summary>
+        public int WagonsOwned(string defId) { return State.wagons.Count(w => w.defId == defId); }
+        public int WagonsInDepot(string defId) { return State.wagons.Count(w => w.defId == defId && w.trainUid == 0); }
+
+        /// <summary>Sells one wagon of this type from the depot (never one coupled to a train) for half its price.</summary>
+        public ActionResult SellWagon(string defId)
+        {
+            var d = GameDatabase.Wagon(defId);
+            if (d == null) return ActionResult.Fail("Unknown wagon");
+            var w = State.wagons.FirstOrDefault(x => x.defId == defId && x.trainUid == 0);
+            if (w == null) return ActionResult.Fail(WagonsOwned(defId) > 0 ? "Uncouple a " + d.Name + " first: only wagons in the depot can be sold" : "You don't have a " + d.Name);
+            State.wagons.Remove(w);
+            int coins = WagonSellPrice(d);
+            EarnCoins(coins);
+            RaiseChanged();
+            return ActionResult.Success("Sold a " + d.Name + " for " + coins.ToString("#,0") + " coins");
         }
 
         public ActionResult AttachWagon(int wagonUid, int trainUid)

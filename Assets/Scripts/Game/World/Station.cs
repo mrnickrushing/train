@@ -12,29 +12,24 @@ namespace Ironhorse.Game
         {
             var mb = new MeshBuilder();
 
-            // Track for every platform, drawn only through the station + ladders; main lines once.
-            for (int i = 0; i < Balance.Platforms; i++)
-            {
-                var path = WorldLayout.PlatformPath(i);
-                float a = path.Project(new Vector3(-121, 0, WorldLayout.MainZ));
-                float b = path.Project(new Vector3(121, 0, WorldLayout.MainZ));
-                TrackBuilder.Build(mb, path, a, b);
-            }
+            // Main lines; the platform tracks (laid one at a time) belong to StationPlatforms.
             TrackBuilder.Build(mb, WorldLayout.MainLineWest);
             TrackBuilder.Build(mb, WorldLayout.MainLineEast);
 
-            // Side platform in front of the depot + island platforms.
+            // Side platform in front of the depot + the first island platform (the second comes with platform 4).
             float half = WorldLayout.PlatformHalfLength;
             TrackBuilder.Platform(mb, -24.9f, 4.6f, half);
             float island1 = (WorldLayout.PlatformZ(1) + WorldLayout.PlatformZ(2)) / 2;
-            float island2 = (WorldLayout.PlatformZ(3) + WorldLayout.PlatformZ(4)) / 2;
             TrackBuilder.Platform(mb, island1, 2.4f, half - 4);
-            TrackBuilder.Platform(mb, island2, 2.4f, half - 4);
             Canopy(mb, island1, half - 10);
-            Canopy(mb, island2, half - 10);
 
-            Depot(mb);
-            FreightShed(mb, new Vector3(-36, 0, -16));
+            // Drop-in art (Resources/Models/Buildings/station, freightshed) replaces the procedural versions.
+            var depotArt = ModelRegistry.Spawn(ModelRegistry.Buildings, "station", root);
+            if (depotArt != null) { depotArt.transform.position = DepotPosition; Walkable(depotArt); }
+            else Depot(mb);
+            var shedArt = ModelRegistry.Spawn(ModelRegistry.Buildings, "freightshed", root);
+            if (shedArt != null) shedArt.transform.position = new Vector3(-36, 0, -16);
+            else FreightShed(mb, new Vector3(-36, 0, -16));
             WaterCrane(mb, new Vector3(47, 0, (WorldLayout.PlatformZ(0) + WorldLayout.PlatformZ(1)) / 2));
             WaterCrane(mb, new Vector3(47, 0, (WorldLayout.PlatformZ(4) + WorldLayout.PlatformZ(5)) / 2));
             CoalStage(mb, new Vector3(-58, 0, WorldLayout.PlatformZ(5) - 9));
@@ -43,8 +38,7 @@ namespace Ironhorse.Game
             for (float x = -40; x <= 40; x += 16)
             {
                 Lamp(mb, new Vector3(x, 0.9f, -26.5f));
-                Lamp(mb, new Vector3(x + 8, 0.9f, island1));
-                Lamp(mb, new Vector3(x + 8, 0.9f, island2));
+                Lantern(mb, new Vector3(x + 8, 3.9f, island1));
             }
             // Crates & barrels
             var rng = new System.Random(7);
@@ -54,7 +48,22 @@ namespace Ironhorse.Game
                 if (i % 2 == 0) Crate(mb, p, (float)rng.NextDouble() * 40);
                 else Barrel(mb, p);
             }
-            mb.ToObject("Station", root);
+            Walkable(mb.ToObject("Station", root));
+        }
+
+        /// <summary>Layer for surfaces townsfolk stand on (Ignore Raycast: taps and camera rays skip it).</summary>
+        public const int WalkLayer = 2;
+
+        /// <summary>Gives every mesh under go a collider on <see cref="WalkLayer"/> so people can find the floor.</summary>
+        public static void Walkable(GameObject go)
+        {
+            foreach (var mf in go.GetComponentsInChildren<MeshFilter>())
+            {
+                if (mf.sharedMesh == null || mf.GetComponent<Collider>() != null) continue;
+                var c = mf.gameObject.AddComponent<MeshCollider>();
+                c.sharedMesh = mf.sharedMesh;
+                mf.gameObject.layer = WalkLayer;
+            }
         }
 
         static void Depot(MeshBuilder mb)
@@ -132,16 +141,34 @@ namespace Ironhorse.Game
             mb.Box(p + new Vector3(0, 0, side * 0.08f), new Vector3(w, 0.08f, 0.03f), Palette.Hex(0x4A2F20));
         }
 
-        static void Canopy(MeshBuilder mb, float z, float half)
+        internal static void Canopy(MeshBuilder mb, float z, float half)
         {
-            mb.Matte();
+            Color iron = Palette.Hex(0x34483D), oxide = Palette.Hex(0x5A4A42), valance = Palette.Hex(0xD8CBB0);
+            float len = half * 2 + 3;
+            mb.Mat(0.3f, 0.3f);
+            mb.Surf = SurfaceKind.None;
             for (float x = -half; x <= half; x += 6)
-                mb.Cylinder(new Vector3(x, 0.9f, z), new Vector3(x, 4.4f, z), 0.12f, 6, Palette.Hex(0x3E5A4A));
-            mb.Push().Translate(0, 4.4f, z);
-            mb.Box(new Vector3(0, 0, -0.9f), new Vector3(half * 2 + 3, 0.15f, 2.2f), Palette.RoofTin);
-            mb.Box(new Vector3(0, 0, 0.9f), new Vector3(half * 2 + 3, 0.15f, 2.2f), Palette.RoofTin);
-            mb.Box(new Vector3(0, 0.25f, 0), new Vector3(half * 2 + 3, 0.4f, 0.3f), Palette.Hex(0x3E5A4A));
-            mb.Pop();
+            {
+                // Cast-iron column with a bracket on each side holding the eaves.
+                mb.Cylinder(new Vector3(x, 0.9f, z), new Vector3(x, 4.5f, z), 0.12f, 0.1f, 8, iron);
+                mb.Box(new Vector3(x, 1.05f, z), new Vector3(0.36f, 0.3f, 0.36f), iron);
+                for (int s = -1; s <= 1; s += 2)
+                    mb.Cylinder(new Vector3(x, 3.6f, z), new Vector3(x, 4.45f, z + s * 1.7f), 0.05f, 4, iron, false);
+            }
+            mb.Box(new Vector3(0, 4.5f, z), new Vector3(len, 0.22f, 0.22f), iron); // ridge girder
+            // Pitched, corrugated tin roof, weathered to a rusty grey-brown.
+            mb.Matte();
+            mb.Surf = SurfaceKind.Tin;
+            mb.GableRoof(new Vector3(0, 4.45f, z), new Vector3(len, 0.55f, 4.4f), oxide, oxide, 0.05f);
+            // Painted dag-edge valance boards along both eaves.
+            mb.Surf = SurfaceKind.Planks;
+            for (int s = -1; s <= 1; s += 2)
+            {
+                mb.Box(new Vector3(0, 4.3f, z + s * 2.27f), new Vector3(len + 0.1f, 0.34f, 0.05f), valance);
+                for (float x = -len / 2 + 0.15f; x < len / 2; x += 0.3f)
+                    mb.Box(new Vector3(x, 4.08f, z + s * 2.27f), new Vector3(0.14f, 0.12f, 0.05f), valance);
+            }
+            mb.Surf = SurfaceKind.Auto;
             for (float x = -half + 3; x <= half; x += 12) Bench(mb, new Vector3(x, 0.9f, z));
         }
 
@@ -154,13 +181,26 @@ namespace Ironhorse.Game
             mb.Box(p + new Vector3(0.9f, 0.22f, 0), new Vector3(0.08f, 0.45f, 0.45f), Palette.Iron);
         }
 
-        public static void Lamp(MeshBuilder mb, Vector3 p)
+        /// <summary>Lantern hung from a canopy's ridge girder.</summary>
+        internal static void Lantern(MeshBuilder mb, Vector3 p)
+        {
+            mb.Mat(0.4f, 0.4f);
+            mb.Cylinder(p + Vector3.up * 0.3f, p + Vector3.up * 0.6f, 0.02f, 4, Palette.Iron, false);
+            mb.Cylinder(p + Vector3.up * 0.22f, p + Vector3.up * 0.34f, 0.2f, 0.05f, 6, Palette.Iron);
+            mb.Lit();
+            mb.Box(p, new Vector3(0.26f, 0.42f, 0.26f), Palette.Window);
+            mb.Matte();
+            NightLights.AddPoint(p);
+        }
+
+        public static void Lamp(MeshBuilder mb, Vector3 p, bool light = true)
         {
             mb.Mat(0.4f, 0.4f);
             mb.Cylinder(p, p + Vector3.up * 3.6f, 0.08f, 6, Palette.Iron);
             mb.Box(p + Vector3.up * 3.7f, new Vector3(0.4f, 0.1f, 0.4f), Palette.Iron);
             mb.Lit();
             mb.Box(p + Vector3.up * 4.0f, new Vector3(0.32f, 0.5f, 0.32f), Palette.Window);
+            if (light) NightLights.AddPoint(p + Vector3.up * 3.9f);
             mb.Mat(0.4f, 0.4f);
             mb.Cylinder(p + Vector3.up * 4.25f, p + Vector3.up * 4.55f, 0.28f, 0f, 6, Palette.Iron);
             mb.Matte();
@@ -192,6 +232,11 @@ namespace Ironhorse.Game
 
         static void CoalStage(MeshBuilder mb, Vector3 p)
         {
+            if (Vegetation.HasArt(ModelRegistry.Buildings, "coalstage"))
+            {
+                Vegetation.AddModel(ModelRegistry.Buildings, "coalstage", new Vector3(p.x, ValleyTerrain.Height(p.x, p.z), p.z), Quaternion.Euler(0, 0, 0));
+                return;
+            }
             mb.Push().Translate(p);
             mb.Matte();
             for (int i = 0; i < 4; i++)
@@ -204,21 +249,46 @@ namespace Ironhorse.Game
 
         public static void Crate(MeshBuilder mb, Vector3 p, float rot)
         {
+            // Plank box with darker corner posts and rims, weathered to a mid brown.
             mb.Matte();
+            float h = Mathf.Repeat(p.x * 7.3f + p.z * 3.1f, 1f);
+            Color panel = MeshBuilder.Lerp(Palette.Hex(0x8E6E4C), Palette.Hex(0x9A8A72), h), frame = Palette.Hex(0x5A4130);
             mb.Push().Translate(p).RotateY(rot);
-            mb.Box(new Vector3(0, 0.45f, 0), new Vector3(0.9f, 0.9f, 0.9f), Palette.WoodPale);
-            mb.Box(new Vector3(0, 0.45f, 0), new Vector3(0.95f, 0.12f, 0.95f), Palette.Wood);
+            mb.Surf = SurfaceKind.Planks;
+            mb.Box(new Vector3(0, 0.45f, 0), new Vector3(0.86f, 0.86f, 0.86f), panel);
+            mb.Surf = SurfaceKind.WoodGrain;
+            for (int i = 0; i < 4; i++)
+            {
+                float x = (i & 1) == 0 ? -0.43f : 0.43f, z = (i & 2) == 0 ? -0.43f : 0.43f;
+                mb.Box(new Vector3(x, 0.45f, z), new Vector3(0.1f, 0.9f, 0.1f), frame);
+            }
+            foreach (float y in new[] { 0.05f, 0.85f })
+            {
+                mb.Box(new Vector3(0, y, -0.43f), new Vector3(0.9f, 0.1f, 0.08f), frame);
+                mb.Box(new Vector3(0, y, 0.43f), new Vector3(0.9f, 0.1f, 0.08f), frame);
+                mb.Box(new Vector3(-0.43f, y, 0), new Vector3(0.08f, 0.1f, 0.9f), frame);
+                mb.Box(new Vector3(0.43f, y, 0), new Vector3(0.08f, 0.1f, 0.9f), frame);
+            }
+            mb.Surf = SurfaceKind.Auto;
             mb.Pop();
         }
 
         public static void Barrel(MeshBuilder mb, Vector3 p)
         {
+            // Bulging oak staves, iron hoops, a darker lid.
             mb.Matte();
-            mb.Cylinder(p, p + Vector3.up * 1.1f, 0.42f, 10, Palette.Wood);
-            mb.Mat(0.4f, 0.5f);
-            mb.Cylinder(p + Vector3.up * 0.2f, p + Vector3.up * 0.28f, 0.44f, 10, Palette.Iron, false);
-            mb.Cylinder(p + Vector3.up * 0.82f, p + Vector3.up * 0.9f, 0.44f, 10, Palette.Iron, false);
+            float h = Mathf.Repeat(p.x * 5.1f + p.z * 9.7f, 1f);
+            Color oak = MeshBuilder.Lerp(Palette.Hex(0x6E4A2E), Palette.Hex(0x7E6A52), h);
+            mb.Surf = SurfaceKind.WoodGrain;
+            mb.Cylinder(p, p + Vector3.up * 0.55f, 0.36f, 0.43f, 12, oak, false);
+            mb.Cylinder(p + Vector3.up * 0.55f, p + Vector3.up * 1.1f, 0.43f, 0.36f, 12, oak, false);
+            mb.Surf = SurfaceKind.None;
+            mb.Cylinder(p + Vector3.up * 1.06f, p + Vector3.up * 1.08f, 0.33f, 12, MeshBuilder.Darken(oak, 0.7f));
+            mb.Mat(0.35f, 0.5f);
+            foreach (var (y, r) in new[] { (0.12f, 0.38f), (0.36f, 0.42f), (0.74f, 0.42f), (0.98f, 0.38f) })
+                mb.Cylinder(p + Vector3.up * (y - 0.03f), p + Vector3.up * (y + 0.03f), r + 0.01f, 12, Palette.Hex(0x2E2A26), false);
             mb.Matte();
+            mb.Surf = SurfaceKind.Auto;
         }
     }
 }

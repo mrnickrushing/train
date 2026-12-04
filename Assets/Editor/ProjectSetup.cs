@@ -62,12 +62,16 @@ namespace Ironhorse.EditorTools
             }
         }
 
+        /// <summary>The marketing version (CFBundleShortVersionString). It must match the App Store version in App Store
+        /// Connect, or the build can't be submitted; bump both together.</summary>
+        public const string AppVersion = "1.2";
+
         public static void ApplyPlayerSettings()
         {
             PlayerSettings.companyName = "Rushing Technologies";
             PlayerSettings.productName = ProductName;
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.iOS, BundleId);
-            PlayerSettings.bundleVersion = "0.1.0";
+            PlayerSettings.bundleVersion = AppVersion;
             // Linear lighting for URP; the world shader converts sRGB vertex colors itself.
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
@@ -83,6 +87,16 @@ namespace Ironhorse.EditorTools
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.iOS, ScriptingImplementation.IL2CPP);
             PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.iOS, ManagedStrippingLevel.Low);
             PlayerSettings.SplashScreen.showUnityLogo = false;
+            PlayerSettings.SplashScreen.show = false; // our own loading screen takes over immediately
+            // iOS launch screen: the same key art as the in-game loading screen, so launch feels seamless.
+            var launch = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Resources/UI/LoadingArt.jpg");
+            if (launch != null)
+            {
+                PlayerSettings.iOS.SetiPhoneLaunchScreenType(iOSLaunchScreenType.ImageAndBackgroundRelative);
+                PlayerSettings.iOS.SetiPadLaunchScreenType(iOSLaunchScreenType.ImageAndBackgroundRelative);
+                PlayerSettings.iOS.SetLaunchScreenImage(launch, iOSLaunchScreenImageType.iPhoneLandscapeImage);
+                PlayerSettings.iOS.SetLaunchScreenImage(launch, iOSLaunchScreenImageType.iPadImage);
+            }
             PlayerSettings.SplashScreen.backgroundColor = new Color(0.23f, 0.15f, 0.09f);
         }
     }

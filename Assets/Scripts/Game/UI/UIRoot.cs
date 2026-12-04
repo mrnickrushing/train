@@ -40,11 +40,15 @@ namespace Ironhorse.Game
         void Awake()
         {
             Instance = this;
-            if (FindAnyObjectByType<EventSystem>() == null)
+            var events = FindAnyObjectByType<EventSystem>();
+            if (events == null)
             {
                 var es = new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
                 es.transform.SetParent(transform, false);
+                events = es.GetComponent<EventSystem>();
             }
+            // Touch only: no keyboard/gamepad "submit" re-pressing the last tapped button (Editor focus changes send one).
+            events.sendNavigationEvents = false;
             var cgo = new GameObject("Canvas", typeof(RectTransform));
             cgo.transform.SetParent(transform, false);
             _canvas = cgo.AddComponent<Canvas>();
@@ -64,13 +68,19 @@ namespace Ironhorse.Game
             BuildHud();
             BuildBottomBar();
             BuildGoal();
+            BuildChapterHud();
             BuildBanner();
             BuildMoneyHud();
             BuildDepthHud();
+            BuildHooksHud();
+            BuildComboHud();
+            BuildNextStep();
             _windowLayer = UIKit.Stretch(UIKit.Node("Windows", cgo.transform));
             _popupLayer = UIKit.Stretch(UIKit.Node("Popups", cgo.transform));
             _toasts = UIKit.Anchor(UIKit.Node("Toasts", cgo.transform), new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(-420, -360), new Vector2(420, -150));
             UIKit.VStack(_toasts.gameObject, 10, 0, TextAnchor.UpperCenter);
+            Celebrations.Init(cgo.transform); // above windows, popups and toasts
+            gameObject.AddComponent<StoryDirector>();
         }
 
         void Start()
@@ -79,13 +89,29 @@ namespace Ironhorse.Game
             S.LeveledUp += OnLevelUp;
             S.Notify += msg => Toast(msg, true);
             S.TrainArrived += t => AudioManager.Play(Sfx.Bell, 0.5f);
-            S.ContractCompleted += c => AudioManager.Play(Sfx.Deliver);
+            S.ContractCompleted += OnContractCompleted;
+            S.ChapterCompleted += OnChapterCompleted;
+            S.ProjectCompleted += p =>
+            {
+                StoryDirector.Instance.OnProject(p); // the characters' finale scene, then the cinematic
+                Celebrations.Instance.Play("project", "Project Complete!", p.Name + " is finished. The whole territory feels it.", force: true);
+            };
+            S.PlatformOpened += i => { AudioManager.Play(Sfx.LevelUp); Celebrations.Instance.Confetti(); };
+            S.LocomotiveAdded += t => Celebrations.Instance.Play("newloco", "New Locomotive!", GameDatabase.Locomotive(t.defId).Name + " joins your fleet.", force: true);
+            S.TaskSetCompleted += ts => Celebrations.Instance.Confetti();
+            S.TelegramArrived += OnTelegram;
+            S.MapEventStarted += OnMapEvent;
+            S.AlbumSetCompleted += a => AudioManager.Play(Sfx.LevelUp);
+            S.CurioFound += OnCurioFound;
+            S.PeddlerArrived += () => AudioManager.Play(Sfx.Bell);
+            S.EngineerJoined += e => AudioManager.Play(Sfx.LevelUp);
             RefreshHud();
-            Invoke(nameof(MaybeShowFeaturedOffer), 4f);
+            Invoke(nameof(QueueOffer), 4f);
         }
 
         void Update()
         {
+            bool wasDirty = _dirty;
             if (_dirty)
             {
                 _dirty = false;
@@ -101,8 +127,12 @@ namespace Ironhorse.Game
                 if (fuel != _lastFuel) { if (_lastFuel >= 0 && WindowOpen) _dirty = true; _lastFuel = fuel; }
                 RefreshHud();
                 foreach (var a in _live.ToList()) a();
+                UpdateCoach();
             }
+            UpdateWelcome();
+            UpdateSiteView(wasDirty);
             UpdateMarkers();
+            AnimateNextStep();
         }
 
         // ================================================================ HUD
@@ -110,22 +140,29 @@ namespace Ironhorse.Game
         void BuildHud()
         {
             // Level badge + XP
-            var left = UIKit.Panel(_safe, new Color(UIKit.Wood.r, UIKit.Wood.g, UIKit.Wood.b, 0.92f), "LevelPanel", null, true);
-            UIKit.Place(left.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -20), new Vector2(430, 104));
-            var badge = UIKit.Panel(left.transform, UIKit.Brass, "Badge", UIKit.Circle);
-            UIKit.Place(badge.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(10, 0), new Vector2(86, 86));
-            badge.gameObject.AddComponent<Outline>().effectColor = UIKit.BrassDark;
-            _level = UIKit.Label(badge.transform, "1", 46, UIKit.Wood, TextAnchor.MiddleCenter, false, FontStyle.Bold);
+            var left = UIKit.KitImage(_safe, "tile_dark", "LevelPanel");
+            UIKit.Place(left.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(66, -22), new Vector2(390, 96));
+            HudShadow(left.gameObject);
+            var badge = UIKit.KitImage(left.transform, "round_gold", "Badge");
+            UIKit.Place(badge.gameObject, new Vector2(0, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -2), new Vector2(116, 116));
+            HudShadow(badge.gameObject);
+            _level = UIKit.Label(badge.transform, "1", 52, Color.white, TextAnchor.MiddleCenter, false, FontStyle.Bold);
             _level.font = UIKit.Display;
-            UIKit.Stretch(_level.gameObject);
-            var town = UIKit.Label(left.transform, S.State.townName.ToUpperInvariant(), 26, UIKit.Brass, TextAnchor.UpperLeft, true);
-            UIKit.Anchor(town.gameObject, new Vector2(0, 0.5f), new Vector2(1, 1), new Vector2(108, 0), new Vector2(-14, -12));
+            _level.fontStyle = FontStyle.Normal; // the face is already bold
+            UIKit.Stretch(_level.gameObject, 6);
+            UIKit.Stroke(_level, new Color(0.36f, 0.2f, 0.02f, 0.95f), 2.5f);
+            var town = UIKit.Label(left.transform, S.State.townName.ToUpperInvariant(), 28, UIKit.Gold, TextAnchor.UpperLeft, false, FontStyle.Bold);
+            town.font = UIKit.Display;
+            town.fontStyle = FontStyle.Normal;
+            UIKit.Stroke(town, new Color(0, 0, 0, 0.7f), 1.5f);
+            UIKit.Anchor(town.gameObject, new Vector2(0, 0.5f), new Vector2(1, 1), new Vector2(68, 0), new Vector2(-14, -10));
             var barHolder = UIKit.Node("XP", left.transform);
-            UIKit.Anchor(barHolder, new Vector2(0, 0), new Vector2(1, 0.5f), new Vector2(108, 16), new Vector2(-16, -6));
+            UIKit.Anchor(barHolder, new Vector2(0, 0), new Vector2(1, 0.5f), new Vector2(68, 14), new Vector2(-16, -4));
             UIKit.HStack(barHolder, 0);
-            _xpFill = UIKit.Bar(barHolder.transform, UIKit.Brass, 26);
-            _xpText = UIKit.Label(_xpFill.transform.parent, "", 18, UIKit.Cream, TextAnchor.MiddleCenter, false, FontStyle.Bold);
+            _xpFill = UIKit.Bar(barHolder.transform, UIKit.Gold, 26, new Color(0, 0, 0, 0.55f));
+            _xpText = UIKit.Label(_xpFill.transform.parent, "", 18, Color.white, TextAnchor.MiddleCenter, false, FontStyle.Bold);
             UIKit.Stretch(_xpText.gameObject);
+            UIKit.Stroke(_xpText, new Color(0, 0, 0, 0.75f), 1.5f);
             Clickable(left.gameObject, () => OpenProgress());
 
             // Currency chips (top right)
@@ -133,28 +170,108 @@ namespace Ironhorse.Game
             UIKit.Place(chips, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-24, -20), new Vector2(1100, 70));
             UIKit.HStack(chips, 14, 0, TextAnchor.MiddleRight);
             _coins = Chip(chips.transform, t => UIKit.CoinIcon(t, 50), 210, () => OpenWarehouse());
-            _nuggets = Chip(chips.transform, t => UIKit.NuggetIcon(t, 50), 150, () => Toast("Gold nuggets come from level-ups, goals and lucky contracts.", true));
+            _nuggets = Chip(chips.transform, t => UIKit.NuggetIcon(t, 50), 190, () => OpenShop("nuggets"), true);
             _pop = Chip(chips.transform, t => PeopleIcon(t), 170, () => OpenProgress());
             _storage = Chip(chips.transform, t => CrateIcon(t), 210, () => OpenWarehouse());
-            var gear = UIKit.Btn(chips.transform, "•••", UIKit.WoodMid, () => OpenSettings(), 36, 70, 70);
+            var gear = RoundButton(chips.transform, "round_wood", "•••", () => OpenSettings(), 78, "nav_settings");
             gear.name = "Settings";
         }
 
-        Text Chip(Transform parent, Action<Transform> icon, float width, Action onClick)
+        Text Chip(Transform parent, Action<Transform> icon, float width, Action onClick, bool plus = false)
         {
-            var bg = UIKit.Panel(parent, new Color(UIKit.Wood.r, UIKit.Wood.g, UIKit.Wood.b, 0.92f), "Chip", null, true);
+            var bg = UIKit.KitImage(parent, "pill_slate", "Chip", 64);
             UIKit.Size(bg.gameObject, width, 64);
-            UIKit.HStack(bg.gameObject, 10, 8, TextAnchor.MiddleLeft);
+            HudShadow(bg.gameObject);
+            var h = UIKit.HStack(bg.gameObject, 8, 4, TextAnchor.MiddleLeft);
+            h.padding = new RectOffset(6, plus ? 4 : 18, 2, 2);
             icon(bg.transform);
-            var t = UIKit.Label(bg.transform, "0", 34, UIKit.Cream, TextAnchor.MiddleLeft, false, FontStyle.Bold);
+            var t = UIKit.Label(bg.transform, "0", 34, Color.white, TextAnchor.MiddleCenter, false, FontStyle.Bold);
             t.font = UIKit.Display;
+            t.fontStyle = FontStyle.Normal; // the face is already bold
             UIKit.Size(t.gameObject, -1, 50, 1);
+            UIKit.Stroke(t, new Color(0, 0, 0, 0.8f), 2f);
+            if (plus)
+            {
+                var p = UIKit.KitImage(bg.transform, "round_green", "Plus");
+                UIKit.Size(p.gameObject, 52, 52);
+                var pl = UIKit.Label(p.transform, "+", 40, Color.white, TextAnchor.MiddleCenter, false, FontStyle.Bold);
+                pl.font = UIKit.Display; pl.fontStyle = FontStyle.Normal;
+                UIKit.Stretch(pl.gameObject);
+                UIKit.Stroke(pl, new Color(0.05f, 0.25f, 0.05f, 0.9f), 2f);
+            }
             Clickable(bg.gameObject, onClick);
+            return t;
+        }
+
+        static void HudShadow(GameObject go)
+        {
+            var s = go.AddComponent<Shadow>();
+            s.effectColor = new Color(0, 0, 0, 0.35f);
+            s.effectDistance = new Vector2(0, -5);
+        }
+
+        /// <summary>Kit round button art for a colour (brass-rimmed glossy disc).</summary>
+        static string RoundKit(Color c)
+        {
+            var k = UIKit.KitFor(c);
+            if (k == null) return "round_brown";
+            k = "round_" + k.Substring(4);
+            if (k == "round_orange") k = "round_gold";
+            if (k == "round_grey") k = "round_brown";
+            return UIKit.Kit(k) != null ? k : "round_brown";
+        }
+
+        /// <summary>HUD disc (top-centred in its holder) for the bottom-bar and side buttons.</summary>
+        static Image HudCircle(Transform holder, Color c, float size)
+        {
+            var img = UIKit.KitImage(holder, RoundKit(c), "Circle");
+            UIKit.Place(img.gameObject, new Vector2(0.5f, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(size, size));
+            HudShadow(img.gameObject);
+            return img;
+        }
+
+        /// <summary>
+        /// Reference-style HUD button: dark rounded-square tile, a big painted icon that rises out of its top edge,
+        /// and an outlined caption along the bottom. Returns the tile (badges attach to it).
+        /// </summary>
+        static Image HudTile(Transform holder, string label, Action<Transform> glyph, float size)
+        {
+            var tile = UIKit.KitImage(holder, "tile_dark", "Tile", size);
+            UIKit.Place(tile.gameObject, new Vector2(0.5f, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(size, size));
+            tile.color = new Color(1, 1, 1, 0.94f);
+            HudShadow(tile.gameObject);
+            var gl = UIKit.Node("Glyph", tile.transform);
+            UIKit.Place(gl, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, 22), new Vector2(size * 0.95f, size * 0.8f));
+            UIKit.HStack(gl, 0, 0, TextAnchor.MiddleCenter);
+            glyph(gl.transform);
+            foreach (var le in gl.GetComponentsInChildren<LayoutElement>())
+                if (le.minWidth > 0 && le.minWidth < size * 0.7f) { float k = size * 0.74f / le.minWidth; le.minWidth *= k; le.preferredWidth *= k; le.minHeight *= k; le.preferredHeight *= k; }
+            var t = UIKit.Label(tile.transform, label.ToUpperInvariant(), 26, Color.white, TextAnchor.MiddleCenter, false, FontStyle.Bold);
+            t.font = UIKit.Display;
+            t.fontStyle = FontStyle.Normal;
+            UIKit.Anchor(t.gameObject, Vector2.zero, new Vector2(1, 0), new Vector2(4, 6), new Vector2(-4, 40));
+            UIKit.OneLine(t, 14).GetComponent<LayoutElement>().ignoreLayout = true;
+            UIKit.Stroke(t, new Color(0, 0, 0, 0.85f), 2f);
+            return tile;
+        }
+
+        /// <summary>Dark pill name plate under a HUD disc, with outlined caption.</summary>
+        static Text HudPlate(Transform holder, string label, float w, float h = 44, int size = 24)
+        {
+            var plate = UIKit.KitImage(holder, "pill", "Plate", h);
+            UIKit.Place(plate.gameObject, new Vector2(0.5f, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(w, h));
+            var t = UIKit.Label(plate.transform, label.ToUpperInvariant(), size, Color.white, TextAnchor.MiddleCenter, false, FontStyle.Bold);
+            t.font = UIKit.Display;
+            t.fontStyle = FontStyle.Normal; // the face is already bold
+            UIKit.Stretch(t.gameObject, 4);
+            UIKit.OneLine(t, 14).GetComponent<LayoutElement>().ignoreLayout = true;
+            UIKit.Stroke(t, new Color(0, 0, 0, 0.8f), 1.5f);
             return t;
         }
 
         static void PeopleIcon(Transform t)
         {
+            if (UIKit.Icon(t, "people", 56) != null) return;
             var holder = UIKit.Node("People", t);
             UIKit.Size(holder, 50, 50);
             var head = UIKit.Panel(holder.transform, UIKit.Parchment, "Head", UIKit.Circle);
@@ -165,12 +282,45 @@ namespace Ironhorse.Game
 
         static void CrateIcon(Transform t)
         {
+            if (UIKit.Icon(t, "crate", 54) != null) return;
             var img = UIKit.Panel(t, Palette.WoodPale, "Crate", UIKit.RoundedSmall);
             UIKit.Size(img.gameObject, 46, 46);
             var x1 = UIKit.Panel(img.transform, Palette.Wood, "X", UIKit.RoundedSmall);
             UIKit.Place(x1.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(54, 7)).localRotation = Quaternion.Euler(0, 0, 45);
             var x2 = UIKit.Panel(img.transform, Palette.Wood, "X", UIKit.RoundedSmall);
             UIKit.Place(x2.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(54, 7)).localRotation = Quaternion.Euler(0, 0, -45);
+        }
+
+        /// <summary>Round brass-rimmed button (kit round_* art) with a glyph or a short caption.</summary>
+        static Button RoundButton(Transform parent, string kit, string caption, Action onClick, float size, string icon = null)
+        {
+            var img = UIKit.KitImage(parent, kit, "Round");
+            UIKit.Size(img.gameObject, size, size);
+            var drop = img.gameObject.AddComponent<Shadow>();
+            drop.effectColor = new Color(0, 0, 0, 0.35f);
+            drop.effectDistance = new Vector2(0, -5);
+            if (icon != null && UIKit.IconSprite(icon) != null)
+            {
+                var ic = UIKit.Node("Icon", img.transform);
+                var ii = ic.AddComponent<Image>();
+                ii.sprite = UIKit.IconSprite(icon);
+                ii.preserveAspect = true;
+                ii.raycastTarget = false;
+                UIKit.Stretch(ic, size * 0.16f);
+            }
+            else if (caption != null)
+            {
+                var t = UIKit.Label(img.transform, caption, Mathf.RoundToInt(size * 0.42f), Color.white, TextAnchor.MiddleCenter, false, FontStyle.Bold);
+                t.font = UIKit.Display;
+                t.fontStyle = FontStyle.Normal;
+                UIKit.Stretch(t.gameObject, 4);
+                UIKit.Stroke(t, new Color(0.25f, 0.05f, 0.03f, 0.9f), 2f);
+            }
+            var b = img.gameObject.AddComponent<Button>();
+            b.transition = Selectable.Transition.None;
+            b.onClick.AddListener(() => { AudioManager.Play(Sfx.Click); onClick(); });
+            img.gameObject.AddComponent<ButtonFx>();
+            return b;
         }
 
         static void Clickable(GameObject go, Action onClick)
@@ -185,34 +335,22 @@ namespace Ironhorse.Game
         void BuildBottomBar()
         {
             var bar = UIKit.Node("BottomBar", _safe);
-            UIKit.Place(bar, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 18), new Vector2(1300, 150));
-            UIKit.HStack(bar, 18, 0, TextAnchor.LowerCenter);
+            UIKit.Place(bar, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 16), new Vector2(1300, 170));
+            UIKit.HStack(bar, 16, 0, TextAnchor.LowerCenter);
             _trainsBadge = BarButton(bar.transform, "Trains", UIKit.Red, () => OpenFleet(), TrainGlyph);
             BarButton(bar.transform, "Territory", UIKit.Blue, () => OpenTerritory(), MapGlyph);
             _contractsBadge = BarButton(bar.transform, "Contracts", UIKit.Green, () => OpenContracts(), ScrollGlyph);
             BarButton(bar.transform, "Build", UIKit.BrassDark, () => OpenBuildMenu(), HammerGlyph);
-            BarButton(bar.transform, "Depot", UIKit.WoodLight, () => OpenDepot(), WheelGlyph);
+            _depotBadge = BarButton(bar.transform, "Depot", UIKit.WoodLight, () => OpenDepot(S.AlbumClaimable > 0 ? "album" : null), WheelGlyph);
             BarButton(bar.transform, "Warehouse", UIKit.WoodMid, () => OpenWarehouse(), CrateIcon);
         }
 
         Text BarButton(Transform parent, string label, Color c, Action onClick, Action<Transform> glyph)
         {
             var holder = UIKit.Node(label, parent);
-            UIKit.Size(holder, 170, 150);
-            var circle = UIKit.Panel(holder.transform, c, "Circle", UIKit.Circle, true);
-            UIKit.Place(circle.gameObject, new Vector2(0.5f, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(108, 108));
-            var ring = circle.gameObject.AddComponent<Outline>();
-            ring.effectColor = UIKit.Brass;
-            ring.effectDistance = new Vector2(3, -3);
-            var gl = UIKit.Node("Glyph", circle.transform);
-            UIKit.Stretch(gl, 22);
-            UIKit.HStack(gl, 0, 0, TextAnchor.MiddleCenter);
-            glyph(gl.transform);
-            var plate = UIKit.Panel(holder.transform, UIKit.Wood, "Plate", UIKit.RoundedSmall, true);
-            UIKit.Place(plate.gameObject, new Vector2(0.5f, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(166, 40));
-            var t = UIKit.Label(plate.transform, label.ToUpperInvariant(), 24, Color.white, TextAnchor.MiddleCenter, false, FontStyle.Bold);
-            t.font = UIKit.Display;
-            UIKit.Stretch(t.gameObject);
+            UIKit.Size(holder, 154, 170);
+            _nav[label] = (RectTransform)holder.transform;
+            var circle = HudTile(holder.transform, label, glyph, 150);
             Clickable(holder, onClick);
             var badge = UIKit.Badge(circle.transform, "", UIKit.Red);
             badge.transform.parent.gameObject.SetActive(false);
@@ -222,6 +360,7 @@ namespace Ironhorse.Game
         // Tiny vector-ish glyphs made of UI shapes.
         static void TrainGlyph(Transform t)
         {
+            if (UIKit.Icon(t, "nav_trains", 84) != null) return;
             var h = UIKit.Node("Loco", t); UIKit.Size(h, 60, 46);
             Shape(h, UIKit.Cream, new Vector2(0.38f, 0.5f), new Vector2(34, 22));
             Shape(h, UIKit.Cream, new Vector2(0.78f, 0.62f), new Vector2(18, 30));
@@ -233,6 +372,7 @@ namespace Ironhorse.Game
 
         static void MapGlyph(Transform t)
         {
+            if (UIKit.Icon(t, "nav_territory", 84) != null) return;
             var h = UIKit.Node("Map", t); UIKit.Size(h, 56, 48);
             Shape(h, UIKit.Parchment, new Vector2(0.5f, 0.5f), new Vector2(54, 44));
             Shape(h, UIKit.Red, new Vector2(0.3f, 0.6f), new Vector2(12, 12), UIKit.Circle);
@@ -242,6 +382,7 @@ namespace Ironhorse.Game
 
         static void ScrollGlyph(Transform t)
         {
+            if (UIKit.Icon(t, "nav_contracts", 84) != null) return;
             var h = UIKit.Node("Scroll", t); UIKit.Size(h, 48, 56);
             Shape(h, UIKit.Parchment, new Vector2(0.5f, 0.5f), new Vector2(40, 52));
             for (int i = 0; i < 4; i++) Shape(h, UIKit.InkSoft, new Vector2(0.5f, 0.72f - i * 0.15f), new Vector2(26, 4));
@@ -249,6 +390,7 @@ namespace Ironhorse.Game
 
         static void HammerGlyph(Transform t)
         {
+            if (UIKit.Icon(t, "nav_build", 84) != null) return;
             var h = UIKit.Node("Hammer", t); UIKit.Size(h, 56, 56);
             Shape(h, Palette.WoodPale, new Vector2(0.5f, 0.42f), new Vector2(9, 44)).localRotation = Quaternion.Euler(0, 0, -35);
             Shape(h, UIKit.Cream, new Vector2(0.62f, 0.72f), new Vector2(34, 14)).localRotation = Quaternion.Euler(0, 0, -35);
@@ -256,6 +398,7 @@ namespace Ironhorse.Game
 
         static void WheelGlyph(Transform t)
         {
+            if (UIKit.Icon(t, "nav_depot", 84) != null) return;
             var h = UIKit.Node("Wheel", t); UIKit.Size(h, 56, 56);
             Shape(h, UIKit.Cream, new Vector2(0.5f, 0.5f), new Vector2(52, 52), UIKit.Circle);
             Shape(h, UIKit.WoodLight, new Vector2(0.5f, 0.5f), new Vector2(38, 38), UIKit.Circle);
@@ -272,20 +415,22 @@ namespace Ironhorse.Game
 
         void BuildGoal()
         {
-            var card = UIKit.Panel(_safe, UIKit.Parchment, "Goal", null, true);
+            var card = UIKit.KitImage(_safe, "tile_dark", "Goal");
             _goalCard = card.gameObject;
             UIKit.Place(_goalCard, new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -138), new Vector2(430, 150));
-            card.gameObject.AddComponent<Outline>().effectColor = UIKit.BrassDark;
+            HudShadow(_goalCard);
+            Clickable(_goalCard, GoToGoal);
             var v = UIKit.Node("V", card.transform);
             UIKit.Stretch(v, 14);
             UIKit.VStack(v, 6, 0, TextAnchor.UpperLeft);
-            var hdr = UIKit.Label(v.transform, "TERRITORY GOAL", 18, UIKit.BrassDark, TextAnchor.MiddleLeft, true, FontStyle.Bold);
+            var hdr = UIKit.Label(v.transform, "TERRITORY GOAL", 18, UIKit.Gold, TextAnchor.MiddleLeft);
+            hdr.font = UIKit.Display;
             UIKit.Size(hdr.gameObject, -1, 22);
-            _goalText = UIKit.Label(v.transform, "", 22, UIKit.Ink);
+            _goalText = UIKit.Label(v.transform, "", 22, UIKit.Cream);
             UIKit.Size(_goalText.gameObject, -1, 52);
             var row = UIKit.Row(v.transform, 32, 10);
-            _goalFill = UIKit.Bar(row.transform, UIKit.Green, 20);
-            _goalProgress = UIKit.Label(row.transform, "", 20, UIKit.InkSoft, TextAnchor.MiddleRight);
+            _goalFill = UIKit.Bar(row.transform, UIKit.Green, 20, new Color(0, 0, 0, 0.4f));
+            _goalProgress = UIKit.Label(row.transform, "", 20, new Color(0.78f, 0.82f, 0.88f), TextAnchor.MiddleRight);
             UIKit.Size(_goalProgress.gameObject, 90, 30);
             _goalClaim = UIKit.Btn(card.transform, "Claim!", UIKit.Green, () =>
             {
@@ -293,7 +438,30 @@ namespace Ironhorse.Game
                 if (r.Ok) { AudioManager.Play(Sfx.Coin); Fx.Burst(CameraRig.Instance.Focus + Vector3.up * 10, 50); }
                 Toast(r.Message, r.Ok);
             }, 24, 140, 56);
-            UIKit.Place(_goalClaim.gameObject, new Vector2(1, 0), new Vector2(1, 0.5f), new Vector2(-10, 0), new Vector2(140, 56));
+            // Inside the card's bottom-right corner (over the "3/3" it replaces), not hanging over the chapter card below.
+            UIKit.Place(_goalClaim.gameObject, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-10, 8), new Vector2(150, 54));
+        }
+
+        /// <summary>Tapping the goal card opens the screen where that goal gets done.</summary>
+        void GoToGoal()
+        {
+            var g = S.CurrentGoal;
+            if (g == null) return;
+            switch (g.Type)
+            {
+                case GoalType.DispatchTrains: OpenFleet(); break;
+                case GoalType.CollectResource:
+                case GoalType.ProduceResource: GoGet(g.Target); break;
+                case GoalType.ConstructBuilding:
+                    var d = GameDatabase.Building(g.Target);
+                    if (d != null) _buildTab = d.Category;
+                    OpenBuildMenu();
+                    break;
+                case GoalType.ReachPopulation: _buildTab = BuildingCategory.Residential; OpenBuildMenu(); break;
+                case GoalType.CompleteContracts: _ordersTab = "orders"; OpenContracts(); break;
+                case GoalType.OwnLocomotives: OpenDepot("locos"); break;
+                default: OpenTimeline(); break;
+            }
         }
 
         void BuildBanner()
@@ -313,15 +481,33 @@ namespace Ironhorse.Game
             CloseWindow();
             _bannerText.text = "Tap a glowing plot to build the " + building;
             _banner.SetActive(true);
+            ShiftToasts(true); // toasts drop below the banner instead of covering it
         }
 
-        public void HidePlacementBanner() { _banner.SetActive(false); }
+        public void HidePlacementBanner()
+        {
+            _banner.SetActive(false);
+            ShiftToasts(false);
+        }
+
+        bool _toastsShifted;
+
+        void ShiftToasts(bool down)
+        {
+            if (down == _toastsShifted) return;
+            _toastsShifted = down;
+            _toasts.anchoredPosition += new Vector2(0, down ? -110 : 110);
+        }
 
         void RefreshHud()
         {
             if (_level == null) return;
             RefreshMoneyHud();
             RefreshDepthHud();
+            RefreshChapterHud();
+            RefreshHooksHud();
+            RefreshComboHud();
+            RefreshNextStep();
             _level.text = S.Level.ToString();
             UIKit.SetBar(_xpFill, S.LevelProgress);
             _xpText.text = Fmt.Num(S.State.xp) + " / " + Fmt.Num(Balance.XpForNextLevel(S.Level)) + " XP";
@@ -341,6 +527,7 @@ namespace Ironhorse.Game
                 UIKit.SetBar(_goalFill, p / (float)g.Count);
                 bool done = p >= g.Count;
                 _goalClaim.gameObject.SetActive(done);
+                _goalProgress.enabled = !done;
                 if (done) _goalClaim.transform.localScale = Vector3.one * (1 + Mathf.Sin(Time.unscaledTime * 6) * 0.04f);
             }
 
@@ -355,10 +542,12 @@ namespace Ironhorse.Game
         // ================================================================ windows
 
         /// <summary>Opens a modal parchment window. The builder runs again whenever game state changes.</summary>
-        public void ShowWindow(string title, Action<Transform> build, float width = 1180, float height = 820)
+        /// <param name="back">When set, a Back button returns to the window this one was opened from.</param>
+        public void ShowWindow(string title, Action<Transform> build, float width = 1180, float height = 820, Action back = null)
         {
             CloseWindow();
             AudioManager.Play(Sfx.Open);
+            SetHudVisible(false); // the sheet has its own title bar; the HUD would show through the dim
             _windowTitle = title;
             _windowBuilder = build;
 
@@ -374,28 +563,42 @@ namespace Ironhorse.Game
             UIKit.Stretch(sheet);
             sheet.AddComponent<SafeArea>();
 
-            var title_ = UIKit.Label(sheet.transform, title.ToUpperInvariant(), 64, Color.white, TextAnchor.MiddleLeft, false, FontStyle.Bold);
-            title_.font = UIKit.Display;
-            UIKit.Anchor(title_.gameObject, new Vector2(0, 1), new Vector2(1, 1), new Vector2(70, -120), new Vector2(-200, -20));
-            var sh = title_.gameObject.AddComponent<Shadow>();
-            sh.effectColor = new Color(0, 0, 0, 0.6f);
-            sh.effectDistance = new Vector2(0, -4);
-            var underline = UIKit.Panel(sheet.transform, UIKit.Brass, "Underline", UIKit.RoundedSmall);
-            UIKit.Place(underline.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(72, -118), new Vector2(Mathf.Min(560, title.Length * 30 + 40), 6));
-
-            var close = UIKit.Btn(sheet.transform, "X", Palette.Hex(0x2A1C12), CloseWindow, 40, 92, 92);
-            UIKit.Place(close.gameObject, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-40, -24), new Vector2(92, 92));
-
-            var frame = UIKit.Panel(sheet.transform, UIKit.Parchment, "Frame", null, true);
-            UIKit.Place(frame.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -50), new Vector2(width + 120, height - 40));
+            var frame = UIKit.KitImage(sheet.transform, "frame_dark", "Frame");
+            UIKit.Place(frame.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -6), new Vector2(width + 120, height + 20));
             frame.gameObject.AddComponent<Button>().transition = Selectable.Transition.None; // swallow clicks
+            frame.gameObject.AddComponent<TapSwallow>();
             frame.gameObject.AddComponent<WindowIntro>();
-            var edge = frame.gameObject.AddComponent<Outline>();
-            edge.effectColor = new Color(UIKit.Brass.r, UIKit.Brass.g, UIKit.Brass.b, 0.85f);
-            edge.effectDistance = new Vector2(3, -3);
+            var fdrop = frame.gameObject.AddComponent<Shadow>();
+            fdrop.effectColor = new Color(0, 0, 0, 0.5f);
+            fdrop.effectDistance = new Vector2(0, -10);
 
-            var paper = UIKit.Panel(frame.transform, UIKit.Parchment, "Paper");
-            UIKit.Anchor(paper.gameObject, Vector2.zero, Vector2.one, new Vector2(10, 10), new Vector2(-10, -10));
+            // Header bar: bold yellow title on the left, red square close on the right (back button beside it).
+            float left = back != null ? 230 : 40;
+            var title_ = UIKit.Label(frame.transform, title, 54, UIKit.Title, TextAnchor.MiddleLeft, false, FontStyle.Bold);
+            title_.font = UIKit.Display;
+            title_.fontStyle = FontStyle.Normal; // the face is already bold
+            UIKit.Anchor(title_.gameObject, new Vector2(0, 1), new Vector2(1, 1), new Vector2(left, -104), new Vector2(-150, -14));
+            UIKit.OneLine(title_, 28).GetComponent<LayoutElement>().ignoreLayout = true;
+            UIKit.Stroke(title_, new Color(0.05f, 0.06f, 0.1f, 0.95f), 2.5f);
+
+            var close = UIKit.KitImage(frame.transform, "btn_red_sq", "Close");
+            UIKit.Place(close.gameObject, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-26, -18), new Vector2(86, 86));
+            var cx = UIKit.Label(close.transform, "X", 44, Color.white, TextAnchor.MiddleCenter, false, FontStyle.Bold);
+            cx.font = UIKit.Display; cx.fontStyle = FontStyle.Normal;
+            UIKit.Anchor(cx.gameObject, Vector2.zero, Vector2.one, new Vector2(0, 10), Vector2.zero);
+            UIKit.Stroke(cx, new Color(0.35f, 0.05f, 0.03f, 0.95f), 2f);
+            var cb = close.gameObject.AddComponent<Button>();
+            cb.transition = Selectable.Transition.None;
+            cb.onClick.AddListener(() => { AudioManager.Play(Sfx.Click); CloseWindow(); });
+            close.gameObject.AddComponent<ButtonFx>();
+            if (back != null)
+            {
+                var b = UIKit.Btn(frame.transform, "< Back", UIKit.WoodLight, () => back(), 28, 170, 76);
+                UIKit.Place(b.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(34, -22), new Vector2(170, 76));
+            }
+
+            var paper = UIKit.KitImage(frame.transform, "inset", "Paper").gameObject;
+            UIKit.Anchor(paper, Vector2.zero, Vector2.one, new Vector2(22, 22), new Vector2(-22, -116));
 
             // Scrollable content
             var scrollGo = UIKit.Node("Scroll", paper.transform);
@@ -428,6 +631,7 @@ namespace Ironhorse.Game
 
         void RebuildWindow()
         {
+            if (_window != null && _boardBuilder != null) { FillBoard(); return; }
             if (_window == null || _windowScroll == null) return;
             float scroll = _windowScroll.verticalNormalizedPosition;
             var content = _windowScroll.content;
@@ -447,12 +651,42 @@ namespace Ironhorse.Game
         {
             if (_window != null) Destroy(_window);
             _window = null;
+            SetHudVisible(true);
             _windowBuilder = null;
             _windowScroll = null;
+            _boardBuilder = null;
+            _boardBody = _boardRight = null;
+            _boardSubLabel = null;
             _live.Clear();
         }
 
         public bool WindowOpen { get { return _window != null; } }
+
+        /// <summary>A full-body character standing at the right edge of the open sheet, in front of the frame.</summary>
+        void WindowFigure(string art)
+        {
+            var tex = Resources.Load<Texture2D>("UI/Story/" + art);
+            if (_window == null || tex == null) return;
+            var img = UIKit.Node("Figure", _window.transform.Find("Sheet")).AddComponent<Image>();
+            img.sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0));
+            img.preserveAspect = true;
+            img.raycastTarget = false;
+            float h = 860;
+            UIKit.Place(img.gameObject, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-20, -60), new Vector2(h * tex.width / tex.height, h));
+            img.gameObject.AddComponent<WindowIntro>();
+        }
+
+        public void SetHudVisible(bool on)
+        {
+            foreach (var layer in new[] { _safe, _markers })
+            {
+                if (layer == null) continue;
+                var g = layer.GetComponent<CanvasGroup>();
+                if (g == null) g = layer.gameObject.AddComponent<CanvasGroup>(); // not ??: Unity's fake-null
+                g.alpha = on ? 1 : 0;
+                g.blocksRaycasts = on;
+            }
+        }
 
         /// <summary>Registers a per-tick updater for the open window (timers, progress bars).</summary>
         void Live(Action a) { _live.Add(a); }
@@ -483,6 +717,9 @@ namespace Ironhorse.Game
 
         void OnLevelUp(int level)
         {
+            if (level == Balance.GoldenAgeLevel) Celebrations.Instance.Play("goldenage", "The Golden Age!", "Streamliners, steel and silver. A new era begins.", force: true);
+            else Celebrations.Instance.Play("levelup", "Level " + level + "!", G.Session.State.townName + " is growing.", force: level <= 3);
+            StoryDirector.Instance.OnLevel(level);
             AudioManager.Play(Sfx.LevelUp);
             Fx.Burst(CameraRig.Instance.Focus + Vector3.up * 12, 80);
             var unlocks = new List<string>();
@@ -491,18 +728,30 @@ namespace Ironhorse.Game
             unlocks.AddRange(GameDatabase.Wagons.Where(d => d.UnlockLevel == level).Select(d => "Wagon: " + d.Name));
             unlocks.AddRange(GameDatabase.Buildings.Where(d => d.UnlockLevel == level).Select(d => "Building: " + d.Name));
             unlocks.AddRange(DepthContent.Projects.Where(d => d.UnlockLevel == level).Select(d => "Project: " + d.Name));
+            // Daily features, named as they open so new players know what just appeared.
+            if (level == Hooks.EventLevel) unlocks.Insert(0, "New: map events (travelers and tumbleweeds)");
+            if (level == Hooks.ExpressLevel) unlocks.Insert(0, "New: express telegrams and Full Steam combos");
+            if (level == Frontier.CrewLevel) unlocks.Insert(0, "New: engineers ride your locomotives");
+            if (level == Frontier.PeddlerLevel) unlocks.Insert(0, "New: the traveling peddler visits");
+            if (level == Haulage.UnlockLevel) unlocks.Insert(0, "New: haulers carry goods to projects on the map");
+            if (!G.Session.StationComplete && !G.Session.LayingPlatform && level == G.Session.NextPlatformLevel)
+                unlocks.Insert(0, "New: lay platform " + (G.Session.PlatformsBuilt + 1) + " for another locomotive");
             if (level == Balance.GoldenAgeLevel) unlocks.Insert(0, "THE GOLDEN AGE BEGINS!");
 
+            // Several levels at once (a big reward): the newest popup replaces the older ones, whose rewards are already paid.
+            foreach (Transform old in _popupLayer) if (old.name == "LevelUp") Destroy(old.gameObject);
             var dim = UIKit.Panel(_popupLayer, UIKit.Dim, "LevelUp");
             dim.sprite = null;
             UIKit.Stretch(dim.gameObject);
             var stack = UIKit.Node("Stack", dim.transform);
             UIKit.Place(stack, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1000, 760));
-            UIKit.VStack(stack, 0, 0, TextAnchor.UpperCenter).childControlWidth = false;
+            UIKit.VStack(stack, 0, 0, TextAnchor.UpperCenter).childForceExpandWidth = false; // children keep their preferred widths (ribbon, card)
             stack.AddComponent<WindowIntro>();
             UIDeco.Ribbon(stack.transform, level == Balance.GoldenAgeLevel ? "The Golden Age!" : "Level Up!", Palette.Hex(0x7A2E1E), 760, 120);
             var card = UIKit.Panel(stack.transform, new Color(0.13f, 0.09f, 0.06f, 0.92f), "Card", null, true);
-            UIKit.Size(card.gameObject, 820, 560);
+            int lines = Mathf.Min(unlocks.Count, 5);
+            UIKit.Size(card.gameObject, 820, 560 + 32 * Mathf.Max(0, lines - 2));
+            UIKit.RT(stack).sizeDelta = new Vector2(1000, 760 + 32 * Mathf.Max(0, lines - 2));
             card.gameObject.AddComponent<Outline>().effectColor = UIKit.Brass;
             var v = UIKit.Node("V", card.transform);
             UIKit.Stretch(v, 30);
@@ -523,6 +772,12 @@ namespace Ironhorse.Game
                     var l = UIKit.Label(v.transform, u, 24, UIKit.Cream, TextAnchor.MiddleCenter);
                     UIKit.Size(l.gameObject, -1, 30);
                 }
+            }
+            var nextUp = S.NextUnlocks();
+            if (nextUp.Count > 0)
+            {
+                var nl = UIKit.Label(v.transform, "Coming up at level " + nextUp[0].Level + ": " + string.Join(", ", nextUp.Take(3).Select(u => u.Name)), 22, UIKit.Gold, TextAnchor.MiddleCenter);
+                UIKit.OneLine(nl, 14); // one line, shrinking, so it never runs into the unlock list
             }
             UIKit.Spacer(v.transform, -1, 6);
             var go = dim.gameObject;
@@ -550,14 +805,17 @@ namespace Ironhorse.Game
         {
             if (_markerUsed < _markerPool.Count) return _markerPool[_markerUsed++];
             var m = new Marker();
-            var bg = UIKit.Panel(_markers, UIKit.Parchment, "Marker", UIKit.Rounded, true);
+            var bg = UIKit.KitImage(_markers, "card_light", "Marker");
+            bg.pixelsPerUnitMultiplier = 1.4f;
             m.Go = bg.gameObject;
             m.Bg = bg;
             UIKit.RT(m.Go).sizeDelta = new Vector2(96, 96);
-            bg.gameObject.AddComponent<Outline>().effectColor = UIKit.BrassDark;
-            var lbl = UIKit.Label(m.Go.transform, "", 20, UIKit.Ink, TextAnchor.MiddleCenter, true, FontStyle.Bold);
-            UIKit.Anchor(lbl.gameObject, new Vector2(0, 0), new Vector2(1, 0), new Vector2(-30, -30), new Vector2(30, 2));
-            lbl.gameObject.AddComponent<Outline>().effectColor = UIKit.Cream;
+            HudShadow(bg.gameObject);
+            var lbl = UIKit.Label(m.Go.transform, "", 22, Color.white, TextAnchor.MiddleCenter, false, FontStyle.Bold);
+            lbl.font = UIKit.Display;
+            lbl.fontStyle = FontStyle.Normal;
+            UIKit.Anchor(lbl.gameObject, new Vector2(0, 0), new Vector2(1, 0), new Vector2(-30, -32), new Vector2(30, 0));
+            UIKit.Stroke(lbl, new Color(0.2f, 0.12f, 0.05f, 0.95f), 2f);
             m.Label = lbl;
             var barHolder = UIKit.Node("BarHolder", m.Go.transform);
             UIKit.Anchor(barHolder, new Vector2(0, 0), new Vector2(1, 0), new Vector2(8, 8), new Vector2(-8, 22));
@@ -599,13 +857,16 @@ namespace Ironhorse.Game
             m.Bar.transform.parent.parent.gameObject.SetActive(progress >= 0);
             if (progress >= 0) UIKit.SetBar(m.Bar, progress);
             m.OnClick = onClick;
-            m.Bg.color = progress >= 0 ? new Color(UIKit.Parchment.r, UIKit.Parchment.g, UIKit.Parchment.b, 0.85f) : UIKit.Parchment;
+            m.Bg.color = progress >= 0 ? new Color(1, 1, 1, 0.88f) : Color.white;
         }
 
         void UpdateMarkers()
         {
             _markerUsed = 0;
-            if (S != null && !WindowOpen && TownView.Instance != null && TownView.Instance.PlacingDefId == null)
+            bool mapView = S != null && !WindowOpen && !SiteOpen && TownView.Instance != null && TownView.Instance.PlacingDefId == null;
+            UpdateDestinationPins(mapView);
+            UpdateProjectPins(mapView);
+            if (mapView)
             {
                 foreach (var t in S.State.trains)
                 {
@@ -623,6 +884,25 @@ namespace Ironhorse.Game
                         }, true);
                     }
                 }
+                foreach (var t in S.State.trains)
+                {
+                    if (!t.crate || S.IsEnRoute(t)) continue;
+                    var view = TrainManager.Instance != null ? TrainManager.Instance.View(t.uid) : null;
+                    if (view == null || !view.IsShownAtStation) continue;
+                    int uid = t.uid;
+                    var at = CratePosition(view);
+                    ShowMarker(at, "crate", h => UIKit.Icon(h, "crate_mystery", 64), "?", -1, () => OpenCrateOn(uid, at), true);
+                }
+                foreach (var t in S.State.trucks)
+                {
+                    if (!S.TruckBack(t)) continue;
+                    var view = TruckManager.Instance != null ? TruckManager.Instance.View(t.uid) : null;
+                    if (view == null || !view.Visible) continue;
+                    int uid = t.uid;
+                    ShowMarker(view.Top, "coin", h => UIKit.CoinIcon(h, 56), "+" + Fmt.Num(t.job.rewardCoins), -1, () => CollectTruck(uid), true);
+                }
+                UpdateEventMarkers();
+                UpdatePeddlerMarker();
                 foreach (var b in S.State.buildings)
                 {
                     var view = TownView.Instance.View(b.uid);

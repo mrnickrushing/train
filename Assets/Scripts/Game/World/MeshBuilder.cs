@@ -14,7 +14,7 @@ namespace Ironhorse.Game
         public readonly List<Vector3> Verts = new List<Vector3>(4096);
         public readonly List<Vector3> Normals = new List<Vector3>(4096);
         public readonly List<Color32> Colors = new List<Color32>(4096);
-        public readonly List<Vector2> Surface = new List<Vector2>(4096); // x = smoothness, y = metallic
+        public readonly List<Vector3> Surface = new List<Vector3>(4096); // x = smoothness, y = metallic, z = SurfaceKind + 1 (0 = plain)
         public readonly List<int> Tris = new List<int>(8192);
 
         Matrix4x4 _m = Matrix4x4.identity;
@@ -23,11 +23,15 @@ namespace Ironhorse.Game
         public float Smoothness = 0.15f;
         public float Metallic = 0f;
         public bool Glow;
+        /// <summary>Detail texture for subsequent primitives; Auto picks it from the color's palette entry.</summary>
+        public SurfaceKind Surf = SurfaceKind.Auto;
 
         public int VertexCount { get { return Verts.Count; } }
 
         // ------------------------------------------------------------ transform stack
 
+        /// <summary>The current local-to-world transform (for placing art inside a pushed frame).</summary>
+        public Matrix4x4 Matrix { get { return _m; } }
         public MeshBuilder Push() { _stack.Push(_m); return this; }
         public MeshBuilder Pop() { _m = _stack.Pop(); return this; }
         public MeshBuilder Translate(Vector3 t) { _m = _m * Matrix4x4.Translate(t); return this; }
@@ -59,7 +63,8 @@ namespace Ironhorse.Game
             Verts.Add(_m.MultiplyPoint3x4(p));
             Normals.Add(_m.MultiplyVector(n).normalized);
             Colors.Add(C(c));
-            Surface.Add(new Vector2(Smoothness, Metallic));
+            var kind = Surf == SurfaceKind.Auto ? Surfaces.Classify(c) : Surf;
+            Surface.Add(new Vector3(Smoothness, Metallic, kind == SurfaceKind.None || Glow ? 0 : (int)kind + 1));
             return Verts.Count - 1;
         }
 
@@ -195,7 +200,25 @@ namespace Ironhorse.Game
         }
 
         /// <summary>Prism with an arbitrary convex polygon footprint (mesa strata, platforms).</summary>
-        public void Prism(IList<Vector2> poly, float y0, float y1, Color side, Color top, float topInset = 0)
+        public void Prism(IList<Vector2> poly, float y0, float y1, Color side, Color top, float topInset, SurfaceKind topSurf)
+        {
+            // Sides in the current surface, cap in topSurf.
+            var keep = Surf;
+            Prism(poly, y0, y1, side, Color.clear, topInset, skipTop: true);
+            Surf = topSurf;
+            int n = poly.Count;
+            Vector2 center = Vector2.zero;
+            foreach (var p in poly) center += p;
+            center /= n;
+            for (int i = 0; i < n; i++)
+            {
+                var q0 = Vector2.Lerp(poly[i], center, topInset); var q1 = Vector2.Lerp(poly[(i + 1) % n], center, topInset);
+                Tri(new Vector3(center.x, y1, center.y), new Vector3(q1.x, y1, q1.y), new Vector3(q0.x, y1, q0.y), top);
+            }
+            Surf = keep;
+        }
+
+        public void Prism(IList<Vector2> poly, float y0, float y1, Color side, Color top, float topInset = 0, bool skipTop = false)
         {
             int n = poly.Count;
             Vector2 center = Vector2.zero;
@@ -206,7 +229,40 @@ namespace Ironhorse.Game
                 var p0 = poly[i]; var p1 = poly[(i + 1) % n];
                 var q0 = Vector2.Lerp(p0, center, topInset); var q1 = Vector2.Lerp(p1, center, topInset);
                 Quad(new Vector3(p0.x, y0, p0.y), new Vector3(q0.x, y1, q0.y), new Vector3(q1.x, y1, q1.y), new Vector3(p1.x, y0, p1.y), side);
-                Tri(new Vector3(center.x, y1, center.y), new Vector3(q1.x, y1, q1.y), new Vector3(q0.x, y1, q0.y), top);
+                if (!skipTop) Tri(new Vector3(center.x, y1, center.y), new Vector3(q1.x, y1, q1.y), new Vector3(q0.x, y1, q0.y), top);
+            }
+        }
+
+        /// <summary>
+        /// Smooth-shaded prism walls (no cap): vertex normals averaged around the outline so curved cliffs don't break
+        /// into flat facets. <paramref name="tint"/> gives each outline vertex a brightness (weathering streaks);
+        /// the foot of the wall is darkened by <paramref name="footShade"/>.
+        /// </summary>
+        public void PrismWalls(IList<Vector2> poly, float y0, float y1, Color side, System.Func<int, float> tint, float footShade = 0.85f)
+        {
+            int n = poly.Count;
+            Vector2 center = Vector2.zero;
+            foreach (var p in poly) center += p;
+            center /= n;
+            var normals = new Vector3[n];
+            for (int i = 0; i < n; i++)
+            {
+                Vector2 Out(Vector2 a0, Vector2 a1)
+                {
+                    var e = a1 - a0;
+                    var o = new Vector2(e.y, -e.x).normalized;
+                    return Vector2.Dot(o, (a0 + a1) * 0.5f - center) < 0 ? -o : o;
+                }
+                var m = Out(poly[(i + n - 1) % n], poly[i]) + Out(poly[i], poly[(i + 1) % n]);
+                normals[i] = new Vector3(m.x, 0, m.y).normalized;
+            }
+            for (int i = 0; i < n; i++)
+            {
+                int j = (i + 1) % n;
+                var p0 = poly[i]; var p1 = poly[j];
+                Color t0 = Darken(side, tint(i)), t1 = Darken(side, tint(j));
+                QuadSmooth(new Vector3(p0.x, y0, p0.y), new Vector3(p0.x, y1, p0.y), new Vector3(p1.x, y1, p1.y), new Vector3(p1.x, y0, p1.y),
+                    normals[i], normals[i], normals[j], normals[j], Darken(t0, footShade), t0, t1, Darken(t1, footShade));
             }
         }
 

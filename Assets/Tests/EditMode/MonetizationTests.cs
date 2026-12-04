@@ -91,6 +91,7 @@ namespace Ironhorse.Tests
         [Test]
         public void LocomotiveGrant_WithFullPlatforms_PaysNuggets()
         {
+            _s.State.platforms = Balance.Platforms; // every platform laid and taken: no room to lay another
             while (_s.State.trains.Count < _s.FleetCapacity)
                 _s.State.trains.Add(new TrainState { uid = 900 + _s.State.trains.Count, defId = "dusty", platform = _s.State.trains.Count });
             int n = _s.Nuggets;
@@ -199,6 +200,17 @@ namespace Ironhorse.Tests
             foreach (var p in Catalog.Products)
                 if (p.Grant.LocomotiveId != null) Assert.IsNotNull(GameDatabase.Locomotive(p.Grant.LocomotiveId), p.Id);
             Assert.AreEqual(Catalog.Products.Count, Catalog.Products.Select(p => p.Id).Distinct().Count());
+        }
+
+        [Test]
+        public void SeasonScore_KeepsCountingPastTheLastTier_AndStartsOverEachSeason()
+        {
+            _s.AddPassXp(Balance.PassTiers * Balance.PassXpPerTier + 700);
+            Assert.AreEqual(Balance.PassTiers * Balance.PassXpPerTier, _s.State.passXp, "the pass caps");
+            Assert.AreEqual(Balance.PassTiers * Balance.PassXpPerTier + 700, _s.State.seasonScore, "the leaderboard doesn't");
+            _clock.Advance(Balance.SeasonSeconds);
+            _s.AddPassXp(10);
+            Assert.AreEqual(10, _s.State.seasonScore);
         }
     }
 }

@@ -18,6 +18,9 @@ namespace Ironhorse.Core
         public bool FuelTank;
         public string BlueprintLoco;
         public int Blueprints;
+        public int Wrenches;
+        /// <summary>Christmas candy canes (they also fill the Christmas Pass).</summary>
+        public int Canes;
 
         public override string ToString()
         {
@@ -30,6 +33,8 @@ namespace Ironhorse.Core
             if (PassPremium) parts.Add("Premium Season Pass");
             if (BlueprintLoco != null && Blueprints > 0) parts.Add(Blueprints + " " + GameDatabase.Locomotive(BlueprintLoco).Name + " blueprint" + (Blueprints > 1 ? "s" : ""));
             if (FuelTank) parts.Add("+" + Balance.FuelTankBonus + " max fuel forever");
+            if (Wrenches > 0) parts.Add(Wrenches + " wrench" + (Wrenches > 1 ? "es" : ""));
+            if (Canes > 0) parts.Add(Canes + " candy canes");
             return string.Join(", ", parts);
         }
     }
@@ -60,7 +65,7 @@ namespace Ironhorse.Core
         public Grant Grant;           // nugget offers only; IAP offers grant via their product
     }
 
-    public enum AdReward { Fuel, Nuggets, RushTrain }
+    public enum AdReward { Fuel, Nuggets, RushTrain, Wrench, Advent }
 
     public sealed class PassTier
     {

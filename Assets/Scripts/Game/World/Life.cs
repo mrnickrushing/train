@@ -16,6 +16,8 @@ namespace Ironhorse.Game
             public float Y;
             public Vector3 Target;
             public float Speed, Wait, Phase;
+            public Animation Anim;   // drop-in art: Walk / Idle clips
+            public float GroundTimer;
         }
 
         sealed class Cart
@@ -23,6 +25,7 @@ namespace Ironhorse.Game
             public Transform T, Horse;
             public TrackPath Path;
             public float S, Speed;
+            public readonly List<Animation> Team = new List<Animation>(); // art horses (Walk clip)
         }
 
         readonly List<Walker> _walkers = new List<Walker>();
@@ -32,16 +35,20 @@ namespace Ironhorse.Game
         float R() { return (float)_rng.NextDouble(); }
         float R(float a, float b) { return a + (b - a) * R(); }
 
+        static readonly string[] Folk = { "gent", "lady", "cowboy", "worker" };
+        readonly List<string> _art = new List<string>();
+
         void Start()
         {
             for (int i = 0; i < 10; i++) _people.Add(PersonMesh(i));
+            foreach (var id in Folk) if (ModelRegistry.Has("People", id)) _art.Add(id);
 
             float island1 = (WorldLayout.PlatformZ(1) + WorldLayout.PlatformZ(2)) / 2;
             float island2 = (WorldLayout.PlatformZ(3) + WorldLayout.PlatformZ(4)) / 2;
             float half = WorldLayout.PlatformHalfLength - 4;
             Spawn(new Rect(-half, -26.6f, half * 2, 3.2f), 0.9f, 26);           // depot side platform
             Spawn(new Rect(-half + 4, island1 - 0.7f, half * 2 - 8, 1.4f), 0.9f, 12);
-            Spawn(new Rect(-half + 4, island2 - 0.7f, half * 2 - 8, 1.4f), 0.9f, 10);
+            if (G.Session.PlatformsBuilt >= 4) Spawn(new Rect(-half + 4, island2 - 0.7f, half * 2 - 8, 1.4f), 0.9f, 10);
             Spawn(new Rect(-16, -17.4f, 32, 5.5f), 0.08f, 12);                  // station plaza
             Spawn(new Rect(-50, -12.5f, 100, 4.5f), 0.08f, 22);                 // Main Street
             Spawn(new Rect(WorldLayout.YardRect.xMin + 6, WorldLayout.SidingZ(2) + 2.2f, 90, 1.2f), 0.08f, 8); // yard hands
@@ -90,14 +97,36 @@ namespace Ironhorse.Game
         {
             for (int i = 0; i < count; i++)
             {
-                var go = new GameObject("Person");
-                go.transform.SetParent(transform, false);
-                go.AddComponent<MeshFilter>().sharedMesh = _people[_rng.Next(_people.Count)];
-                var mr = go.AddComponent<MeshRenderer>();
-                mr.sharedMaterial = Materials.World;
-                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
-                var w = new Walker { T = go.transform, Area = area, Y = y, Speed = R(0.9f, 1.5f), Phase = R(0, 10) };
+                GameObject go;
+                Animation anim = null;
+                if (_art.Count > 0)
+                {
+                    go = ModelRegistry.Spawn("People", _art[_rng.Next(_art.Count)], transform);
+                    anim = go.GetComponentInChildren<Animation>();
+                    foreach (var smr in go.GetComponentsInChildren<SkinnedMeshRenderer>())
+                    {
+                        smr.updateWhenOffscreen = false;
+                        smr.quality = SkinQuality.Bone2;
+                    }
+                }
+                else
+                {
+                    go = new GameObject("Person");
+                    go.transform.SetParent(transform, false);
+                    go.AddComponent<MeshFilter>().sharedMesh = _people[_rng.Next(_people.Count)];
+                    var mr = go.AddComponent<MeshRenderer>();
+                    mr.sharedMaterial = Materials.World;
+                    mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                }
+                var w = new Walker { T = go.transform, Area = area, Y = y, Speed = R(0.9f, 1.5f), Phase = R(0, 10), Anim = anim };
+                if (anim != null)
+                {
+                    foreach (AnimationState st in anim) { st.wrapMode = WrapMode.Loop; st.time = R(0, st.length); }
+                    Play(w, "Idle");
+                }
                 w.T.position = RandomIn(area, y);
+                w.Y = Ground(w.T.position, y);
+                w.T.position = new Vector3(w.T.position.x, w.Y, w.T.position.z);
                 w.Target = w.T.position;
                 w.Wait = R(0, 8);
                 go.transform.localScale = Vector3.one * R(0.92f, 1.06f);
@@ -107,10 +136,30 @@ namespace Ironhorse.Game
 
         Vector3 RandomIn(Rect r, float y) { return new Vector3(R(r.xMin, r.xMax), y, R(r.yMin, r.yMax)); }
 
+        const int GroundMask = (1 << 0) | (1 << Station.WalkLayer);
+
+        /// <summary>Height of whatever is underfoot (terrain, streets, platforms, the station floor).</summary>
+        static float Ground(Vector3 p, float hint)
+        {
+            // Start just above head height so canopies and roofs overhead are never mistaken for the floor.
+            RaycastHit hit;
+            if (Physics.Raycast(new Vector3(p.x, hint + 1.6f, p.z), Vector3.down, out hit, 4f, GroundMask, QueryTriggerInteraction.Ignore))
+                return hit.point.y;
+            return hint;
+        }
+
+        static void Play(Walker w, string clip)
+        {
+            if (w.Anim == null) return;
+            foreach (AnimationState st in w.Anim)
+                if (st.name.EndsWith(clip)) { if (!w.Anim.IsPlaying(st.name)) w.Anim.CrossFade(st.name, 0.25f); return; }
+        }
+
         // ---------------------------------------------------------------- carts
 
         void SpawnCart(TrackPath path, float s, int i)
         {
+            if (ModelRegistry.Has("Props", "covered_wagon") && ModelRegistry.Has("Animals", "horse")) { SpawnArtCart(path, s); return; }
             var mb = new MeshBuilder();
             mb.Matte();
             Color wood = i % 2 == 0 ? Palette.Wood : Palette.PaintRed;
@@ -152,6 +201,34 @@ namespace Ironhorse.Game
             _carts.Add(new Cart { T = cart.transform, Horse = horse.transform, Path = path, S = s, Speed = R(2.6f, 3.6f) });
         }
 
+        /// <summary>Covered wagon drawn by a walking team of two draft horses, one each side of the pole.</summary>
+        void SpawnArtCart(TrackPath path, float s)
+        {
+            var cart = new GameObject("Cart");
+            cart.transform.SetParent(transform, false);
+            var wagon = ModelRegistry.Spawn("Props", "covered_wagon", cart.transform);
+            var b = ModelRegistry.RendererBounds(wagon);
+            wagon.transform.localPosition -= new Vector3(b.center.x, 0, b.center.z);
+            var c = new Cart { T = cart.transform, Path = path, S = s, Speed = R(1.6f, 2.1f) };
+            float poleTip = b.size.z / 2;
+            foreach (float x in new[] { -0.56f, 0.56f })
+            {
+                var horse = ModelRegistry.Spawn("Animals", "horse", cart.transform);
+                horse.transform.localPosition += new Vector3(x, 0, poleTip - 1.1f);
+                foreach (var smr in horse.GetComponentsInChildren<SkinnedMeshRenderer>())
+                {
+                    smr.updateWhenOffscreen = false;
+                    smr.quality = SkinQuality.Bone2;
+                }
+                var anim = horse.GetComponentInChildren<Animation>();
+                if (anim == null) continue;
+                foreach (AnimationState st in anim) { st.wrapMode = WrapMode.Loop; st.time = R(0, st.length); }
+                anim.Play();
+                c.Team.Add(anim);
+            }
+            _carts.Add(c);
+        }
+
         // ---------------------------------------------------------------- update
 
         void Update()
@@ -164,6 +241,7 @@ namespace Ironhorse.Game
                 to.y = 0;
                 if (to.sqrMagnitude < 0.05f)
                 {
+                    Play(w, "Idle");
                     w.Wait -= dt;
                     if (w.Wait <= 0)
                     {
@@ -177,7 +255,15 @@ namespace Ironhorse.Game
                 var step = to.normalized * w.Speed * dt;
                 if (step.sqrMagnitude > to.sqrMagnitude) step = to;
                 p += step;
-                p.y = w.Y + Mathf.Abs(Mathf.Sin((Time.time + w.Phase) * 7f)) * 0.05f; // walking bob
+                w.GroundTimer -= dt;
+                if (w.GroundTimer <= 0) { w.GroundTimer = 0.2f; w.Y = Ground(p, w.Y); }
+                if (w.Anim != null)
+                {
+                    Play(w, "Walk");
+                    foreach (AnimationState st in w.Anim) if (st.name.EndsWith("Walk")) st.speed = w.Speed / 1.3f; // one stride ≈ 1.3 m
+                    p.y = w.Y;
+                }
+                else p.y = w.Y + Mathf.Abs(Mathf.Sin((Time.time + w.Phase) * 7f)) * 0.05f; // walking bob
                 w.T.position = p;
                 w.T.rotation = Quaternion.Slerp(w.T.rotation, Quaternion.LookRotation(to.normalized), dt * 6f);
             }
@@ -192,7 +278,9 @@ namespace Ironhorse.Game
                 var dir = ahead - pos;
                 dir.y = 0;
                 if (dir.sqrMagnitude > 0.001f) c.T.rotation = Quaternion.Slerp(c.T.rotation, Quaternion.LookRotation(dir.normalized), dt * 4f);
-                c.Horse.localPosition = new Vector3(0, Mathf.Abs(Mathf.Sin(c.S * 2.2f)) * 0.08f, 3.1f);
+                if (c.Horse != null) c.Horse.localPosition = new Vector3(0, Mathf.Abs(Mathf.Sin(c.S * 2.2f)) * 0.08f, 3.1f);
+                foreach (var a in c.Team)
+                    foreach (AnimationState st in a) st.speed = c.Speed / 1.4f; // one stride ≈ 1.4 m
             }
         }
     }

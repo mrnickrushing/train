@@ -32,3 +32,11 @@ crashlytics-build.properties
 !Tools/**/*.csproj
 Tools/**/bin/
 Tools/**/obj/
+
+# Local tooling / IDE
+*.slnx
+/ProjectSettings/Packages/com.unity.pipeline/
+
+# AI art working files (concepts, raw GLBs; large)
+/art-src/
+__pycache__/

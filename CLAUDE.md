@@ -1,0 +1,186 @@
+# Ironhorse Frontier: working notes for coding agents
+
+Unity **6000.0.85f1**, URP 17. The project is the repo root. Read `README.md` and `docs/` for the
+architecture. The simulation (`Assets/Scripts/Core`) has no Unity dependency; everything visual is
+built from code at runtime (`Assets/Scripts/Game`), so `Assets/Scenes/Main.unity` is empty.
+
+## Verify every change in the real Editor
+
+The `unity` CLI drives a running Editor through the **Pipeline** package. That package is a
+local dev tool: it is **not** in the committed `Packages/manifest.json`.
+
+```bash
+unity pipeline install --project-path .     # once per clone (adds com.unity.pipeline locally)
+unity open . --until-ready                  # first open imports for a few minutes
+Tools/unity-recompile.sh                    # leave Play mode, refresh, recompile, list errors (exit 1 on errors)
+unity command --project-path . test run editor --timeout 600 --result-only   # EditMode tests
+Tools/unity-capture.sh out.png 6 'Ironhorse.Game.UIRoot.Instance.OpenDepot("locos"); return 0;'
+```
+
+`unity-capture.sh <png> [warmup-seconds] [C# to eval first]` enters Play mode, waits, optionally runs
+C# (open a window, move the camera with `CameraRig.Instance.FlyTo(pos, distance)`, set
+`DayNightCycle.Instance.Phase`), saves an iPhone-aspect screenshot and prints Console errors.
+Look at the screenshot before calling a visual change done.
+
+The simulation tests also run without Unity: `dotnet test Tools/CoreTests` (needs the .NET 8 SDK;
+install it with `dotnet-install.sh --channel 8.0` if `dotnet --list-sdks` lacks 8.x).
+
+## iPhone builds (TestFlight)
+
+`Tools/ios-export.sh` exports the Xcode project from the running Editor (iOS Build Support module,
+local Unity Personal license) and uploads it as the `ios-latest` GitHub release asset; then start the
+Codemagic workflow `ios-testflight` (app **train**), which signs with the App Store Connect API key in
+the Codemagic variable group `ios_credentials` and uploads to TestFlight. See README → "Building for iPhone with Codemagic".
+
+## Before committing
+
+- Keep `com.unity.pipeline` out of `Packages/manifest.json`, and don't commit
+  `Packages/packages-lock.json` or `ProjectSettings/Packages/com.unity.pipeline/`.
+- Recompile with 0 errors, all EditMode tests passing, Play mode with 0 Console errors.
+- Commit `.meta` files with their assets.
+
+## Gotchas
+
+- `GetComponent<T>() ?? AddComponent<T>()` never adds: Unity's missing component is a "fake null".
+- Unfocused Editors stop ticking; the capture script turns on auto-tick and Run In Background.
+- The Game view must be maximized for full-resolution captures (the script does it), and async
+  shader compilation is turned off so captures don't show cyan placeholder shaders.
+- After a recompile the Pipeline server is briefly down during the domain reload; the scripts wait
+  for `unity status --until-ready`.
+- Shaders: sample inside dynamic branches with `SAMPLE_TEXTURE2D_ARRAY_GRAD` and derivatives taken
+  outside the branch.
+- Labels using the bundled bold faces (`UIKit.Display`, `Heading`) must use `FontStyle.Normal`, or
+  Unity synthesizes a smeared extra bold.
+
+## Art
+
+- **AI models** (every locomotive, wagon, building, the station and freight shed):
+  `Tools/art/ai_assets.py` holds the original prompts and runs Higgsfield (GPT Image 2.5 concept ->
+  Tripo H3.1 3D) then `Tools/blender/import_ai.py` (orient, scale to game size, decimate, pack PBR maps).
+  Raw files live in `art-src/` (gitignored). Paid steps skip ids that already have output; review a
+  concept image before paying for its 3D model. Check facing **in Unity**, not Blender: Unity reads the exporter's +Y forward as -Z, so
+  `import_ai.py` turns every model 180° before export (`turn_fbx.py` fixes older files). Verify with
+  a Play-mode capture or by checking that a locomotive's Smoke anchor has positive Z.
+  Budgets: locomotives 40k tris / 2K maps, wagons 15k / 1K, buildings 20k / 1K.
+  `import` welds the mesh before decimating (otherwise it cracks) and then runs
+  `Tools/blender/rebake.py`, which gives the low-poly mesh fresh UVs and bakes colour + normals from
+  the full-detail GLB (decimation wrecks the original UVs: patchy colours, white specks). Models get
+  one even finish (no per-patch metal maps). `A[id]["hero"]` (the station) gets 40k tris and 2K maps.
+  `Tools/blender/trim_base.py` cuts the square dirt slab Tripo puts under buildings so they stand on
+  the terrain (run it after re-importing a town building; the station, freight shed, fountain and
+  garden keep their bases). `Tools/blender/lod.py` writes `<id>_far.fbx` (same textures) for models
+  drawn in bulk: parked yard wagons go through `Vegetation.AddModel` (GPU instanced, near/far).
+- **Horses**: `A["horse"]` (animal=True) is imported like a vehicle, then `Tools/blender/horse.py` rigs it
+  (four-leg armature, weights from the body plan) and authors a four-beat Walk loop into
+  `Resources/Models/Animals/` (Legacy clips, like People). `Life` hitches a team of two to the
+  `Props/covered_wagon` model.
+- **Townsfolk**: rigged AI characters (Higgsfield Multi-Image to 3D, rigging on) turned into Walk/Idle
+  loops by `Tools/blender/townsfolk.py`; check strides with `walk_strip.py`. They snap to whatever is
+  underfoot via colliders on layer 2 (`Station.Walkable`).
+- **Key art and cinematics**: `Tools/art/ai_media.py` (stills + Seedance clips) then `install`, which
+  writes `Assets/StreamingAssets/Videos/*.mp4`, fallback stills in `Resources/UI/Cinematics`, the
+  loading art, and VP8 copies in `Library/EditorVideos` because the Linux Editor can't decode H.264.
+  `Celebrations` plays them (contract, level up, new locomotive, project, golden age).
+- Higgsfield credits are the user's money: check `higgsfield generate cost` first and never retry a
+  paid job without checking `higgsfield account transactions` for a charge.
+
+- **UI kit**: `Tools/art/ui_kit.py` draws the shaded UI sprites (glossy buttons with a 3D lip, framed
+  window, cards, hero panels, pills, ribbons, round brass-rimmed buttons) into `Resources/UI/Kit`, free.
+  `UIKit.Kit(name)` 9-slices them (borders in `UIKit.KitBorder`); `UIKit.Btn` picks the button art from
+  the colour (`KitFor`), and `UIKit.Stroke` gives text the thick game-style outline. Destination postcards
+  (`ai_media.py postcard`) live in `Resources/UI/Destinations/<id>.jpg`; HUD icons are `nav_*` in Icons.
+- **Boards**: the main screens (dispatch, fleet, contracts, build, depot, warehouse) are fixed-layout `ShowBoard`
+  windows (`UIRoot.Boards.cs` widgets, `UIRoot.Screens.cs`; one building in `UIRoot.Building.cs`; foreman, territory,
+  ledger, settings and land office in `UIRoot.Pages.cs`). The UI renders in linear colour space, so a dim overlay
+  needs a high alpha (about 0.9) to look about two-thirds dark; `Tools/art/ui_cutouts.py` (free) cuts the white
+  backdrop off the concept renders into `Resources/UI/{Locos,Wagons,Buildings}` for their art. `UIRoot.Coach.cs` is
+  the first-launch guide (goals g1-g5, `settings.tutorialDone`): Hank and Clara point at the exact button inside boards
+  (widgets marked with `Tag(go, id)`) or at a spot on the map, step by step; `CoachNow` decides the step from the goal and
+  the open board.
+- **Project sites**: `World/ProjectSites.cs` builds territory projects in the valley from ordered pieces (trestle
+  cut-off across the river gorge, Fort Calder telegraph through the southern badlands; `ProjectSites.More.cs`: the Deep
+  Shaft by the west mesa, the resupply depot north of the yard, Silver Lake Dam above the lake, the Golden Spike plaza); the share of goods delivered
+  decides how many stand, new ones rise when the player is back on the map. `ProjectSites.Blocks` keeps scenery off them.
+  Project cards show unfinished projects as a blueprint filled in colour by `ProjectSites.Built`.
+- **Daily hooks**: `Core/GameSession.Hooks.cs` (tuning and content in `Core/Hooks.cs`) runs the payday streak (7-day calendar,
+  local midnight via `UtcOffsetSeconds`, day 7 pays blueprints), the away summary (`Away`, `CollectAll`), mystery crates
+  (rolled at dispatch, opened from a marker on the parked train), express telegrams (a `ContractState` with `express`, triple
+  pay, two hours, outside the contract slots), map events (traveler, tumbleweed, gold strike, bandits; none during the
+  tutorial) and the Roundhouse album (sets of owned stock give permanent perks through `CivicBonus`). Screens are in
+  `UI/UIRoot.Hooks.cs`; launch queues the away card, then payday, then any featured offer (`QueueWelcome`).
+- **Frontier systems**: `Core/GameSession.Frontier.cs` (content and tuning in `Core/Frontier.cs`) adds the dispatcher's board
+  (4 daily jobs, daily and weekly chests; the Tasks tab of the Daily board), engineers (level 4; shards from chests, crates and the
+  peddler; one per locomotive; perks feed `PreviewDispatch`, `TripSeconds`, `FuelCost`, `FareFor`), the traveling peddler (level 5),
+  Full Steam combos (trains sent within 60 s haul up to 25% more; bonuses pay goods, not XP), curios (one per destination, rolled at dispatch, shown in
+  `World/Museum.cs` west of Main Street) and new-territory charters (after the Golden Spike: the town restarts, stock and
+  collections stay, `GameRoot.Reload` rebuilds the world). Screens: `UI/UIRoot.Frontier.cs`.
+- **Platforms**: `Core/GameSession.Platforms.cs` (tuning in `Balance.Platform*`): a new railroad has 3 platforms, one locomotive
+  each; platforms 4-6 cost coins plus factory goods and a track-crew timer (rushable). Old saves keep a platform for every
+  engine. A bought locomotive that finds the station full gets a platform laid for it. `SellLocomotive` frees a platform
+  (half price + a quarter of overhauls; wagons to the depot). The tracks and the work site are `World/Platforms.cs`.
+- **Haulage and the map** (`Core/Haulage.cs`, `Core/GameSession.Haulage.cs`, `Game/Haulage/`): territory projects are supplied by
+  haulers (wagons, mule train, trucks, river boats) that travel real roads (`HaulRoutes`, painted into the terrain by `HaulWorld`
+  through the `_RoadMask`) or the river; `SiteRoute.RoadMeters/WaterMeters` must match the drawn route lengths. Each project has
+  a map pin (character face, NEW until its story is heard; `UIRoot.Haulage.cs`), a site view (stage card, character, hauler strip,
+  Get More Resources). Destinations are real places too (`World/DestinationSites.cs`): rail spurs off the main line and the scenic
+  loop, a depot and a building cluster each (centrepiece art `Models/Buildings/dest_<id>` when present), cloud over locked ones;
+  away trains run the spurs (`ExcursionTrain` in `TrainView.cs`). Eagle Lake (north) holds the lighthouse and lodge; later
+  storyline landmarks (winery, mission, opera, capitol) use `ProjectSites.Landmarks` and finished art `<id>_done`.
+  `GroundTint` paints hillside colour patches and forest-floor shade under the instanced trees. Target look/feel: the user's
+  Transport Tycoon Empire 2 recordings (own art and names only).
+- **Motor Age (Act II, 1.1)**: `docs/CHAPTER_2.md` is the plan. `Core/GameSession.Trucks.cs` (content and tuning in `Core/Motor.cs`):
+  the Motor Garage (level 12, `garage`, bays = 1 + level) gives a free Dart Runabout when it finishes; the local delivery board
+  (4 orders, one good each for a valley customer) is filled by truck: goods leave at once, pay comes when the truck is back.
+  Trucks burn no fuel. World: `Game/Motor/TruckView.cs` (bays on the garage apron and inside the doors, out of town to the north),
+  `TruckFactory.cs` (procedural until `Models/Trucks/<id>` exists). Board: `UI/UIRoot.Garage.cs`.
+- **Balance simulator**: `Tools/BalanceSim` runs a bot that plays the game logic for a month of five short daily sessions
+  and prints level, coins, nuggets and blueprints (and where each came from). `dotnet run --project Tools/BalanceSim/current
+  -c Release -- 30 3` (days, seeds); `baseline` runs the same bot on the logic from before the daily hooks (extract it first,
+  see `baseline/Baseline.csproj`). Rerun it after changing rewards. The bot is a very engaged player: compare runs, don't
+  read the numbers as typical.
+- **Audio**: recorded music, day/night ambience beds and effects (Higgsfield Sonilo, Mirelo, Seed Audio; raw takes in
+  `art-src/audio`) are trimmed, levelled and looped by `Tools/art/audio.py` (free, ffmpeg) into `Resources/Audio/*.ogg`.
+  `AudioManager` loads them and falls back to its synthesized sounds for any that are missing. Seed Audio's quoted
+  cost is 0.1 but it charges about 1 credit a take: check `higgsfield account transactions`.
+- `Tools/art/pack_textures.py` rebuilds `Assets/Resources/Textures/*.png` from CC0 ambientCG
+  materials; `Assets/Editor/ArtImport.cs` imports them as Texture2DArrays. Layer order must match
+  `SurfaceKind` (`Materials.cs`) and the terrain layer list in `Terrain.shader` / `Terrain.cs`.
+- `MeshBuilder` picks a surface detail layer from the palette color (`Surfaces.Classify`); set
+  `mb.Surf` to override it.
+- Drop-in 3D models: `docs/ART_PIPELINE.md`. Fonts are Barlow (OFL) in `Assets/Resources/Fonts`.
+
+## Christmas event (December 1-26)
+
+`Core/Christmas.cs` (content, tuning, reward tables) and `Core/GameSession.Christmas.cs`. The player's local date decides
+everything (`LocalDate`, from `UtcOffsetSeconds`): `ChristmasSeason` (Dec 1-26) drives the look, `ChristmasActive`
+(season, level 2, past the tutorial) the gameplay, `ChristmasOpen` keeps the board open until the 31st while rewards wait.
+State is `State.christmas`, reset when a new year's season starts (`RollChristmas`). Candy canes come from every
+`AddPassXp` (trains, contracts, goods, building), daily jobs, wishes and presents. The 25-tier Christmas Pass has a
+free track (five Evergreen blueprints = the full set) and a premium track for 450 nuggets (the Evergreen Express itself
+at tier 12; a full blueprint set if every platform is taken). Spending canes in the Market never lowers the tier. Also:
+the advent calendar (missed doors for 10 nuggets or an advert, `AdReward.Advent`), three townsfolk wishes paid in
+goods, and `MapEventKind.Present` gifts in town. The Evergreen is `Seasonal`: never in crates, hidden in the depot outside
+the event unless owned or part-built. UI: `UI/UIRoot.Christmas.cs` (HUD tile beside the bottom bar, board, welcome card
+queued after payday). World: `World/ChristmasWorld.cs` (snow via the terrain's global `_SnowCover`, snowfall around the
+camera, the town tree at `TreeSpot`). Music: `Resources/Audio/music_christmas.ogg` replaces `music` during the season.
+
+## Rewarded adverts
+
+`Game/Monetization/AdService.cs` (`IAds`, `Ads.Watch`) with `AdMobAds.cs` on the phone (Google AdMob through
+`com.google.ads.mobile`, added to the Xcode project as a Swift package by the dependency manager) and the simulated
+advert in the Editor. Rewarded only, never shown unasked; requests are non-personalised (`npa`). The rules and daily
+limits are `GameSession.RewardAd` / `Balance.AdDailyLimit`. The App ID is in
+`Assets/GoogleMobileAds/Resources/GoogleMobileAdsSettings.asset`; development and TestFlight builds use Google's test unit
+(`Plugins/iOS/IronhorseEnv.mm`), App Store builds `AdMobAds.LiveUnit`. The Watch buttons are always drawn
+(`IAds.Available`); `IAds.Loaded` says whether an advert can play this moment.
+
+## Wear and wrenches
+
+`Core/GameSession.Wear.cs`, `Game/UI/UIRoot.Wear.cs`. Every engine, truck and hauler (wagon, boat, work train) has a
+durability rating, 100 when fresh (`Rating`; stored as `wear` 0..1). From player level 4 (`Balance.WearFromLevel`) a
+trip takes 25 of it, and less with each durability upgrade bought for coins on the card (`durability` 0..6: 25, 21, 18,
+15, 13, 11, 9; `Balance.WearTripCost`, `DurabilityCoins`). Without a trip's worth left it can't be sent (`WornOut` in
+`PreviewDispatch`, `CanSendTruck`, `CantHaul`) until a wrench puts it back to 100 or it has rested: time mends by
+itself, 0 to 100 in 12 hours (`Balance.WearMendSeconds`, read through `WearOf`). `ConditionRow` shows "Durability
+58 / 100", what a trip takes, and the button that fits. Wrenches (`State.wrenches`, three to start): one per level
+gained, 10 nuggets, or one per watched advert (`AdReward.Wrench`, five a day), offered when the toolbox is empty.

@@ -46,6 +46,7 @@ namespace Ironhorse.Game
             if (artSmoke != null && artSmoke.Count > 0) Smoke = Fx.Create(IsSteam ? FxKind.Steam : FxKind.Exhaust, artSmoke[0], Vector3.zero);
             else if (art == null && lm.Stack.HasValue) Smoke = Fx.Create(FxKind.Steam, lead, lm.Stack.Value);
             else if (art == null && lm.Exhaust.HasValue) Smoke = Fx.Create(FxKind.Exhaust, lead, lm.Exhaust.Value);
+            NightLights.Attach(lead, new Vector3(0, 3.2f, Cars[0].Length * 0.5f + 0.5f), LightType.Spot, 45f, 25f, new Color(1f, 0.88f, 0.65f), Quaternion.Euler(12, 0, 0), 55f);
             foreach (var w in wagons) AddCar(TrainFactory.Wagon(w), w, w.Name, ModelRegistry.Wagons, w.Id);
             var col = lead.gameObject.AddComponent<BoxCollider>();
             col.center = new Vector3(0, 2.5f, 0);
@@ -69,6 +70,17 @@ namespace Ironhorse.Game
                 {
                     var wb = ModelRegistry.RendererBounds(w.gameObject);
                     art.Wheels.Add((w, Mathf.Max(0.2f, wb.size.y / 2)));
+                }
+                // Loads for art wagons: bulk heaps sit just inside the art's rim; closed cars show none.
+                if (wagon != null && model != null)
+                {
+                    var top = b.max.y - holder.transform.position.y;
+                    if (wagon.Cargo == CargoClass.Bulk)
+                    {
+                        model.CargoAnchor = new Vector3(0, top - 0.12f, 0);
+                        model.CargoSize = new Vector3(b.size.x * 0.82f, 0.32f, b.size.z * 0.82f);
+                    }
+                    else if (wagon.Cargo != CargoClass.Flat) model.CargoSize = Vector3.zero;
                 }
                 var cargo = ModelRegistry.Anchors(artGo, "Cargo");
                 if (cargo.Count > 0) { art.ArtCargo = cargo[0].gameObject; art.ArtCargo.SetActive(false); }
@@ -138,6 +150,9 @@ namespace Ironhorse.Game
         protected void ResetMotion() { _lastS = float.NaN; Speed = 0; }
 
         public Vector3 LeadPosition { get { return Cars.Count > 0 ? Cars[0].Root.position : transform.position; } }
+
+        /// <summary>The second or third car back (the lead when there are no wagons).</summary>
+        public Vector3 MidPosition { get { return Cars.Count > 1 ? Cars[Mathf.Min(Cars.Count - 1, 2)].Root.position : LeadPosition; } }
     }
 
     public sealed class TrainView : ConsistView, ISelectable
@@ -154,7 +169,17 @@ namespace Ironhorse.Game
         public enum Phase { Parked, Departing, Away, Arriving, Arrived }
         public Phase Current { get; private set; }
 
-        public void Bind(int uid) { Uid = uid; Rebuild(); }
+        bool _dirty;
+        void MarkDirty() { _dirty = true; }
+
+        public void Bind(int uid)
+        {
+            Uid = uid;
+            if (G.Session != null) { G.Session.Changed -= MarkDirty; G.Session.Changed += MarkDirty; }
+            Rebuild();
+        }
+
+        void OnDestroy() { if (G.Session != null) G.Session.Changed -= MarkDirty; }
 
         string Signature(TrainState t, GameSession s)
         {
@@ -177,6 +202,22 @@ namespace Ironhorse.Game
             ResetMotion();
         }
 
+        /// <summary>The big moment of sending a train: a chuff of smoke, steam and dust, and a nudge you can feel.</summary>
+        void PullOut()
+        {
+            if (Smoke != null) Smoke.Emit(30);
+            // Direction of travel from the consist itself; the cylinders sit under the smokestack.
+            var fwd = Cars.Count > 1 ? Cars[0].Root.position - Cars[1].Root.position : (Cars.Count > 0 ? Cars[0].Root.forward : transform.forward);
+            var lead = LeadPosition;
+            var at = Smoke != null ? new Vector3(Smoke.transform.position.x, lead.y, Smoke.transform.position.z) : lead;
+            Fx.Departure(at, fwd, IsSteam);
+            var rig = CameraRig.Instance;
+            if (rig == null) return;
+            float d = Vector3.Distance(new Vector3(LeadPosition.x, 0, LeadPosition.z), rig.Focus);
+            if (d < rig.Distance * 1.2f) rig.Shake(Mathf.Lerp(0.5f, 0.15f, d / (rig.Distance * 1.2f)), 0.45f);
+            Haptics.Play(Haptic.Medium);
+        }
+
         public void OnTapped()
         {
             AudioManager.Play(Sfx.Click);
@@ -188,7 +229,8 @@ namespace Ironhorse.Game
             var s = G.Session;
             var t = s?.Train(Uid);
             if (t == null) { Destroy(gameObject); return; }
-            if (Signature(t, s) != _signature) Rebuild();
+            // The consist only changes with the game state, so the signature (string + LINQ) isn't rebuilt every frame.
+            if (_dirty) { _dirty = false; if (Signature(t, s) != _signature) Rebuild(); }
 
             float pos = _park;
             var phase = Phase.Parked;
@@ -218,7 +260,12 @@ namespace Ironhorse.Game
             }
             if (phase != Current)
             {
-                if (phase == Phase.Departing && Current == Phase.Parked) { AudioManager.Whistle(LeadPosition); if (Smoke != null) Smoke.Emit(12); }
+                if (phase == Phase.Departing && Current == Phase.Parked)
+                {
+                    AudioManager.Whistle(LeadPosition);
+                    if (Smoke != null) Smoke.Emit(12);
+                    if (s.Now - t.departedAt < 2) PullOut(); // just sent, not a trip resumed on launch
+                }
                 if (phase == Phase.Arriving) ResetMotion();
                 if (phase == Phase.Arrived && Current == Phase.Arriving) AudioManager.Whistle(LeadPosition, 0.6f);
                 Current = phase;
@@ -295,36 +342,85 @@ namespace Ironhorse.Game
     }
 
     /// <summary>
-    /// Ambient passenger excursion circling the scenic loop, pulled by the best locomotive you own —
-    /// a constant showcase of how far your railroad has come.
+    /// The Scenic Excursion route: every train sent to "excursion" leaves its platform like any other, and while it is
+    /// away it runs laps of the scenic loop north of town with its own locomotive and wagons, spaced apart when several
+    /// are out. The loop is empty when nobody is on an excursion.
     /// </summary>
-    public sealed class ExcursionTrain : ConsistView
+    public sealed class ExcursionTrain : MonoBehaviour
     {
-        string _locoId;
-        float _s;
-        TrackPath _path;
-
-        void Start()
-        {
-            _path = WorldLayout.ScenicLoop;
-            _s = Random.Range(0, _path.Length);
-        }
+        public const string RouteId = "excursion";
+        const float Speed = 9.5f;
+        readonly Dictionary<int, ExcursionView> _views = new Dictionary<int, ExcursionView>();
 
         void Update()
         {
-            var best = G.Session.State.trains.Select(t => GameDatabase.Locomotive(t.defId))
-                .OrderByDescending(d => (int)d.Rarity * 100 + d.Speed).FirstOrDefault();
-            if (best == null) return;
-            if (best.Id != _locoId)
+            var s = G.Session;
+            if (s == null) return;
+            var loop = WorldLayout.ScenicLoop;
+            var want = new HashSet<int>();
+            int n = 0;
+            foreach (var t in s.State.trains)
             {
-                _locoId = best.Id;
-                var coach = G.Session.IsGoldenAge ? GameDatabase.Wagon("pullman") : GameDatabase.Wagon("mailcoach");
-                BuildConsist(best, 1, new[] { coach, coach, coach });
-                foreach (var c in GetComponentsInChildren<Collider>()) Destroy(c);
-                ResetMotion();
+                if (t.IsIdle || s.HasArrived(t)) continue;
+                bool excursion = t.destinationId == RouteId;
+                if (!excursion && !DestinationRoutes.Has(t.destinationId)) continue;
+                var tv = TrainManager.Instance.View(t.uid);
+                if (tv == null || tv.Current != TrainView.Phase.Away) continue;
+                ExcursionView v;
+                if (!_views.TryGetValue(t.uid, out v) || v == null)
+                {
+                    v = new GameObject("Out " + t.uid).AddComponent<ExcursionView>();
+                    v.transform.SetParent(transform, false);
+                    _views[t.uid] = v;
+                }
+                if (excursion)
+                {
+                    // Laps from the moment it left, each excursion train a third of the loop behind the one before.
+                    float sAt = (float)(s.Now - t.departedAt) * Speed + n * loop.Length / 3f;
+                    v.gameObject.SetActive(true);
+                    v.Show(t, s);
+                    v.Run(loop, Mathf.Repeat(sAt, loop.Length));
+                    n++;
+                    want.Add(t.uid);
+                    continue;
+                }
+                // A spur trip: run out to the depot, stand at the platform loading, run back to the junction.
+                double total = t.arrivesAt - t.departedAt;
+                double awayFrom = t.departedAt + System.Math.Min(24, total * 0.45), awayTo = t.arrivesAt - System.Math.Min(28, total * 0.45);
+                double span = awayTo - awayFrom, at = s.Now - awayFrom;
+                var route = DestinationRoutes.Route(t.destinationId);
+                double run = System.Math.Min(route.Length / 11.0, span * 0.42);
+                want.Add(t.uid);
+                v.gameObject.SetActive(true);
+                v.Show(t, s);
+                if (at < run) v.Run(route, (float)(route.Length * Ease(at / run)));
+                else if (at > span - run) { var back = DestinationRoutes.Back(t.destinationId); v.Run(back, (float)(back.Length * Ease((at - (span - run)) / run))); }
+                else v.Run(route, route.Length - 6f);
             }
-            _s += 9.5f * Time.deltaTime;
-            Place(_path, _s, Time.deltaTime);
+            foreach (var uid in _views.Keys.ToList())
+                if (!want.Contains(uid)) { if (_views[uid] != null) Destroy(_views[uid].gameObject); _views.Remove(uid); }
         }
+
+        /// <summary>Smooth start and stop for a run along a spur.</summary>
+        static double Ease(double u) { u = System.Math.Max(0, System.Math.Min(1, u)); return u * u * (3 - 2 * u); }
+    }
+
+    /// <summary>One train on the scenic loop: the real consist of the train on the excursion.</summary>
+    public sealed class ExcursionView : ConsistView
+    {
+        string _sig;
+
+        public void Show(TrainState t, GameSession s)
+        {
+            var wagons = s.WagonsOf(t).Select(w => GameDatabase.Wagon(w.defId)).ToList();
+            string sig = t.defId + ":" + t.level + ":" + string.Join(",", wagons.Select(w => w.Id));
+            if (sig == _sig) return;
+            _sig = sig;
+            BuildConsist(GameDatabase.Locomotive(t.defId), t.level, wagons);
+            foreach (var c in GetComponentsInChildren<Collider>()) Destroy(c);
+            ResetMotion();
+        }
+
+        public void Run(TrackPath path, float s) { Place(path, s, Time.deltaTime); }
     }
 }

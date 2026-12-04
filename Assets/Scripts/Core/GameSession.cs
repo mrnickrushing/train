@@ -44,10 +44,14 @@ namespace Ironhorse.Core
         public event Action<BuildingState> BuildingFinished;
         public event Action<BuildingState> ProductionFinished;
         public event Action<ContractState> ContractCompleted;
+        /// <summary>A locomotive joined the fleet (bought, assembled from blueprints, or from a purchase).</summary>
+        public event Action<TrainState> LocomotiveAdded;
+        void RaiseLocomotiveAdded(TrainState t) { LocomotiveAdded?.Invoke(t); }
 
         readonly HashSet<int> _arrivalSeen = new HashSet<int>();
         readonly HashSet<int> _constructionSeen = new HashSet<int>();
         readonly HashSet<int> _productionSeen = new HashSet<int>();
+        readonly List<CurioDef> _awayCurios = new List<CurioDef>();
 
         public double Now { get { return _clock.Now; } }
 
@@ -57,13 +61,20 @@ namespace Ironhorse.Core
             _clock = clock ?? throw new ArgumentNullException(nameof(clock));
             Repair();
             // Anything already finished when the save was loaded is not "news".
-            foreach (var t in State.trains) if (!t.IsIdle && Now >= t.arrivesAt) _arrivalSeen.Add(t.uid);
+            foreach (var t in State.trains)
+                if (!t.IsIdle && Now >= t.arrivesAt)
+                {
+                    _arrivalSeen.Add(t.uid);
+                    var found = CollectCurio(t, false); // finds made while the app was closed
+                    if (found != null) _awayCurios.Add(found);
+                }
             foreach (var b in State.buildings)
             {
                 if (Now >= b.readyAt) _constructionSeen.Add(b.uid);
                 if (IsProductionDone(b)) _productionSeen.Add(b.uid);
             }
             FillContracts(force: State.contracts.Count == 0 && State.nextContractAt <= 0);
+            BuildAwayReport();
         }
 
         public static GameState NewGame(double now, int seed)
@@ -76,6 +87,7 @@ namespace Ironhorse.Core
                 lastSavedAt = now,
                 rngSeed = seed,
                 unlockedPlots = Balance.StartPlots,
+                platforms = Balance.StartPlatforms,
             };
             var starter = new TrainState { uid = s.nextUid++, defId = "dusty", platform = 0 };
             s.trains.Add(starter);
@@ -103,16 +115,50 @@ namespace Ironhorse.Core
             if (State.unlockedPlots < Balance.StartPlots) State.unlockedPlots = Balance.StartPlots;
             if (State.level < 1) State.level = 1;
             if (State.warehouseLevel < 1) State.warehouseLevel = 1;
+            if (State.coins < 0) State.coins = 0;
+            if (State.nuggets < 0) State.nuggets = 0;
+            State.inventory.RemoveAll(r => r.amount <= 0 || GameDatabase.Resource(r.id) == null);
+            State.trains.RemoveAll(t => t == null || GameDatabase.Locomotive(t.defId) == null);
+            State.wagons.RemoveAll(w => w == null || GameDatabase.Wagon(w.defId) == null);
+            State.buildings.RemoveAll(b => b == null || GameDatabase.Building(b.defId) == null);
+            // Two things with one uid (a damaged save) would confuse every lookup: keep the first.
+            var seen = new HashSet<int>();
+            State.trains.RemoveAll(t => !seen.Add(t.uid));
+            seen.Clear();
+            State.wagons.RemoveAll(w => !seen.Add(w.uid));
+            seen.Clear();
+            State.buildings.RemoveAll(b => !seen.Add(b.uid));
+            int maxUid = 0;
+            foreach (var t in State.trains) maxUid = Math.Max(maxUid, t.uid);
+            foreach (var w in State.wagons) maxUid = Math.Max(maxUid, w.uid);
+            foreach (var b in State.buildings) maxUid = Math.Max(maxUid, b.uid);
+            if (State.nextUid <= maxUid) State.nextUid = maxUid + 1;
             foreach (var t in State.trains)
             {
                 if (t.destinationId == null) t.destinationId = "";
                 if (t.cargoId == null) t.cargoId = "";
+                if (t.level < 1) t.level = 1;
+                if (t.level > Balance.MaxLocoLevel) t.level = Balance.MaxLocoLevel;
+                // A trip to a place or with a cargo this version doesn't know: bring the train home empty.
+                bool badTrip = !t.IsIdle && (GameDatabase.Destination(t.destinationId) == null || GameDatabase.Resource(t.cargoId) == null);
+                if (badTrip || t.cargoAmount < 0)
+                {
+                    t.destinationId = "";
+                    t.cargoId = "";
+                    t.cargoAmount = 0;
+                    t.crate = false;
+                }
             }
-            State.trains.RemoveAll(t => GameDatabase.Locomotive(t.defId) == null);
-            State.wagons.RemoveAll(w => GameDatabase.Wagon(w.defId) == null);
-            State.buildings.RemoveAll(b => GameDatabase.Building(b.defId) == null);
+            foreach (var w in State.wagons)
+                if (w.trainUid != 0 && State.trains.All(t => t.uid != w.trainUid)) { w.trainUid = 0; w.slot = 0; }
             RepairMonetization();
             RepairDepth();
+            RepairHooks();
+            RepairFrontier();
+            RepairChristmas();
+            RepairPlatforms();
+            RepairHaulage();
+            RepairTrucks();
         }
 
         // ---------------------------------------------------------------- Tick
@@ -127,7 +173,10 @@ namespace Ironhorse.Core
                 if (!t.IsIdle && now >= t.arrivesAt && _arrivalSeen.Add(t.uid))
                 {
                     var d = GameDatabase.Destination(t.destinationId);
-                    Notify?.Invoke(Name(t) + " is back from " + (d != null ? d.Name : "the line") + "!");
+                    var res = GameDatabase.Resource(t.cargoId);
+                    CollectCurio(t, true);
+                    if (t.robbed > 0 && res != null) Notify?.Invoke("Bandits held up " + Name(t) + " and made off with " + t.robbed + " " + res.Name + "!");
+                    else Notify?.Invoke(Name(t) + " is back from " + (d != null ? d.Name : "the line") + (t.crate ? " with a mystery crate!" : "!"));
                     TrainArrived?.Invoke(t);
                     changed = true;
                 }
@@ -147,6 +196,12 @@ namespace Ironhorse.Core
                 }
             }
             if (FillContracts(force: false)) changed = true;
+            if (TickHooks()) changed = true;
+            if (TickFrontier()) changed = true;
+            if (TickChristmas()) changed = true;
+            if (TickPlatforms()) changed = true;
+            if (TickHaulage()) changed = true;
+            if (TickTrucks()) changed = true;
             int season = State.passSeason;
             RollSeason();
             if (season != State.passSeason) changed = true;
@@ -222,6 +277,7 @@ namespace Ironhorse.Core
                 // Level-up perk: the tender is refilled.
                 if (State.fuel < MaxFuel) { State.fuel = MaxFuel; State.fuelAt = Now; }
                 State.nuggets += Balance.LevelUpNuggets(State.level);
+                AddWrenches(Balance.LevelUpWrenches);
                 EarnCoins(Balance.LevelUpCoins(State.level));
                 LeveledUp?.Invoke(State.level);
             }
@@ -245,7 +301,7 @@ namespace Ironhorse.Core
                 var d = GameDatabase.Building(b.defId);
                 if (d.Effect == fx) total += d.EffectValue * (fx == CivicEffect.ContractSlot || fx == CivicEffect.CoinCap ? 1 : Balance.BuildingLevelMultiplier(b.level));
             }
-            return total + ProjectPerk(fx);
+            return total + ProjectPerk(fx) + AlbumPerk(fx) + ShelfPerk(fx) + CharterPerk(fx);
         }
 
         public int Population

@@ -10,13 +10,15 @@ namespace Ironhorse.Game
     public static class UIKit
     {
         // ---------------------------------------------------------------- theme
-        public static readonly Color Wood = Palette.Hex(0x3B2618);
-        public static readonly Color WoodMid = Palette.Hex(0x5A3A24);
-        public static readonly Color WoodLight = Palette.Hex(0x7A5234);
-        public static readonly Color Parchment = Palette.Hex(0xF3E6C8);
-        public static readonly Color ParchmentDark = Palette.Hex(0xE2CFA6);
-        public static readonly Color Ink = Palette.Hex(0x3A2616);
-        public static readonly Color InkSoft = Palette.Hex(0x7A6048);
+        // Slate theme: dark navy chrome, light cool content, warm brass/gold accents.
+        public static readonly Color Wood = Palette.Hex(0x222B3B);
+        public static readonly Color WoodMid = Palette.Hex(0x2F3A4E);
+        public static readonly Color WoodLight = Palette.Hex(0x56657F);
+        public static readonly Color Parchment = Palette.Hex(0xEEF2F7);
+        public static readonly Color ParchmentDark = Palette.Hex(0xD3DCE7);
+        public static readonly Color Ink = Palette.Hex(0x1F2940);
+        public static readonly Color InkSoft = Palette.Hex(0x55637A);
+        public static readonly Color Title = Palette.Hex(0xF6C744);
         public static readonly Color Brass = Palette.Hex(0xD9A93F);
         public static readonly Color BrassDark = Palette.Hex(0x9C7426);
         public static readonly Color Red = Palette.Hex(0xB5442E);
@@ -33,20 +35,28 @@ namespace Ironhorse.Game
             {
                 case Rarity.Uncommon: return Palette.Hex(0x4E8A3A);
                 case Rarity.Rare: return Palette.Hex(0x3C6E8F);
-                case Rarity.Epic: return Palette.Hex(0x7E4BA6);
+                case Rarity.Epic: return Palette.Hex(0xB8402C);
                 case Rarity.Legendary: return Palette.Hex(0xD08A1E);
             }
-            return Palette.Hex(0x7A6A5A);
+            return Palette.Hex(0x6A7588);
         }
 
         // ---------------------------------------------------------------- fonts & sprites
 
-        static Font _body, _heading;
-        public static Font Body { get { return _body ?? (_body = MakeFont(new[] { "Avenir Next", "Avenir Next Condensed", "Segoe UI", "Helvetica Neue", "Arial" })); } }
-        public static Font Heading { get { return _heading ?? (_heading = MakeFont(new[] { "Rockwell", "American Typewriter", "Georgia", "Times New Roman" })); } }
-        static Font _display;
-        /// <summary>Condensed bold face for titles, buttons and big numbers (iOS: Avenir Next Condensed; Windows: Bahnschrift).</summary>
-        public static Font Display { get { return _display ?? (_display = MakeFont(new[] { "Avenir Next Condensed", "AvenirNextCondensed-Bold", "Bahnschrift", "Oswald", "Arial Narrow", "Helvetica Neue" })); } }
+        // Bundled OFL faces (Resources/Fonts, Barlow by Jeremy Tribby) so the UI looks the same on
+        // every device; OS fonts are only a fallback if the files are missing.
+        static Font _body, _bodyBold, _heading, _display;
+        public static Font Body { get { return _body ?? (_body = Load("BarlowSemiCondensed-Medium", "Avenir Next", "Segoe UI", "Helvetica Neue", "Arial")); } }
+        public static Font BodyBold { get { return _bodyBold ?? (_bodyBold = Load("BarlowSemiCondensed-SemiBold", "Avenir Next", "Segoe UI", "Helvetica Neue", "Arial")); } }
+        public static Font Heading { get { return _heading ?? (_heading = Load("BarlowCondensed-SemiBold", "Avenir Next Condensed", "Bahnschrift", "Arial Narrow")); } }
+        /// <summary>Condensed bold face for titles, buttons and big numbers.</summary>
+        public static Font Display { get { return _display ?? (_display = Load("BarlowCondensed-Bold", "Avenir Next Condensed", "AvenirNextCondensed-Bold", "Bahnschrift", "Arial Narrow")); } }
+
+        static Font Load(string resource, params string[] osFallback)
+        {
+            var f = Resources.Load<Font>("Fonts/" + resource);
+            return f != null ? f : MakeFont(osFallback);
+        }
 
         static Font MakeFont(string[] names)
         {
@@ -124,7 +134,12 @@ namespace Ironhorse.Game
             var le = go.GetComponent<LayoutElement>();
             if (le == null) le = go.AddComponent<LayoutElement>();
             if (w >= 0) { le.preferredWidth = w; le.minWidth = w; }
-            if (h >= 0) { le.preferredHeight = h; le.minHeight = h; }
+            if (h >= 0)
+            {
+                le.minHeight = h;
+                // A text's height is a minimum: phone-sized text that wraps grows its row instead of overlapping.
+                le.preferredHeight = go.GetComponent<Text>() != null ? -1 : h;
+            }
             if (flexW >= 0) le.flexibleWidth = flexW;
             if (flexH >= 0) le.flexibleHeight = flexH;
             return le;
@@ -186,13 +201,24 @@ namespace Ironhorse.Game
             return img;
         }
 
+        /// <summary>On-screen size for an authored font size (see Label).</summary>
+        public static int Readable(int size)
+        {
+            float k = size <= 20 ? 1.45f : size <= 30 ? 1.35f : size <= 40 ? 1.2f : 1.08f;
+            return Mathf.RoundToInt(size * k);
+        }
+
         public static Text Label(Transform parent, string text, int size, Color color, TextAnchor align = TextAnchor.MiddleLeft, bool heading = false, FontStyle style = FontStyle.Normal)
         {
             var go = Node("Label", parent);
             var t = go.AddComponent<Text>();
-            t.font = heading ? Heading : Body;
+            bool bold = style == FontStyle.Bold;
+            t.font = heading ? Heading : bold ? BodyBold : Body; // real bold faces, not synthesized
+            if (bold || heading) style = FontStyle.Normal;
             t.text = text;
-            t.fontSize = size;
+            // Sizes are authored for a 1920x1080 canvas, which leaves body text tiny on a phone:
+            // small text is scaled up the most.
+            t.fontSize = Readable(size);
             t.color = color;
             t.alignment = align;
             t.fontStyle = style;
@@ -203,8 +229,98 @@ namespace Ironhorse.Game
             return t;
         }
 
+        /// <summary>Keeps a label on one line of fixed height, shrinking long text (down to minSize) to fit its width.</summary>
+        public static Text OneLine(Text t, int minSize)
+        {
+            t.resizeTextForBestFit = true;
+            t.resizeTextMinSize = minSize;
+            t.resizeTextMaxSize = t.fontSize;
+            t.verticalOverflow = VerticalWrapMode.Truncate;
+            var le = Size(t.gameObject, -1, Mathf.Ceil(t.fontSize * 1.2f));
+            le.preferredHeight = le.minHeight;
+            return t;
+        }
+
+        // ---------------------------------------------------------------- kit sprites (Tools/art/ui_kit.py)
+
+        static readonly System.Collections.Generic.Dictionary<string, Sprite> _kit = new System.Collections.Generic.Dictionary<string, Sprite>();
+        // 9-slice borders (left, bottom, right, top) in sprite pixels, matching the art in ui_kit.py.
+        static Vector4 KitBorder(string name)
+        {
+            if (name == "btn_red_sq") return new Vector4(26, 30, 26, 22);
+            if (name.StartsWith("btn_")) return new Vector4(44, 46, 44, 34);
+            if (name.StartsWith("hero_")) return new Vector4(56, 56, 56, 56);
+            if (name.StartsWith("round_")) return Vector4.zero;
+            switch (name)
+            {
+                case "frame": return new Vector4(64, 64, 64, 64);
+                case "pill": case "pill_slate": return new Vector4(36, 30, 36, 30);
+                case "frame_dark": return new Vector4(48, 48, 48, 48);
+                case "inset": case "card_slate": case "card_light": case "tab_on": return new Vector4(26, 26, 26, 26);
+                case "tile_dark": return new Vector4(30, 30, 30, 30);
+                case "ribbon": case "ribbon_green": return new Vector4(120, 60, 120, 40);
+                default: return new Vector4(32, 32, 32, 32); // card, card_wood, tile
+            }
+        }
+
+        /// <summary>Shaded kit sprite (9-sliced), or null if the art isn't in Resources/UI/Kit.</summary>
+        public static Sprite Kit(string name)
+        {
+            Sprite sp;
+            if (_kit.TryGetValue(name, out sp)) return sp;
+            var tex = Resources.Load<Texture2D>("UI/Kit/" + name);
+            if (tex != null)
+            {
+                tex.wrapMode = TextureWrapMode.Clamp;
+                sp = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100, 0, SpriteMeshType.FullRect, KitBorder(name));
+            }
+            _kit[name] = sp;
+            return sp;
+        }
+
+        /// <summary>An image using a kit sprite; scales the slice borders down so they fit a short element.</summary>
+        public static Image KitImage(Transform parent, string kit, string name = null, float height = -1)
+        {
+            var sp = Kit(kit);
+            var img = Panel(parent, Color.white, name ?? kit, sp ?? Rounded);
+            if (sp == null) return img;
+            img.type = sp.border == Vector4.zero ? Image.Type.Simple : Image.Type.Sliced;
+            if (height > 0 && sp.border.y + sp.border.w > height * 0.9f) img.pixelsPerUnitMultiplier = (sp.border.y + sp.border.w) / (height * 0.9f);
+            return img;
+        }
+
+        /// <summary>Kit button sprite that best matches a palette colour (null for near-black/very dark).</summary>
+        public static string KitFor(Color c)
+        {
+            float h, sat, v;
+            Color.RGBToHSV(c, out h, out sat, out v);
+            if (v < 0.22f) return null;
+            if (sat < 0.22f) return "btn_grey";
+            if (h > 0.55f && h < 0.68f && v < 0.56f) return "btn_slate"; // secondary actions
+            if (h < 0.045f || h > 0.94f) return v < 0.55f ? "btn_wood" : "btn_red";
+            if (h < 0.095f) return v < 0.62f ? "btn_wood" : "btn_orange";
+            if (h < 0.18f) return v < 0.5f ? "btn_wood" : "btn_gold";
+            if (h < 0.47f) return "btn_green";
+            if (h < 0.70f) return "btn_blue";
+            return "btn_purple";
+        }
+
+        /// <summary>Chunky game text: a thick dark outline plus a drop shadow.</summary>
+        public static Text Stroke(Text t, Color c, float px = 2f)
+        {
+            var o = t.gameObject.AddComponent<Outline>();
+            o.effectColor = c;
+            o.effectDistance = new Vector2(px, -px);
+            var s = t.gameObject.AddComponent<Shadow>();
+            s.effectColor = new Color(c.r, c.g, c.b, c.a * 0.8f);
+            s.effectDistance = new Vector2(0, -px * 1.6f);
+            return t;
+        }
+
         public static Button Btn(Transform parent, string text, Color bg, Action onClick, int fontSize = 26, float w = -1, float h = 64, bool enabled = true)
         {
+            var kit = KitFor(enabled ? bg : Disabled);
+            if (kit != null && Kit(kit) != null) return KitBtn(parent, text, kit, enabled ? bg : Disabled, onClick, fontSize, w, h, enabled);
             // Chunky "3D" button: a darker base slab with the gradient face sitting on top of it.
             var go = Node("Button " + text, parent);
             Size(go, w, h);
@@ -226,13 +342,48 @@ namespace Ironhorse.Game
             b.interactable = enabled;
             var t = Label(img.transform, text.ToUpperInvariant(), Mathf.RoundToInt(fontSize * 1.08f), enabled ? Color.white : new Color(0.95f, 0.93f, 0.9f, 0.9f), TextAnchor.MiddleCenter, false, FontStyle.Bold);
             t.font = Display;
+            t.fontStyle = FontStyle.Normal; // the face is already bold
             t.resizeTextForBestFit = true;
             t.resizeTextMinSize = 12;
             t.resizeTextMaxSize = t.fontSize;
+            t.verticalOverflow = VerticalWrapMode.Truncate; // lets best fit shrink a long caption to fit the button
             Stretch(t.gameObject, 8);
             var sh = t.gameObject.AddComponent<Outline>();
             sh.effectColor = new Color(0, 0, 0, 0.35f);
             sh.effectDistance = new Vector2(1.5f, -1.5f);
+            go.AddComponent<ButtonFx>();
+            if (onClick != null) b.onClick.AddListener(() => { AudioManager.Play(Sfx.Click); onClick(); });
+            return b;
+        }
+
+        /// <summary>Glossy kit button: one sliced sprite with a 3D lip, caption sitting on the face.</summary>
+        static Button KitBtn(Transform parent, string text, string kit, Color tone, Action onClick, int fontSize, float w, float h, bool enabled)
+        {
+            var go = Node("Button " + text, parent);
+            Size(go, w, h);
+            var img = KitImage(go.transform, kit, "Face", h);
+            Stretch(img.gameObject);
+            var drop = img.gameObject.AddComponent<Shadow>();
+            drop.effectColor = new Color(0, 0, 0, 0.28f);
+            drop.effectDistance = new Vector2(0, -4);
+            var b = go.AddComponent<Button>();
+            b.targetGraphic = img;
+            var colors = b.colors;
+            colors.highlightedColor = new Color(1.06f, 1.06f, 1.06f);
+            colors.pressedColor = new Color(0.86f, 0.86f, 0.86f);
+            colors.disabledColor = Color.white;
+            b.colors = colors;
+            b.interactable = enabled;
+            float lip = 12f / img.pixelsPerUnitMultiplier;
+            var t = Label(img.transform, text.ToUpperInvariant(), Mathf.RoundToInt(fontSize * 1.08f), Color.white, TextAnchor.MiddleCenter, false, FontStyle.Bold);
+            t.font = Display;
+            t.fontStyle = FontStyle.Normal; // the face is already bold
+            t.resizeTextForBestFit = true;
+            t.resizeTextMinSize = 12;
+            t.resizeTextMaxSize = t.fontSize;
+            t.verticalOverflow = VerticalWrapMode.Truncate;
+            Anchor(t.gameObject, Vector2.zero, Vector2.one, new Vector2(10, lip + 3), new Vector2(-10, -3));
+            Stroke(t, new Color(tone.r * 0.3f, tone.g * 0.3f, tone.b * 0.3f, 0.95f), 2f);
             go.AddComponent<ButtonFx>();
             if (onClick != null) b.onClick.AddListener(() => { AudioManager.Play(Sfx.Click); onClick(); });
             return b;
@@ -256,8 +407,38 @@ namespace Ironhorse.Game
         }
 
         /// <summary>Round resource icon with its glyph, optionally with an amount label.</summary>
+        static readonly System.Collections.Generic.Dictionary<string, Sprite> _icons = new System.Collections.Generic.Dictionary<string, Sprite>();
+
+        /// <summary>Painted icon from Resources/UI/Icons (Tools/art/ai_icons.py), or null when it isn't there.</summary>
+        public static Sprite IconSprite(string id)
+        {
+            Sprite s;
+            if (_icons.TryGetValue(id, out s)) return s;
+            var tex = Resources.Load<Texture2D>("UI/Icons/" + id);
+            if (tex != null) s = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100);
+            _icons[id] = s;
+            return s;
+        }
+
+        /// <summary>An Image showing a painted icon at size × size, or null so callers can draw a fallback.</summary>
+        public static GameObject Icon(Transform parent, string id, float size)
+        {
+            var sp = IconSprite(id);
+            if (sp == null) return null;
+            var go = Node("Icon " + id, parent);
+            var img = go.AddComponent<Image>();
+            img.sprite = sp;
+            img.preserveAspect = true;
+            img.raycastTarget = false;
+            Size(go, size, size);
+            ((RectTransform)go.transform).sizeDelta = new Vector2(size, size);
+            return go;
+        }
+
         public static GameObject ResIcon(Transform parent, string resId, float size = 44)
         {
+            var painted = Icon(parent, resId, size * 1.15f);
+            if (painted != null) { painted.AddComponent<ResourceInfoTap>().ResourceId = resId; return painted; }
             var res = GameDatabase.Resource(resId);
             var img = Panel(parent, Palette.Hex(res.ColorRgb), "Icon " + resId, Circle);
             Size(img.gameObject, size, size);
@@ -267,6 +448,7 @@ namespace Ironhorse.Game
             var lum = 0.3f * img.color.r + 0.59f * img.color.g + 0.11f * img.color.b;
             var t = Label(img.transform, res.Glyph, Mathf.RoundToInt(size * 0.42f), lum > 0.55f ? Ink : Cream, TextAnchor.MiddleCenter, true, FontStyle.Bold);
             Stretch(t.gameObject);
+            img.gameObject.AddComponent<ResourceInfoTap>().ResourceId = resId;
             return img.gameObject;
         }
 
@@ -284,6 +466,8 @@ namespace Ironhorse.Game
 
         public static GameObject CoinIcon(Transform parent, float size = 40)
         {
+            var painted = Icon(parent, "coin", size * 1.1f);
+            if (painted != null) return painted;
             var img = Panel(parent, Gold, "Coin", Circle);
             Size(img.gameObject, size, size);
             var inner = Panel(img.transform, BrassDark, "Inner", Circle);
@@ -297,6 +481,8 @@ namespace Ironhorse.Game
 
         public static GameObject NuggetIcon(Transform parent, float size = 40)
         {
+            var painted = Icon(parent, "nugget", size * 1.1f);
+            if (painted != null) return painted;
             var holder = Node("Nugget", parent);
             Size(holder, size, size);
             var img = Panel(holder.transform, Palette.Hex(0xFFD34D), "Gem", RoundedSmall);
@@ -344,6 +530,34 @@ namespace Ironhorse.Game
         }
     }
 
+    /// <summary>Locked-content badges: a padlock with the unlock level, pinned to a picture's corner.</summary>
+    public static class Locks
+    {
+        /// <summary>"Unlocks at level 9 · Chapter 4"</summary>
+        public static string Text(int level)
+        {
+            var ch = Ironhorse.Core.ChapterContent.Chapters.Find(c => level >= c.StartLevel && level < c.EndLevel);
+            return "Unlocks at level " + level + (ch != null ? " · Chapter " + ch.Number : "");
+        }
+
+        /// <summary>Greys every image under <paramref name="picture"/> and pins a padlock "LV n" badge to it.</summary>
+        public static void Badge(GameObject picture, int level, float size = 44)
+        {
+            if (picture == null) return;
+            foreach (var g in picture.GetComponentsInChildren<Graphic>())
+                if (!(g is Text)) g.color = new Color(g.color.r * 0.45f + 0.18f, g.color.g * 0.45f + 0.17f, g.color.b * 0.45f + 0.16f, g.color.a);
+            var pill = UIKit.Panel(picture.transform, new Color(0.12f, 0.08f, 0.05f, 0.92f), "Lock", UIKit.RoundedSmall);
+            pill.raycastTarget = false;
+            var rt = UIKit.Place(pill.gameObject, new Vector2(1, 0), new Vector2(1, 0), new Vector2(4, -4), new Vector2(size * 2.1f, size));
+            pill.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            var icon = UIKit.Icon(pill.transform, "lock", size * 0.9f);
+            if (icon != null) UIKit.Place(icon, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(2, 0), new Vector2(size * 0.9f, size * 0.9f));
+            var t = UIKit.Label(pill.transform, "LV " + level, Mathf.RoundToInt(size * 0.5f), UIKit.Gold, TextAnchor.MiddleRight);
+            t.font = UIKit.Display;
+            UIKit.Anchor(t.gameObject, Vector2.zero, Vector2.one, new Vector2(size * 0.8f, 0), new Vector2(-6, 0));
+        }
+    }
+
     /// <summary>Signature widgets: ribbon banners, "Rewards" dividers, notepad slips and level chips.</summary>
     public static class UIDeco
     {
@@ -367,6 +581,7 @@ namespace Ironhorse.Game
             UIKit.Anchor(trim2.gameObject, new Vector2(0, 0), new Vector2(1, 0), new Vector2(18, 10), new Vector2(-18, 14));
             var t = UIKit.Label(band.transform, text.ToUpperInvariant(), Mathf.RoundToInt(height * 0.5f), Color.white, TextAnchor.MiddleCenter, false, FontStyle.Bold);
             t.font = UIKit.Display;
+            t.fontStyle = FontStyle.Normal; // the face is already bold
             UIKit.Stretch(t.gameObject, 12);
             var sh = t.gameObject.AddComponent<Shadow>();
             sh.effectColor = new Color(0, 0, 0, 0.45f);
@@ -382,6 +597,7 @@ namespace Ironhorse.Game
             UIKit.Size(l.gameObject, -1, 3, 1);
             var t = UIKit.Label(row.transform, caption, 22, color, TextAnchor.MiddleCenter, false, FontStyle.Bold);
             t.font = UIKit.Display;
+            t.fontStyle = FontStyle.Normal; // the face is already bold
             UIKit.Size(t.gameObject, caption.Length * 13 + 20, 30);
             var r = UIKit.Panel(row.transform, new Color(color.r, color.g, color.b, 0.45f), "Line", UIKit.RoundedSmall);
             UIKit.Size(r.gameObject, -1, 3, 1);
@@ -408,11 +624,14 @@ namespace Ironhorse.Game
             icon(ih.transform);
             var t = UIKit.Label(col.transform, amount, 22, UIKit.Ink, TextAnchor.MiddleCenter, false, FontStyle.Bold);
             t.font = UIKit.Display;
+            t.fontStyle = FontStyle.Normal; // the face is already bold
             UIKit.Size(t.gameObject, -1, 30);
         }
 
         public static GameObject XpIcon(Transform parent, float size)
         {
+            var painted = UIKit.Icon(parent, "xp", size * 1.1f);
+            if (painted != null) return painted;
             var img = UIKit.Panel(parent, Palette.Hex(0xF29B2C), "XP", UIKit.RoundedSmall);
             UIKit.Size(img.gameObject, size, size);
             img.transform.localRotation = Quaternion.identity;
@@ -421,6 +640,7 @@ namespace Ironhorse.Game
             o.effectDistance = new Vector2(2, -2);
             var t = UIKit.Label(img.transform, "XP", Mathf.RoundToInt(size * 0.46f), Color.white, TextAnchor.MiddleCenter, false, FontStyle.Bold);
             t.font = UIKit.Display;
+            t.fontStyle = FontStyle.Normal; // the face is already bold
             UIKit.Stretch(t.gameObject);
             t.gameObject.AddComponent<Outline>().effectColor = Palette.Hex(0xA8571A);
             return img.gameObject;
@@ -453,9 +673,11 @@ namespace Ironhorse.Game
             UIKit.Size(chip.gameObject, 260, 64);
             UIKit.HStack(chip.gameObject, 10, 8, TextAnchor.MiddleCenter);
             var a = UIKit.Label(chip.transform, "LVL", 30, UIKit.Wood, TextAnchor.MiddleCenter, false, FontStyle.Bold);
-            a.font = UIKit.Display; UIKit.Size(a.gameObject, 70, 50);
+            a.font = UIKit.Display;
+            a.fontStyle = FontStyle.Normal; // the face is already bold UIKit.Size(a.gameObject, 70, 50);
             var b = UIKit.Label(chip.transform, from + " → " + to, 36, Color.white, TextAnchor.MiddleCenter, false, FontStyle.Bold);
-            b.font = UIKit.Display; UIKit.Size(b.gameObject, 150, 50);
+            b.font = UIKit.Display;
+            b.fontStyle = FontStyle.Normal; // the face is already bold UIKit.Size(b.gameObject, 150, 50);
             b.gameObject.AddComponent<Outline>().effectColor = UIKit.BrassDark;
         }
     }
@@ -487,6 +709,7 @@ namespace Ironhorse.Game
         {
             if (seconds <= 0) return "Ready";
             var s = (int)Math.Ceiling(seconds);
+            if (s >= 2 * 86400) return (s / 86400) + "d " + (s % 86400 / 3600) + "h";
             if (s >= 3600) return (s / 3600) + "h " + (s % 3600 / 60).ToString("00") + "m";
             if (s >= 60) return (s / 60) + "m " + (s % 60).ToString("00") + "s";
             return s + "s";
