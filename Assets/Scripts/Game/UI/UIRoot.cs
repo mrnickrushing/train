@@ -106,6 +106,7 @@ namespace Ironhorse.Game
             S.PeddlerArrived += () => AudioManager.Play(Sfx.Bell);
             S.EngineerJoined += e => AudioManager.Play(Sfx.LevelUp);
             RefreshHud();
+            ListenForLinks();
             Invoke(nameof(QueueOffer), 4f);
         }
 

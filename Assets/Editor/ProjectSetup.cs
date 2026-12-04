@@ -83,6 +83,7 @@ namespace Ironhorse.EditorTools
             PlayerSettings.iOS.targetOSVersionString = "15.0";
             PlayerSettings.iOS.targetDevice = iOSTargetDevice.iPhoneAndiPad;
             PlayerSettings.iOS.requiresFullScreen = true;
+            PlayerSettings.iOS.iOSUrlSchemes = new[] { Ironhorse.Game.UIRoot.LinkScheme }; // deep links (UIRoot.Links.cs)
             PlayerSettings.iOS.appleEnableAutomaticSigning = false;
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.iOS, ScriptingImplementation.IL2CPP);
             PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.iOS, ManagedStrippingLevel.Low);
