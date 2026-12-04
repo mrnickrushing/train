@@ -29,9 +29,11 @@ install it with `dotnet-install.sh --channel 8.0` if `dotnet --list-sdks` lacks 
 
 `Tools/ios-export.sh` exports the Xcode project from the running Editor (iOS Build Support module, local Unity Personal
 license) and uploads it as the `ios-latest` GitHub release asset. Then build, sign and upload with **Expo Build (EAS)**:
-`eas build -p ios --profile production --auto-submit` (project @rushingtechnologies/ironhorse-frontier; the custom
-build `.eas/build/ios-unity.yml` downloads the export, EAS signs it with the project's iOS credentials and submits to
-App Store Connect). `.easignore` keeps the upload to the four EAS files (the Unity project is never sent).
+`npm install` once, then `eas build -p ios --profile production` (project @rushingtechnologies/ironhorse-frontier). The
+custom build `.eas/build/ios-unity.yml` downloads the export, renames Unity's app target and scheme to the name EAS
+signs (IronhorseFrontier), signs with the project's iOS credentials and uploads to TestFlight itself with altool
+(account-wide EAS secrets `ASC_API_KEY_P8` and `ASC_API_ISSUER_ID`). Don't use `--auto-submit` / `eas submit`: the
+free EAS Submit queue waits over an hour. A build takes about 4 minutes. `.easignore` keeps the upload to the four EAS files (the Unity project is never sent).
 Codemagic (`codemagic.yaml`, workflow `ios-testflight`, variable group `ios_credentials`) is kept as the fallback but
 no longer started: it costs money per build minute. See README → "Building for iPhone".
 
