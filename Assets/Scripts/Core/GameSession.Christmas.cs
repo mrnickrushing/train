@@ -329,6 +329,9 @@ namespace Ironhorse.Core
 
         // ================================================================ Presents around town
 
+        /// <summary>What the last present held (for the gift card).</summary>
+        public Grant LastPresent { get; private set; }
+
         string ClaimPresent()
         {
             var rng = NextRng();
@@ -338,6 +341,7 @@ namespace Ironhorse.Core
             State.christmas.presentsFound++;
             int nuggets = rng.NextDouble() < 0.2 ? 2 + rng.Next(3) : 0;
             State.nuggets += nuggets;
+            LastPresent = new Grant { Canes = canes, Coins = coins, Nuggets = nuggets };
             return "A present! +" + canes + " candy canes, +" + coins + " coins" + (nuggets > 0 ? ", +" + nuggets + " nuggets" : "");
         }
 

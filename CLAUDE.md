@@ -161,8 +161,11 @@ at tier 12; a full blueprint set if every platform is taken). Spending canes in 
 the advent calendar (missed doors for 10 nuggets or an advert, `AdReward.Advent`), three townsfolk wishes paid in
 goods, and `MapEventKind.Present` gifts in town. The Evergreen is `Seasonal`: never in crates, hidden in the depot outside
 the event unless owned or part-built. UI: `UI/UIRoot.Christmas.cs` (HUD tile beside the bottom bar, board, welcome card
-queued after payday). World: `World/ChristmasWorld.cs` (snow via the terrain's global `_SnowCover`, snowfall around the
-camera, the town tree at `TreeSpot`). Music: `Resources/Audio/music_christmas.ogg` replaces `music` during the season.
+queued after payday; `GiftCard` for advent doors, wishes and presents). World: `World/ChristmasWorld.cs` (snow via the
+global `_SnowCover`, snowfall around the camera, the town tree at `TreeSpot` with fairy lights placed on its foliage by
+raycast). `_SnowCover` is read by `Terrain.shader` and by `Shaders/ArtLit.shader`, which `ModelRegistry.Material` gives
+buildings, props and trees (URP Lit's lighting plus snow on faces open to the sky; `SnowFor` sets how much per category);
+locomotives, wagons and people stay on URP Lit. Music: `Resources/Audio/music_christmas.ogg` replaces `music` during the season.
 
 ## Rewarded adverts
 

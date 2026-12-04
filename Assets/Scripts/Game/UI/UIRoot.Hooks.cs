@@ -511,7 +511,10 @@ namespace Ironhorse.Game
 
         void ClaimMapEvent(int uid, Vector3 at)
         {
+            var e = S.State.events.Find(x => x.uid == uid);
+            bool present = e != null && e.kind == MapEventKind.Present;
             var r = S.ClaimEvent(uid);
+            if (present && r.Ok) { Fx.Burst(at, 30); GiftCard("A present!", "gift", "Wrapped under the snow:", S.LastPresent); return; }
             Result(r, Sfx.Coin);
             if (r.Ok) Fx.Burst(at, 30);
         }

@@ -270,9 +270,46 @@ namespace Ironhorse.Game
 
         void OpenDoor(int day)
         {
+            var gift = S.AdventGrant(day);
             var r = S.OpenAdvent(day);
-            Result(r, Sfx.LevelUp);
-            if (r.Ok) Celebrations.Instance.Confetti(null, day == Christmas.AdventDays ? 140 : 60);
+            if (!r.Ok) { Result(r); return; }
+            GiftCard(day == Christmas.AdventDays ? "Merry Christmas!" : "December " + day, "advent", "Behind door " + day + ":", gift, day == Christmas.AdventDays);
+        }
+
+        /// <summary>
+        /// The Christmas reward card (advent doors, wishes, presents): a red ribbon, the art, what came out,
+        /// confetti. Sits on the popup layer, so it shows over the board or the map.
+        /// </summary>
+        void GiftCard(string ribbon, string icon, string line, Grant g, bool big = false)
+        {
+            AudioManager.Play(big ? Sfx.LevelUp : Sfx.Bell);
+            foreach (Transform old in _popupLayer) if (old.name == "XmasGift") Destroy(old.gameObject);
+            var dim = UIKit.Panel(_popupLayer, new Color(0.03f, 0.04f, 0.06f, 0.86f), "XmasGift"); // linear UI: a high alpha reads as a dim
+            dim.sprite = null;
+            UIKit.Stretch(dim.gameObject);
+            var go = dim.gameObject;
+            var stack = UIKit.Node("Stack", dim.transform);
+            UIKit.Place(stack, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(900, 680));
+            UIKit.VStack(stack, 0, 0, TextAnchor.UpperCenter).childForceExpandWidth = false;
+            stack.AddComponent<WindowIntro>();
+            UIDeco.Ribbon(stack.transform, ribbon, Berry, 640, 110);
+            var card = UIKit.Panel(stack.transform, new Color(0.07f, 0.15f, 0.09f, 0.98f), "Card", null, true);
+            UIKit.Size(card.gameObject, 760, 550);
+            card.gameObject.AddComponent<Outline>().effectColor = UIKit.Brass;
+            var v = UIKit.Node("V", card.transform);
+            UIKit.Stretch(v, 30);
+            UIKit.VStack(v, 14, 0, TextAnchor.UpperCenter);
+            var art = UIKit.Row(v.transform, 150, 0, TextAnchor.MiddleCenter);
+            Ico(icon, 150)(art.transform);
+            var what = UIKit.Label(v.transform, line, 38, UIKit.Gold, TextAnchor.MiddleCenter, true, FontStyle.Normal);
+            what.font = UIKit.Heading;
+            UIKit.Size(what.gameObject, 680, 50);
+            UIKit.OneLine(what, 24);
+            var tiles = UIKit.Row(v.transform, 120, 14, TextAnchor.MiddleCenter);
+            GrantTiles(tiles.transform, g, 112);
+            var row = UIKit.Row(v.transform, 96, 0, TextAnchor.MiddleCenter);
+            UIKit.Btn(row.transform, "Collect", UIKit.Green, () => { AudioManager.Play(Sfx.Coin); Destroy(go); }, 36, 320, 88);
+            Celebrations.Instance.Confetti(dim.transform, big ? 160 : 80);
         }
 
         // ---------------------------------------------------------------- Wishes
@@ -319,9 +356,12 @@ namespace Ironhorse.Game
             var btns = HBox(card.transform, 12, 0, TextAnchor.MiddleCenter, -1, 84);
             Big(btns.transform, can ? "Wrap & send" : "Need more", can ? UIKit.Green : UIKit.Disabled, () =>
             {
+                var who = w.who;
+                var gift = new Grant { Canes = w.canes, Coins = w.coins };
                 var r = S.GrantWish(uid);
-                Result(r, Sfx.Deliver);
-                if (r.Ok) Celebrations.Instance.Confetti();
+                if (!r.Ok) { Result(r); return; }
+                AudioManager.Play(Sfx.Deliver);
+                GiftCard("Wish granted!", "wish", (who.Length > 0 ? char.ToUpperInvariant(who[0]) + who.Substring(1) : who) + " sends thanks:", gift);
             }, 300, 80, can, 34);
             Big(btns.transform, "Pass", UIKit.WoodLight, () => Result(S.SkipWish(uid), Sfx.Click), 130, 80, true, 30);
         }
