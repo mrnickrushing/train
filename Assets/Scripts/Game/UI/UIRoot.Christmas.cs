@@ -484,6 +484,24 @@ namespace Ironhorse.Game
             return new Vector3(x, ValleyTerrain.Height(x, z) + 6, z);
         }
 
+        /// <summary>A marker riding on Santa's sleigh while it can be caught today.</summary>
+        void SleighMarker()
+        {
+            var at = ChristmasWorld.SleighAt;
+            if (at == null || !S.SleighReady) return;
+            var pos = at.Value + Vector3.up * 5;
+            ShowMarker(pos, "sleigh", h => UIKit.Icon(h, "gift", 70), "Catch!", -1, CatchSleigh, true);
+        }
+
+        void CatchSleigh()
+        {
+            var gift = Christmas.SleighReward(S.Level);
+            var r = S.CatchSleigh();
+            if (!r.Ok) { Result(r); return; }
+            if (ChristmasWorld.SleighAt != null) Fx.Burst(ChristmasWorld.SleighAt.Value, 40);
+            GiftCard("Ho ho ho!", "gift", "Santa dropped a gift from his sleigh:", gift, true);
+        }
+
         void PresentMarker(MapEventState e)
         {
             int uid = e.uid;
