@@ -151,7 +151,7 @@ namespace Ironhorse.Core
         public int sleighsCaught;
         /// <summary>Christmas Market purchases: item id, how many bought.</summary>
         public List<ResourceAmount> market = new List<ResourceAmount>();
-        /// <summary>The Christmas welcome card has been shown.</summary>
+        /// <summary>This year's Christmas welcome card has been shown at least once (later launches show the reminder wording).</summary>
         public bool welcomed;
     }
 

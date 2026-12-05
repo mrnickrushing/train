@@ -30,7 +30,7 @@ namespace Ironhorse.Core
         public DateTime LocalDate { get { return DateTimeOffset.FromUnixTimeSeconds((long)Math.Floor(Now + UtcOffsetSeconds)).UtcDateTime; } }
 
         /// <summary>December 1 to 26: snow on the ground and the town tree up, whatever the player's level.</summary>
-        public bool ChristmasSeason { get { var d = LocalDate; return d.Month == Christmas.Month && d.Day <= Christmas.LastDay; } }
+        public bool ChristmasSeason { get { return Christmas.InSeason(LocalDate); } }
 
         /// <summary>The event is on for this player: canes can be earned, wishes arrive, presents turn up.</summary>
         public bool ChristmasActive { get { return ChristmasSeason && State.level >= Christmas.UnlockLevel && PastTutorial; } }
@@ -362,7 +362,11 @@ namespace Ironhorse.Core
 
         // ================================================================ Welcome
 
+        /// <summary>The player hasn't seen this year's welcome card yet (it then comes back on every launch as a reminder).</summary>
         public bool ChristmasWelcomePending { get { return ChristmasActive && !State.christmas.welcomed; } }
+
+        /// <summary>Days of the event left, today included (1 on the 26th); 0 when it isn't on.</summary>
+        public int ChristmasDaysLeft { get { return ChristmasSeason ? Christmas.LastDay - LocalDate.Day + 1 : 0; } }
 
         public void MarkChristmasWelcomed()
         {
