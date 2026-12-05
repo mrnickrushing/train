@@ -69,6 +69,13 @@ namespace Ironhorse.Game
             return false;
         }
 
+        /// <summary>Crop rows are these meshes' own colour (no snow shader): in the Christmas season they stand
+        /// frosted white-green instead of summer green in the snow.</summary>
+        public static Color Crop(Color c)
+        {
+            return G.Session != null && G.Session.ChristmasSeason ? Color.Lerp(c, new Color(0.9f, 0.94f, 0.97f), 0.78f) : c;
+        }
+
         public static void Build(Transform root)
         {
             var mb = new MeshBuilder();
@@ -93,7 +100,7 @@ namespace Ironhorse.Game
                 int fields = 2 + rng.Next(3);
                 for (int k = 0; k < fields; k++)
                 {
-                    var col = crops[rng.Next(crops.Length)];
+                    var col = Crop(crops[rng.Next(crops.Length)]);
                     float fx = -18 + k * 13 + (float)rng.NextDouble() * 2, fz = -10 - (float)rng.NextDouble() * 4;
                     bool sideways = rng.Next(2) == 0;
                     mb.Matte();
@@ -170,6 +177,10 @@ namespace Ironhorse.Game
                 else if (side == 1) { x = px0 - 2 - (float)rng.NextDouble() * 18; z = 30 + (float)rng.NextDouble() * 60; }
                 else { x = px0 + (float)rng.NextDouble() * (px1 - px0); z = t.yMax + 2 + (float)rng.NextDouble() * 6; }
                 if (ProjectSites.Blocks(x, z) || Museum.Blocks(x, z)) continue;
+                // The east band runs past the freight yard's west end: a cabin (and its garden, 7 m to the side)
+                // must not stand on the sidings.
+                var yard = WorldLayout.YardRect;
+                if (x > yard.xMin - 14 && x < yard.xMax + 14 && z > yard.yMin - 14 && z < yard.yMax + 14) continue;
                 if (WorldLayout.ScenicLoop.SqrDistanceXZ(x, z) < 12 * 12) continue;
                 float h = ValleyTerrain.Height(x, z);
                 if (Mathf.Abs(ValleyTerrain.Height(x + 4, z) - h) > 0.8f || Mathf.Abs(ValleyTerrain.Height(x, z + 4) - h) > 0.8f) continue;
@@ -193,7 +204,7 @@ namespace Ironhorse.Game
                 mb.Surf = SurfaceKind.Dirt;
                 mb.Box(Vector3.zero, new Vector3(4.5f, 0.12f, 6f), Palette.Hex(0x6E5034));
                 mb.Surf = SurfaceKind.Auto;
-                for (int r = 0; r < 4; r++) mb.Box(new Vector3(-1.6f + r * 1.05f, 0.2f, 0), new Vector3(0.5f, 0.35f, 5.4f), Palette.Hex(0x6E9440));
+                for (int r = 0; r < 4; r++) mb.Box(new Vector3(-1.6f + r * 1.05f, 0.2f, 0), new Vector3(0.5f, 0.35f, 5.4f), Crop(Palette.Hex(0x6E9440)));
                 for (float f = -3f; f <= 3.01f; f += 0.75f)
                 {
                     mb.Box(new Vector3(-2.5f, 0.4f, f), new Vector3(0.08f, 0.8f, 0.08f), Palette.White);

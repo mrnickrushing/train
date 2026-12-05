@@ -211,7 +211,7 @@ namespace Ironhorse.Game
                 w.Box(new Vector3(0, 0.06f, 0), new Vector3(h * 1.6f, 0.12f, h * 1.6f), Palette.Hex(0x6E5034));
                 w.Surf = SurfaceKind.Auto;
                 Color[] crop = { Palette.Hex(0x6E9440), Palette.Hex(0x84A444), Palette.Hex(0x9C8A3A) };
-                var c = crop[rng.Next(crop.Length)];
+                var c = Countryside.Crop(crop[rng.Next(crop.Length)]);
                 for (float x = -h * 0.7f; x <= h * 0.7f; x += 1.3f) w.Box(new Vector3(x, 0.25f, 0), new Vector3(0.55f, 0.4f, h * 1.45f), MeshBuilder.Darken(c, 0.85f + 0.15f * Mathf.Repeat(x, 2)));
                 for (float t = -h * 0.85f; t <= h * 0.85f; t += 0.8f)
                     foreach (var q in new[] { new Vector3(t, 0, -h * 0.85f), new Vector3(t, 0, h * 0.85f), new Vector3(-h * 0.85f, 0, t), new Vector3(h * 0.85f, 0, t) })

@@ -497,7 +497,11 @@ namespace Ironhorse.Game
                 else if (e.kind == MapEventKind.Tumbleweed)
                 {
                     var pos = TumbleweedPosition(e);
+                    // Behind the camera no marker is shown: without this check the line below threw every frame
+                    // (or spun somebody else's marker) and stopped every marker after it from updating.
+                    int before = _markerUsed;
                     ShowMarker(pos, "tumbleweed", h => UIKit.Icon(h, "tumbleweed", 64), "", -1, () => ClaimMapEvent(uid, pos), false);
+                    if (_markerUsed == before) continue;
                     var m = _markerPool[_markerUsed - 1];
                     if (m.Icon != null) m.Icon.transform.localRotation = Quaternion.Euler(0, 0, -Time.unscaledTime * 140);
                 }
