@@ -26,7 +26,7 @@ namespace Ironhorse.Game
         {
             "Christmas on the Frontier: every train, contract and job earns candy canes.",
             "Open a new advent door every day until Christmas.",
-            "Collect five Evergreen blueprints on the Christmas Pass to build the Evergreen Express.",
+            "Five Evergreen blueprints from the Christmas Pass build the Evergreen Express.",
             "Catch Santa's sleigh over the valley once a night for a gift.",
             "Grant the townsfolk's Christmas wishes for candy canes and coins.",
         };

@@ -137,12 +137,12 @@ namespace Ironhorse.Game
 
         // ================================================================ welcome sequence
 
-        /// <summary>Queued on launch: the away summary, then the payday calendar, then any featured offer.</summary>
+        /// <summary>Queued on launch: the Christmas card (in season), the away summary, the payday calendar, then any featured offer.</summary>
         public void QueueWelcome()
         {
+            _welcome.Enqueue(MaybeWelcomeChristmas); // first thing in the game, every launch, while the event runs
             if (S.Away != null) _welcome.Enqueue(ShowAway);
             _welcome.Enqueue(() => { if (S.CanClaimPayday && S.State.settings.tutorialDone) OpenPayday(); });
-            _welcome.Enqueue(MaybeWelcomeChristmas);
             _welcomeWait = 0.6f;
         }
 
