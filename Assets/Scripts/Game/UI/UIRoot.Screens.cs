@@ -96,9 +96,11 @@ namespace Ironhorse.Game
             int away = S.State.trains.Count(x => !x.IsIdle);
             Pill(right, Ico("nav_trains", 58), away + " / " + S.State.trains.Count + " on the line", 34);
 
-            var panel = Box(body, BDeep, -1, -1, "Panel");
+            bool xmas = S.ChristmasSeason; // December: holly-green board, fairy lights, snow (UIRoot.Christmas.cs)
+            var panel = Box(body, xmas ? HollyDeep : BDeep, -1, -1, "Panel");
             UIKit.Stretch(panel.gameObject);
-            Row(panel.gameObject, 18, new RectOffset(16, 16, 16, 16)).childForceExpandHeight = true;
+            Row(panel.gameObject, 18, new RectOffset(16, 16, xmas ? 36 : 16, 16)).childForceExpandHeight = true;
+            if (xmas) XmasDress(panel.transform);
 
             // Your trains
             var colA = VBox(panel.transform, 0, 0, TextAnchor.UpperCenter, 172);
@@ -230,7 +232,9 @@ namespace Ironhorse.Game
             foreach (var dd in dests) DestCard(strip, t, dd);
             Flex(col);
 
-            var bar = Box(col, BCard, -1, 124, "Summary");
+            bool xmas = S.ChristmasSeason;
+            var bar = Box(col, xmas ? BerryDeep : BCard, -1, 124, "Summary");
+            if (xmas) { var o = bar.gameObject.AddComponent<Outline>(); o.effectColor = UIKit.Brass; o.effectDistance = new Vector2(2, -2); }
             Row(bar.gameObject, 18, new RectOffset(18, 14, 12, 12));
             LocoArt(bar.transform, d, 160, 76);
             T(bar.transform, "»", 64, BGold, TextAnchor.MiddleCenter, true);
@@ -241,7 +245,8 @@ namespace Ironhorse.Game
             string cargo = sel.IsTown ? "riders" : ResName(sel.ResourceId);
             string extra = p.Boom ? " (gold strike: double!)" : p.Bandits ? " · bandits on this line!" : "";
             if (p.Combo > 1.001f) extra += " · Full Steam ×" + p.Combo.ToString("0.0#");
-            T1(info.transform, p.Possible ? "Back in " + Fmt.Time(p.Seconds) + " with " + p.Amount + " " + cargo + extra : p.Reason, 28, p.Possible ? (p.Bandits ? BBad : p.Boom ? BGold : BLabel) : BBad, TextAnchor.MiddleLeft, false, UIKit.Heading);
+            if (S.DispatchCanes > 0) extra += " · +" + S.DispatchCanes + " candy canes";
+            T1(info.transform, p.Possible ? "Back in " + Fmt.Time(p.Seconds) + " with " + p.Amount + " " + cargo + extra : p.Reason, 28, p.Possible ? (p.Bandits ? BBad : p.Boom ? BGold : xmas ? new Color(1, 0.9f, 0.88f) : BLabel) : BBad, TextAnchor.MiddleLeft, false, UIKit.Heading);
             string id = sel.Id;
             int uid = t.uid;
             if (p.Possible)
@@ -280,7 +285,9 @@ namespace Ironhorse.Game
                 ring.effectColor = BGold;
                 ring.effectDistance = new Vector2(5, -5);
             }
-            var ph = Photo(card.transform, Postcard(dest.Id), -1, 270, locked ? new Color(0.42f, 0.42f, 0.45f) : (Color?)null);
+            int canes = locked ? 0 : S.DispatchCanes; // Christmas: a third row says what the run pays in candy canes
+            var ph = Photo(card.transform, Postcard(dest.Id), -1, canes > 0 ? 242 : 270, locked ? new Color(0.42f, 0.42f, 0.45f) : (Color?)null);
+            if (S.ChristmasSeason) XmasSnowCap(ph.transform, DestWidth);
             Overlay(ph.transform, Fade(true), new Color(0.08f, 0.1f, 0.15f, 0.95f));
             var nm = T(ph.transform, dest.Name, 36, Color.white, TextAnchor.LowerLeft, true);
             UIKit.Anchor(nm.gameObject, Vector2.zero, Vector2.one, new Vector2(14, 10), new Vector2(-14, -10));
@@ -314,6 +321,12 @@ namespace Ironhorse.Game
             Pill(r2.transform, tr => ClockIcon(tr, 32), Fmt.Time(pv.Seconds), 26);
             Pill(r2.transform, Ico("xp", 30), "+" + pv.Xp, 26);
             Pill(r2.transform, tr => FuelIcon(tr, 32), pv.Fuel.ToString(), 26);
+            if (canes > 0)
+            {
+                var r3 = HBox(card.transform, 8, 0, TextAnchor.MiddleCenter, -1, 40);
+                UIKit.Icon(r3.transform, "candy_cane", 36);
+                T(r3.transform, "+" + canes + " candy canes", 26, new Color(1, 0.86f, 0.88f), TextAnchor.MiddleLeft, true);
+            }
             card.raycastTarget = true;
             string id = dest.Id;
             if (!sel) Clickable(card.gameObject, () => { _selDest = id; _selByUser = true; RebuildWindow(); });

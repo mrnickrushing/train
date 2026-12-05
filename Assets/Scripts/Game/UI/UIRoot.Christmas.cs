@@ -588,6 +588,36 @@ namespace Ironhorse.Game
             return box.transform;
         }
 
+        // ================================================================ Christmas dress for other boards
+
+        /// <summary>Fairy lights along the top edge of a board panel and snow drifting down over it (neither takes taps).</summary>
+        static void XmasDress(Transform panel)
+        {
+            var lights = UIKit.Node("Fairy lights", panel);
+            lights.AddComponent<LayoutElement>().ignoreLayout = true;
+            UIKit.Anchor(lights, new Vector2(0, 1), new Vector2(1, 1), new Vector2(18, -30), new Vector2(-18, -4));
+            lights.AddComponent<FairyLights>();
+            var snow = UIKit.Node("Snow", panel);
+            snow.AddComponent<LayoutElement>().ignoreLayout = true;
+            UIKit.Stretch(snow, 6);
+            snow.AddComponent<RectMask2D>();
+            snow.AddComponent<BoardSnow>();
+        }
+
+        /// <summary>Snow lying along the top edge of a masked picture: a row of overlapping white bumps.</summary>
+        static void XmasSnowCap(Transform photo, float width)
+        {
+            float x = -8;
+            for (int i = 0; x < width + 8; i++)
+            {
+                float r = 20 + (i * 37 % 17);            // 20..36, the same every time
+                var bump = UIKit.Panel(photo, new Color(0.97f, 0.98f, 1f, 0.96f), "Snow", UIKit.Circle);
+                bump.raycastTarget = false;
+                UIKit.Place(bump.gameObject, new Vector2(0, 1), new Vector2(0.5f, 0.5f), new Vector2(x + r * 0.6f, r * 0.12f), new Vector2(r * 2, r * 2));
+                x += r * 1.15f;
+            }
+        }
+
         // ================================================================ Presents around town
 
         /// <summary>A present sits somewhere in town (the spot is fixed per present) until tapped.</summary>
@@ -623,6 +653,82 @@ namespace Ironhorse.Game
             int uid = e.uid;
             var pos = PresentPosition(e);
             ShowMarker(pos, "gift", h => UIKit.Icon(h, "gift", 66), Fmt.Time(S.EventLeft(e)), -1, () => ClaimMapEvent(uid, pos), true);
+        }
+    }
+
+    /// <summary>A string of coloured bulbs that twinkle; fills its own width once the layout has given it one.</summary>
+    public sealed class FairyLights : MonoBehaviour
+    {
+        static readonly Color[] Bulbs = { Palette.Hex(0xFF5A4F), Palette.Hex(0xFFD35A), Palette.Hex(0x6BE37A), Palette.Hex(0x7FC4FF) };
+        readonly System.Collections.Generic.List<Image> _glow = new System.Collections.Generic.List<Image>();
+        bool _built;
+
+        void Update()
+        {
+            if (!_built)
+            {
+                float w = ((RectTransform)transform).rect.width;
+                if (w < 10) return;
+                _built = true;
+                var wire = UIKit.Panel(transform, Palette.Hex(0x0C2416), "Wire");
+                wire.sprite = null; wire.raycastTarget = false;
+                UIKit.Anchor(wire.gameObject, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -5), new Vector2(0, -2));
+                int n = Mathf.Max(2, Mathf.RoundToInt(w / 46f));
+                for (int i = 0; i <= n; i++)
+                {
+                    var c = Bulbs[i % Bulbs.Length];
+                    float x = w * i / n, y = -12 - (i % 2) * 5;
+                    var glow = UIKit.Panel(transform, new Color(c.r, c.g, c.b, 0.3f), "Glow", UIKit.Circle);
+                    glow.raycastTarget = false;
+                    UIKit.Place(glow.gameObject, new Vector2(0, 1), new Vector2(0.5f, 0.5f), new Vector2(x, y), new Vector2(34, 34));
+                    var bulb = UIKit.Panel(transform, c, "Bulb", UIKit.Circle);
+                    bulb.raycastTarget = false;
+                    UIKit.Place(bulb.gameObject, new Vector2(0, 1), new Vector2(0.5f, 0.5f), new Vector2(x, y), new Vector2(15, 15));
+                    _glow.Add(glow);
+                }
+            }
+            float t = Time.unscaledTime;
+            for (int i = 0; i < _glow.Count; i++)
+            {
+                var c = _glow[i].color;
+                c.a = 0.16f + 0.26f * (0.5f + 0.5f * Mathf.Sin(t * 2.2f + i * 1.9f));
+                _glow[i].color = c;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Snowflakes drifting down over a board. Every flake's place comes from the clock alone, so a board that is
+    /// rebuilt (they are, on every change) carries on snowing without a jump.
+    /// </summary>
+    public sealed class BoardSnow : MonoBehaviour
+    {
+        const int Count = 30;
+        RectTransform[] _flakes;
+
+        void Update()
+        {
+            var rect = ((RectTransform)transform).rect;
+            if (rect.width < 10) return;
+            if (_flakes == null)
+            {
+                _flakes = new RectTransform[Count];
+                for (int i = 0; i < Count; i++)
+                {
+                    float size = 5 + i * 13 % 6;
+                    var f = UIKit.Panel(transform, new Color(1, 1, 1, 0.3f + (i * 7 % 5) * 0.09f), "Flake", UIKit.Circle);
+                    f.raycastTarget = false;
+                    _flakes[i] = UIKit.Place(f.gameObject, new Vector2(0, 1), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(size, size));
+                }
+            }
+            float t = Time.unscaledTime, h = rect.height + 24;
+            for (int i = 0; i < Count; i++)
+            {
+                float speed = 34 + i * 11 % 30;
+                float y = Mathf.Repeat(i * 97.3f + t * speed, h);
+                float x = Mathf.Repeat(i * 211.7f + Mathf.Sin(t * 0.6f + i) * 22f, rect.width);
+                _flakes[i].anchoredPosition = new Vector2(x, 12 - y);
+            }
         }
     }
 }

@@ -360,6 +360,9 @@ namespace Ironhorse.Core
             return "A present! +" + canes + " candy canes, +" + coins + " coins" + (nuggets > 0 ? ", +" + nuggets + " nuggets" : "");
         }
 
+        /// <summary>Candy canes every dispatched train earns while the event is on (shown on the Send a Train board).</summary>
+        public int DispatchCanes { get { return ChristmasActive ? Christmas.CanesFor(Balance.PassXpDispatch) : 0; } }
+
         // ================================================================ Welcome
 
         /// <summary>The player hasn't seen this year's welcome card yet (it then comes back on every launch as a reminder).</summary>
