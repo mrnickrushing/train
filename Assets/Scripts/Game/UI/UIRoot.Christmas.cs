@@ -19,6 +19,7 @@ namespace Ironhorse.Game
 
         string _xmasTab = "pass";
         GameObject _xmasButton, _xmasWelcome;
+        bool _xmasGreeted, _xmasSeenLocked, _xmasQueued;
         Text _xmasBadge, _xmasTimer;
 
         // ================================================================ HUD
@@ -37,6 +38,13 @@ namespace Ironhorse.Game
         void RefreshChristmasHud()
         {
             if (_xmasButton == null) return;
+            // A player who reaches the event while playing (level 2, tutorial done) gets the card then, not at the next launch.
+            if (!S.ChristmasActive) _xmasSeenLocked = true;
+            else if (_xmasSeenLocked && !_xmasGreeted && !_xmasQueued && S.State.settings.tutorialDone)
+            {
+                _xmasQueued = true;
+                _welcome.Enqueue(MaybeWelcomeChristmas);
+            }
             bool open = S.ChristmasOpen;
             if (_xmasButton.activeSelf != open) _xmasButton.SetActive(open);
             if (!open) return;
@@ -439,9 +447,13 @@ namespace Ironhorse.Game
 
         // ================================================================ Welcome card
 
+        /// <summary>Shown on every launch for as long as the event runs (once per launch).</summary>
         void MaybeWelcomeChristmas()
         {
-            if (!S.ChristmasWelcomePending) return;
+            if (!S.ChristmasActive || _xmasGreeted) return;
+            _xmasGreeted = true;
+            bool first = S.ChristmasWelcomePending;
+            int left = S.ChristmasDaysLeft;
             S.MarkChristmasWelcomed();
             AudioManager.Play(Sfx.Bell);
             foreach (Transform old in _popupLayer) if (old.name == "Christmas") Destroy(old.gameObject);
@@ -464,7 +476,9 @@ namespace Ironhorse.Game
             if (tex != null) Photo(v.transform, tex, 1348, 400);
             var lines = new[]
             {
-                "Snow has come to the valley! Until December " + Christmas.LastDay + ":",
+                first ? "Snow has come to the valley! Limited time, until December " + Christmas.LastDay + ":"
+                    : left <= 1 ? "Last day of Christmas on the Frontier! It ends tonight:"
+                    : "Limited time: " + left + " days left, until December " + Christmas.LastDay + ":",
                 "• Every train, contract and job earns candy canes for the 25-tier Christmas Pass.",
                 "• Open an advent door each day, grant the townsfolk's wishes and find presents in town.",
                 "• Build the Evergreen Express from blueprints, or get it at tier " + Christmas.PremiumLocoTier + " of the premium track.",

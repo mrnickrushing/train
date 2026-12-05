@@ -1,4 +1,5 @@
 using System.Collections;
+using Ironhorse.Core;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -6,7 +7,8 @@ namespace Ironhorse.Game
 {
     /// <summary>
     /// Full-screen key art with the title, a brass progress bar and a rotating tip while the world builds;
-    /// fades out once the game is ready. Lives on its own top-most canvas.
+    /// fades out once the game is ready. Lives on its own top-most canvas. For the whole of the Christmas event
+    /// (the phone's own date, since no save is loaded yet) it shows the Christmas key art and a limited-time banner.
     /// </summary>
     public sealed class LoadingScreen : MonoBehaviour
     {
@@ -18,6 +20,15 @@ namespace Ironhorse.Game
             "Upgrade locomotives at the depot to haul more on every run.",
             "Gold nuggets rush a train home in an instant.",
             "Civic buildings boost your whole town. Build a saloon early!",
+        };
+
+        static readonly string[] ChristmasTips =
+        {
+            "Christmas on the Frontier: every train, contract and job earns candy canes.",
+            "Open a new advent door every day until Christmas.",
+            "Collect five Evergreen blueprints on the Christmas Pass to build the Evergreen Express.",
+            "Catch Santa's sleigh over the valley once a night for a gift.",
+            "Grant the townsfolk's Christmas wishes for candy canes and coins.",
         };
 
         Image _fill;
@@ -49,7 +60,10 @@ namespace Ironhorse.Game
             bg.sprite = null;
             UIKit.Stretch(bg.gameObject);
 
-            var art = Resources.Load<Texture2D>("UI/LoadingArt");
+            var today = System.DateTime.Now;
+            bool xmas = Christmas.InSeason(today);
+            var art = xmas ? Resources.Load<Texture2D>("UI/LoadingArtChristmas") : null;
+            if (art == null) art = Resources.Load<Texture2D>("UI/LoadingArt");
             if (art != null)
             {
                 var raw = UIKit.Node("Art", transform).AddComponent<RawImage>();
@@ -78,6 +92,18 @@ namespace Ironhorse.Game
             var bar = UIKit.Panel(transform, UIKit.Brass, "Underline", UIKit.RoundedSmall);
             UIKit.Place(bar.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(84, -222), new Vector2(560, 8));
 
+            if (xmas)
+            {
+                int left = Christmas.LastDay - today.Day + 1;
+                var tag = UIKit.Panel(transform, Palette.Hex(0xB3202A), "Christmas", UIKit.Rounded);
+                UIKit.Place(tag.gameObject, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(84, -282), new Vector2(980, 76));
+                tag.gameObject.AddComponent<Outline>().effectColor = UIKit.Brass;
+                var tl = UIKit.Label(tag.transform, "CHRISTMAS ON THE FRONTIER  ·  " + (left <= 1 ? "LAST DAY" : left + " DAYS LEFT"), 40, Color.white, TextAnchor.MiddleCenter);
+                tl.font = UIKit.Heading;
+                tl.fontStyle = FontStyle.Normal;
+                UIKit.Stretch(tl.gameObject);
+            }
+
             var track = UIKit.Panel(transform, new Color(0.08f, 0.05f, 0.03f, 0.9f), "Track", UIKit.Rounded);
             UIKit.Place(track.gameObject, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 150), new Vector2(1100, 34));
             track.gameObject.AddComponent<Outline>().effectColor = UIKit.BrassDark;
@@ -86,7 +112,7 @@ namespace Ironhorse.Game
 
             _status = UIKit.Label(transform, "Laying track...", 30, UIKit.Cream, TextAnchor.MiddleCenter, true);
             UIKit.Place(_status.gameObject, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 200), new Vector2(1200, 44));
-            var tip = UIKit.Label(transform, "TIP: " + Tips[Random.Range(0, Tips.Length)], 26, new Color(1, 1, 1, 0.85f), TextAnchor.MiddleCenter);
+            var tip = UIKit.Label(transform, "TIP: " + (xmas ? ChristmasTips[Random.Range(0, ChristmasTips.Length)] : Tips[Random.Range(0, Tips.Length)]), 26, new Color(1, 1, 1, 0.85f), TextAnchor.MiddleCenter);
             UIKit.Place(tip.gameObject, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 92), new Vector2(1500, 40));
             _shown = Time.realtimeSinceStartup;
         }

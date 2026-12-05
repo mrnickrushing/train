@@ -264,6 +264,13 @@ def install():
         im.thumbnail((2048, 2048))
         im.save(os.path.join(dst, "LoadingArt.jpg"), quality=88)
         print("installed loading art")
+    xmas = os.path.join(SRC, "christmas.png")  # the Christmas key art doubles as the loading art in December
+    if os.path.exists(xmas):
+        from PIL import Image
+        im = Image.open(xmas).convert("RGB")
+        im.thumbnail((2048, 2048))
+        im.save(os.path.join(ROOT, "Assets", "Resources", "UI", "LoadingArtChristmas.jpg"), quality=88)
+        print("installed Christmas loading art")
 
 
 if __name__ == "__main__":

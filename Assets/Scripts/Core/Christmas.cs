@@ -30,6 +30,9 @@ namespace Ironhorse.Core
         public const int ClaimUntilDay = 31;
         public const int UnlockLevel = 2;
 
+        /// <summary>December 1 to 26 on this (local) date. The loading screen asks before a save is loaded.</summary>
+        public static bool InSeason(DateTime local) { return local.Month == Month && local.Day <= LastDay; }
+
         /// <summary>The holiday locomotive: assembled from blueprints, or given on the premium track.</summary>
         public const string Loco = "evergreen";
 

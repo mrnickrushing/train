@@ -56,6 +56,23 @@ namespace Ironhorse.Tests
         }
 
         [Test]
+        public void Welcome_IsNewOnce_AndCountsTheDaysLeft()
+        {
+            Assert.IsTrue(_s.ChristmasWelcomePending);
+            Assert.AreEqual(24, _s.ChristmasDaysLeft, "December 3 to 26, today included");
+            _s.MarkChristmasWelcomed();
+            Assert.IsFalse(_s.ChristmasWelcomePending, "later launches show the reminder wording");
+            Go(2026, 12, 26, 23);
+            Assert.AreEqual(1, _s.ChristmasDaysLeft);
+            Go(2026, 12, 27, 1);
+            Assert.AreEqual(0, _s.ChristmasDaysLeft);
+            Assert.IsTrue(Christmas.InSeason(new DateTime(2026, 12, 1)));
+            Assert.IsTrue(Christmas.InSeason(new DateTime(2026, 12, 26, 23, 59, 0)));
+            Assert.IsFalse(Christmas.InSeason(new DateTime(2026, 12, 27)));
+            Assert.IsFalse(Christmas.InSeason(new DateTime(2026, 11, 30)));
+        }
+
+        [Test]
         public void Canes_ComeWithSeasonXp_OnlyDuringTheEvent()
         {
             _s.AddPassXp(Balance.PassXpDispatch);
