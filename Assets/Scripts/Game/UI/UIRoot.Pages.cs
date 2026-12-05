@@ -342,6 +342,8 @@ namespace Ironhorse.Game
                 Big(list, "Gain a level", BBlue, () => { S.AddXp(Balance.XpForNextLevel(S.Level) - S.State.xp); _dirty = true; }, -1, 76, true, 30);
                 Big(list, "Skip ahead 10 minutes", BBlue, () => { GameRoot.Instance.Clock.Offset += 600; S.Tick(); _dirty = true; }, -1, 76, true, 30);
             }
+            T(list, "Enjoying the game?", 34, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
+            Big(list, "Rate Ironhorse Frontier on " + StoreWord, BBlue, RateNow, -1, 84, true, 32);
             T(list, "Danger zone", 34, BBad, TextAnchor.MiddleLeft, false, UIKit.Heading);
             Big(list, "Start a new railroad (erase save)", UIKit.Red, ConfirmReset, -1, 80, true, 32);
             Tag(Big(list, "Delete account and data", UIKit.Red, ConfirmDeleteAccount, -1, 80, true, 32).gameObject, "settings.delete");

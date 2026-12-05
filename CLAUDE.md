@@ -56,6 +56,14 @@ no longer started: it costs money per build minute. See README → "Building for
   outside the branch.
 - Labels using the bundled bold faces (`UIKit.Display`, `Heading`) must use `FontStyle.Normal`, or
   Unity synthesizes a smeared extra bold.
+- Screen fit: `Core/UiFit` decides the canvas scale (`CanvasFit`, on the game's canvas and the loading screen): the
+  phone look on wide screens, and the safe area is never narrower than 1960 canvas units or shorter than 960, so a
+  board of up to 1940 x 860 fits iPads, Android tablets and foldables too (before, boards ran off both sides on an
+  iPad). Don't make a board bigger than that. `CAP_W=1104 CAP_H=828 Tools/unity-capture.sh ...` captures an iPad
+  shape; `Tools/ui-fit-sweep.sh` opens every board at twelve screen shapes and lists text or buttons that fall
+  outside the screen (add new boards to its `SCREENS` list).
+- Rating: `UI/UIRoot.Rate.cs` asks after the level-up at levels 6, 12 and 20 (Apple's sheet on iPhone, one small card
+  on Android) through the welcome queue; Settings has a Rate button.
 
 ## Art
 

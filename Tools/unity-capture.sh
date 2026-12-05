@@ -6,7 +6,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${1:?output png path}"; WARM="${2:-6}"; EVAL="${3:-}"
 U=(unity command --project-path "$ROOT")
-W=1800; H=830   # iPhone landscape aspect (2.17:1); must fit inside the maximized Game view
+W="${CAP_W:-1800}"; H="${CAP_H:-830}"   # iPhone landscape aspect (2.17:1) unless CAP_W / CAP_H say otherwise; must fit inside the maximized Game view
 
 unity status --until-ready --project-path "$ROOT" >/dev/null 2>&1 || true  # e.g. after a recompile/domain reload
 "${U[@]}" editor set_auto_tick --enabled true >/dev/null

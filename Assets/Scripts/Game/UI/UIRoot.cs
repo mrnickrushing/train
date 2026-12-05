@@ -54,11 +54,8 @@ namespace Ironhorse.Game
             _canvas = cgo.AddComponent<Canvas>();
             _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             _canvas.sortingOrder = 10;
-            var scaler = cgo.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920, 1080);
-            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-            scaler.matchWidthOrHeight = 0.75f;
+            cgo.AddComponent<CanvasScaler>();
+            cgo.AddComponent<CanvasFit>(); // sizes the canvas so the boards fit every screen shape (Core/UiFit)
             cgo.AddComponent<GraphicRaycaster>();
 
             _markers = UIKit.Stretch(UIKit.Node("Markers", cgo.transform));
@@ -746,6 +743,7 @@ namespace Ironhorse.Game
             if (level == Balance.GoldenAgeLevel) Celebrations.Instance.Play("goldenage", "The Golden Age!", "Streamliners, steel and silver. A new era begins.", force: true);
             else Celebrations.Instance.Play("levelup", "Level " + level + "!", G.Session.State.townName + " is growing.", force: level <= 3);
             StoryDirector.Instance.OnLevel(level);
+            RateSoon(level); // asks for a rating once the celebration is over (levels 6, 12, 20)
             AudioManager.Play(Sfx.LevelUp);
             Fx.Burst(CameraRig.Instance.Focus + Vector3.up * 12, 80);
             var unlocks = new List<string>();
@@ -990,6 +988,32 @@ namespace Ironhorse.Game
             _age += Time.unscaledDeltaTime;
             _g.alpha = Mathf.Clamp01(_age * 6) * Mathf.Clamp01((3.4f - _age) * 2);
             if (_age > 3.4f) Destroy(gameObject);
+        }
+    }
+
+    /// <summary>
+    /// Sets the canvas scale from <see cref="UiFit"/>: the phone look on wide screens, and never a canvas narrower than
+    /// the boards on squarer ones (iPad, tablets, foldables), where they used to run off the sides. Follows the screen
+    /// when it changes (rotation, split view, a foldable opening).
+    /// </summary>
+    [RequireComponent(typeof(Canvas), typeof(CanvasScaler))]
+    public sealed class CanvasFit : MonoBehaviour
+    {
+        int _w, _h;
+        Rect _safe;
+
+        void Awake() { Apply(); }
+        void Update() { if (Screen.width != _w || Screen.height != _h || Screen.safeArea != _safe) Apply(); }
+
+        void Apply()
+        {
+            _w = Screen.width; _h = Screen.height; _safe = Screen.safeArea;
+            if (_w <= 0 || _h <= 0) return;
+            float scale = (float)UiFit.Scale(_w, _h, _safe.width, _safe.height);
+            var scaler = GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+            scaler.scaleFactor = scale;
+            GetComponent<Canvas>().scaleFactor = scale; // now, not at the scaler's next update: the HUD is built this frame
         }
     }
 

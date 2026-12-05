@@ -43,10 +43,8 @@ namespace Ironhorse.Game
             var canvas = go.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 1000;
-            var scaler = go.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920, 1080);
-            scaler.matchWidthOrHeight = 0.75f;
+            go.AddComponent<CanvasScaler>();
+            go.AddComponent<CanvasFit>(); // the same scale as the game's UI, so the title and banner fit every screen shape
             go.AddComponent<GraphicRaycaster>(); // swallow taps while loading
             var ls = go.AddComponent<LoadingScreen>();
             ls.Build();
