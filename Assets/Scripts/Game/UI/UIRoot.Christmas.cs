@@ -266,40 +266,75 @@ namespace Ironhorse.Game
         void AdventBoard(Transform body)
         {
             _boardSub = "Advent calendar";
-            var panel = Box(body, HollyDeep, -1, -1, "Panel");
+            var panel = Box(body, BDeep, -1, -1, "Panel");
             UIKit.Stretch(panel.gameObject);
-            Stack(panel.gameObject, 12, new RectOffset(18, 18, 14, 16));
-            T1(panel.transform, "A door a day until Christmas. Missed one? Open it with " + Christmas.AdventCatchUpNuggets + " nuggets or an advert. Christmas Day holds the biggest gift.",
-                28, new Color(1, 0.94f, 0.86f), TextAnchor.MiddleLeft, false, UIKit.Heading);
-            var grid = UIKit.Node("Grid", panel.transform);
-            UIKit.Size(grid, -1, -1, 1, 1);
-            var gl = grid.AddComponent<GridLayoutGroup>();
-            gl.cellSize = new Vector2(166, 196);
-            gl.spacing = new Vector2(12, 12);
-            gl.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            gl.constraintCount = 9;
-            gl.childAlignment = TextAnchor.UpperCenter;
-            for (int day = 1; day <= Christmas.AdventDays; day++) AdventTile(grid.transform, day);
+            Stack(panel.gameObject, 10, new RectOffset(16, 16, 14, 14), TextAnchor.UpperCenter);
+
+            // Header: today's date, how many doors are open (the bar), what waits, and today's door one tap away.
+            int opened = S.State.christmas.advent.Count;
+            int today = S.ChristmasActive ? Mathf.Min(S.ChristmasDay, Christmas.AdventDays) : 0;
+            int missed = 0;
+            for (int d = 1; d <= Christmas.AdventDays; d++) if (S.Advent(d) == GameSession.AdventDoor.Missed) missed++;
+            bool waiting = today > 0 && S.Advent(S.ChristmasDay) == GameSession.AdventDoor.Today;
+            var head = UIKit.KitImage(panel.transform, "hero_green", "Head", 140);
+            UIKit.Size(head.gameObject, -1, 140);
+            var hh = UIKit.HStack(head.gameObject, 22, 0, TextAnchor.MiddleLeft);
+            hh.padding = new RectOffset(24, 24, 14, 18);
+            var medal = UIKit.KitImage(head.transform, "round_gold", "Day");
+            UIKit.Size(medal.gameObject, 94, 94);
+            var mt = T(medal.transform, today > 0 ? today.ToString() : "-", 46, Color.white, TextAnchor.MiddleCenter, true);
+            UIKit.Stretch(mt.gameObject);
+            var hc = VBox(head.transform, 6, 0, TextAnchor.MiddleLeft, -1, -1, 1);
+            hc.GetComponent<VerticalLayoutGroup>().childForceExpandHeight = false;
+            UIKit.Size(T(hc.transform, opened + " / " + Christmas.AdventDays + " DOORS OPENED", 34, Color.white, TextAnchor.MiddleLeft, true).gameObject, -1, 38);
+            var bar = Track(hc.transform, 26, BGold);
+            UIKit.SetBar(bar, opened / (float)Christmas.AdventDays);
+            string note = waiting ? "Door " + today + " is waiting for you today!"
+                : missed > 0 ? missed + " missed door" + (missed > 1 ? "s" : "") + ": open with " + Christmas.AdventCatchUpNuggets + " nuggets or an advert."
+                : today > 0 && today < Christmas.AdventDays ? "Door " + (today + 1) + " opens tomorrow. Christmas Day holds the biggest gift."
+                : "A door a day until Christmas. Christmas Day holds the biggest gift.";
+            UIKit.Size(T1(hc.transform, note, 26, new Color(0.92f, 1f, 0.92f), TextAnchor.MiddleLeft, false, UIKit.Heading).gameObject, -1, 30);
+            var side = VBox(head.transform, 0, 0, TextAnchor.MiddleCenter, 330);
+            if (waiting) { int d0 = S.ChristmasDay; Big(side.transform, "Open door " + today, UIKit.Gold, () => OpenDoor(d0), 320, 78, true, 36); }
+            else if (today > 0 && today < Christmas.AdventDays)
+            {
+                var next = Pill(side.transform, tr => ClockIcon(tr, 38), "", 28);
+                var nt = next.GetComponentInChildren<Text>();
+                Action live = () => nt.text = "Next door in " + Fmt.Time(S.ChristmasEndsIn % 86400.0); // the event ends at a local midnight
+                live(); Live(live);
+            }
+
+            // Three rows of nine; Christmas Day takes the last three places.
+            for (int r = 0; r < 3; r++)
+            {
+                var row = HBox(panel.transform, 10, 0, TextAnchor.MiddleCenter, -1, -1, -1, 1);
+                row.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = true;
+                for (int day = r * 9 + 1; day <= Mathf.Min(r * 9 + 9, Christmas.AdventDays); day++) AdventTile(row.transform, day);
+            }
         }
 
         void AdventTile(Transform p, int day)
         {
             var state = S.Advent(day);
-            bool big = day == Christmas.AdventDays;
-            Color bg = state == GameSession.AdventDoor.Opened ? Palette.Hex(0x2B3A2A)
-                     : state == GameSession.AdventDoor.Today ? Palette.Hex(0x8C6A1A)
-                     : state == GameSession.AdventDoor.Missed ? BerryDeep
-                     : big ? Palette.Hex(0x5A1A20) : BCardDeep;
-            var tile = Box(p, bg, -1, -1, "Door " + day);
-            if (state == GameSession.AdventDoor.Today || big) { var o = tile.gameObject.AddComponent<Outline>(); o.effectColor = BGold; o.effectDistance = new Vector2(3, -3); }
-            Stack(tile.gameObject, 4, new RectOffset(6, 6, 6, 8), TextAnchor.UpperCenter);
-            var num = T(tile.transform, day.ToString(), 46, state == GameSession.AdventDoor.Locked ? new Color(1, 1, 1, 0.45f) : Color.white, TextAnchor.MiddleCenter, true);
-            UIKit.Size(num.gameObject, -1, 52);
-            var mid = HBox(tile.transform, 0, 0, TextAnchor.MiddleCenter, -1, 70);
+            bool big = day == Christmas.AdventDays, now = state == GameSession.AdventDoor.Today;
+            // Doors are painted like a real calendar: green and winter blue in turn, gold for today, red for a missed
+            // one, dull once opened; Christmas Day is the wide red one with the gold edge.
+            Color bg = state == GameSession.AdventDoor.Opened ? XDone
+                     : now ? Palette.Hex(0xB07E16)
+                     : state == GameSession.AdventDoor.Missed ? Palette.Hex(0x93303A)
+                     : big ? Palette.Hex(0x7A1F2A) : day % 2 == 0 ? Palette.Hex(0x2E6A47) : Palette.Hex(0x255480);
+            var tile = Box(p, bg, big ? 166 * 3 + 20 : 166, -1, "Door " + day);
+            // Today's door keeps its gold edge after it is opened: it marks where the player is in the month.
+            if (now || big || (S.ChristmasActive && day == S.ChristmasDay)) { var o = tile.gameObject.AddComponent<Outline>(); o.effectColor = BGold; o.effectDistance = new Vector2(3, -3); }
+            Stack(tile.gameObject, 2, new RectOffset(6, 6, 6, 8), TextAnchor.UpperCenter);
+            var num = T1(tile.transform, big ? "25 · CHRISTMAS DAY" : now ? day + " · TODAY" : day.ToString(), big || now ? 34 : 44,
+                state == GameSession.AdventDoor.Locked && !big ? new Color(1, 0.93f, 0.72f) : Color.white, TextAnchor.MiddleCenter, true);
+            UIKit.Size(num.gameObject, -1, 44);
+            var mid = HBox(tile.transform, 0, 0, TextAnchor.MiddleCenter, -1, 56, -1, 1);
             var g = S.AdventGrant(day);
             if (state == GameSession.AdventDoor.Opened || state == GameSession.AdventDoor.Today || big) GrantTiles(mid.transform, g, 60);
-            else if (UIKit.Icon(mid.transform, state == GameSession.AdventDoor.Locked ? "lock" : "gift", 64) == null) { }
-            var act = HBox(tile.transform, 6, 0, TextAnchor.MiddleCenter, -1, 54);
+            else if (UIKit.Icon(mid.transform, state == GameSession.AdventDoor.Locked ? "lock" : "gift", state == GameSession.AdventDoor.Locked ? 50 : 62) == null) { }
+            var act = HBox(tile.transform, 6, 0, TextAnchor.MiddleCenter, -1, 52);
             int d = day;
             switch (state)
             {
@@ -313,7 +348,7 @@ namespace Ironhorse.Game
                         Big(act.transform, "Ad", UIKit.Green, () => Ads.Watch(AdReward.Advent, d, r => AdDone(AdReward.Advent, r)), 72, 52, true, 26);
                     break;
                 default:
-                    T(act.transform, "Dec " + day, 24, BLabel, TextAnchor.MiddleCenter, false, UIKit.Heading);
+                    T(act.transform, "Dec " + day, 24, new Color(1, 1, 1, 0.82f), TextAnchor.MiddleCenter, false, UIKit.Heading);
                     break;
             }
         }
