@@ -457,10 +457,11 @@ namespace Ironhorse.Game
             S.MarkChristmasWelcomed();
             AudioManager.Play(Sfx.Bell);
             foreach (Transform old in _popupLayer) if (old.name == "Christmas") Destroy(old.gameObject);
-            var dim = UIKit.Panel(_popupLayer, UIKit.Dim, "Christmas");
+            var dim = UIKit.Panel(_popupLayer, new Color(0.03f, 0.03f, 0.05f, 0.9f), "Christmas"); // linear colour space: this reads about two-thirds dark
             dim.sprite = null;
             UIKit.Stretch(dim.gameObject);
             _xmasWelcome = dim.gameObject;
+            var go = dim.gameObject;
             var stack = UIKit.Node("Stack", dim.transform);
             UIKit.Place(stack, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1500, 900));
             UIKit.VStack(stack, 0, 0, TextAnchor.UpperCenter).childForceExpandWidth = false;
@@ -470,30 +471,80 @@ namespace Ironhorse.Game
             UIKit.Size(card.gameObject, 1400, 760);
             card.gameObject.AddComponent<Outline>().effectColor = UIKit.Brass;
             var v = UIKit.Node("V", card.transform);
-            UIKit.Stretch(v, 26);
-            UIKit.VStack(v, 16, 0, TextAnchor.UpperCenter);
+            UIKit.Stretch(v, 24);
+            UIKit.VStack(v, 14, 0, TextAnchor.UpperCenter);
+
+            // What the event is: the key art with the days left on it, and the three things to do.
+            var top = HBox(v.transform, 22, 0, TextAnchor.UpperLeft, -1, 290);
             var tex = Resources.Load<Texture2D>("UI/Cinematics/christmas");
-            if (tex != null) Photo(v.transform, tex, 1348, 400);
-            var lines = new[]
+            var photo = Photo(top.transform, tex, 560, 290);
+            var days = Tag(photo.transform, left <= 1 ? "LAST DAY" : left + " DAYS LEFT", Berry, 250);
+            UIKit.Place(days.transform.parent.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(12, -12), new Vector2(250, 44));
+            var info = VBox(top.transform, 10, 0, TextAnchor.UpperLeft, -1, 290, 1);
+            string headline = first ? "Snow has come to the valley! Limited time, until December " + Christmas.LastDay + "."
+                : left <= 1 ? "Last day of Christmas on the Frontier! It ends tonight."
+                : "Limited time: " + left + " days left, until December " + Christmas.LastDay + ".";
+            UIKit.Size(T1(info.transform, headline, 36, UIKit.Gold, TextAnchor.MiddleLeft, false, UIKit.Heading).gameObject, -1, 50);
+            foreach (var line in new[]
             {
-                first ? "Snow has come to the valley! Limited time, until December " + Christmas.LastDay + ":"
-                    : left <= 1 ? "Last day of Christmas on the Frontier! It ends tonight:"
-                    : "Limited time: " + left + " days left, until December " + Christmas.LastDay + ":",
-                "• Every train, contract and job earns candy canes for the 25-tier Christmas Pass.",
-                "• Open an advent door each day, grant the townsfolk's wishes and find presents in town.",
-                "• Build the Evergreen Express from blueprints, or get it at tier " + Christmas.PremiumLocoTier + " of the premium track.",
-            };
-            for (int i = 0; i < lines.Length; i++)
+                "Every train, contract and job earns candy canes for the " + Christmas.Tiers + "-tier Christmas Pass.",
+                "Open an advent door each day, grant the townsfolk's wishes and find presents in town.",
+                "Build the Evergreen Express from blueprints, or get it at tier " + Christmas.PremiumLocoTier + " of the premium track.",
+            })
             {
-                var t = UIKit.Label(v.transform, lines[i], i == 0 ? 32 : 28, i == 0 ? UIKit.Gold : UIKit.Cream, TextAnchor.MiddleLeft, i == 0, i == 0 ? FontStyle.Bold : FontStyle.Normal);
-                UIKit.Size(t.gameObject, 1330, 42);
-                UIKit.OneLine(t, 18);
+                var row = HBox(info.transform, 12, 0, TextAnchor.MiddleLeft, -1, 68);
+                UIKit.Size(UIKit.Icon(row.transform, "candy_cane", 40), 40, 40);
+                UIKit.Size(T(row.transform, line, 27, UIKit.Cream, TextAnchor.MiddleLeft, false, UIKit.Heading).gameObject, -1, 68, 1);
             }
-            var go = dim.gameObject;
-            var row = UIKit.Row(v.transform, 96, 20, TextAnchor.MiddleCenter);
-            UIKit.Btn(row.transform, "Later", UIKit.WoodLight, () => Destroy(go), 32, 240, 88);
-            UIKit.Btn(row.transform, "Let's go!", UIKit.Green, () => { Destroy(go); OpenChristmas("advent"); }, 36, 360, 88);
+
+            // What can be bought: the premium track and the two candy cane packs, each with its own price button.
+            UIKit.Size(T(v.transform, "IN THE CHRISTMAS SHOP", 30, UIKit.Gold, TextAnchor.MiddleCenter, true).gameObject, -1, 38);
+            var offers = HBox(v.transform, 16, 0, TextAnchor.MiddleCenter, -1, 252);
+            bool premium = S.State.christmas.premium;
+            Action<string, string> buy = (id, tab) => Store.Buy(id, r =>
+            {
+                Result(r, Sfx.LevelUp);
+                if (!r.Ok) return;
+                Destroy(go);
+                OpenChristmas(tab);
+                Celebrations.Instance.Confetti();
+            });
+            var pass = WelcomeOffer(offers.transform, "Christmas Pass Premium",
+                "The Evergreen Express at tier " + Christmas.PremiumLocoTier + " and a second reward on every tier.",
+                t => LocoArt(t, GameDatabase.Locomotive(Christmas.Loco), 150, 76));
+            if (premium) Big(pass, "View your pass", UIKit.Blue, () => { Destroy(go); OpenChristmas("pass"); }, -1, 74, true, 34);
+            else Big(pass, Store.PriceOf(Catalog.XmasPass), UIKit.Green, () => buy(Catalog.XmasPass, "pass"), -1, 74, true, 40);
+            foreach (var (pid, n) in new[] { (Catalog.CanesSmall, Christmas.CanePackSmall), (Catalog.CanesLarge, Christmas.CanePackLarge) })
+            {
+                string id = pid;
+                var pack = WelcomeOffer(offers.transform, n + " Candy Canes",
+                    "Climb the Christmas Pass faster and spend them at the Christmas Market.",
+                    t => UIKit.Icon(t, "candy_cane", n > Christmas.CanePackSmall ? 104 : 84));
+                Big(pack, Store.PriceOf(id), UIKit.Green, () => buy(id, "market"), -1, 74, true, 40);
+            }
+
+            var btns = HBox(v.transform, 20, 0, TextAnchor.MiddleCenter, -1, 88);
+            UIKit.Btn(btns.transform, "Later", UIKit.WoodLight, () => Destroy(go), 32, 240, 88);
+            UIKit.Btn(btns.transform, "Let's go!", UIKit.Green, () => { Destroy(go); OpenChristmas("advent"); }, 36, 360, 88);
+            var close = Big(card.transform, "X", UIKit.Red, () => Destroy(go), 84, 76, true, 40);
+            UIKit.Place(close.gameObject, Vector2.one, Vector2.one, new Vector2(26, 26), new Vector2(84, 76));
             Celebrations.Instance.Confetti(dim.transform, 90);
+        }
+
+        /// <summary>One thing for sale on the welcome card: art, name, what it gives; the caller adds the price button.</summary>
+        static Transform WelcomeOffer(Transform p, string title, string what, Action<Transform> art)
+        {
+            var box = Box(p, BCard, -1, 252, "Offer");
+            UIKit.Size(box.gameObject, -1, 252, 1);
+            Stack(box.gameObject, 10, new RectOffset(16, 16, 14, 14), TextAnchor.UpperCenter);
+            var head = HBox(box.transform, 14, 0, TextAnchor.MiddleLeft, -1, 140);
+            var well = Box(head.transform, BChip, 160, 132, "Art");
+            Row(well.gameObject, 0, new RectOffset(0, 0, 0, 0), TextAnchor.MiddleCenter);
+            art(well.transform);
+            var col = VBox(head.transform, 4, 0, TextAnchor.UpperLeft, -1, 132, 1);
+            UIKit.Size(T1(col.transform, title, 30, Color.white, TextAnchor.MiddleLeft, true).gameObject, -1, 38);
+            UIKit.Size(T(col.transform, what, 23, BLabel, TextAnchor.UpperLeft, false, UIKit.Heading).gameObject, -1, 90);
+            return box.transform;
         }
 
         // ================================================================ Presents around town
