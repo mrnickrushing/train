@@ -73,6 +73,17 @@ namespace Ironhorse.Tests
         }
 
         [Test]
+        public void DispatchCanes_AreWhatASentTrainEarns_AndNothingOutOfSeason()
+        {
+            Assert.AreEqual(Christmas.CanesFor(Balance.PassXpDispatch), _s.DispatchCanes);
+            int before = _s.State.christmas.earned;
+            _s.AddPassXp(Balance.PassXpDispatch);
+            Assert.AreEqual(_s.DispatchCanes, _s.State.christmas.earned - before);
+            Go(2026, 12, 27, 1);
+            Assert.AreEqual(0, _s.DispatchCanes);
+        }
+
+        [Test]
         public void Canes_ComeWithSeasonXp_OnlyDuringTheEvent()
         {
             _s.AddPassXp(Balance.PassXpDispatch);
