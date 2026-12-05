@@ -162,19 +162,60 @@ namespace Ironhorse.Game
             t.horizontalOverflow = HorizontalWrapMode.Overflow;
         }
 
+        /// <summary>
+        /// One tier: its medal on the progress rail, then the free and the premium reward. The rail runs through every
+        /// medal and is filled up to where the player stands (tier plus the share of the next one), with a candy cane
+        /// at the end of the fill. Tier 1's left half stands for the whole way from 0 to tier 1.
+        /// </summary>
         void XmasTierColumn(Transform list, int tier)
         {
-            bool reached = tier <= S.XmasTier;
-            var col = VBox(list, 12, 0, TextAnchor.UpperCenter, 216);
+            const float W = 216, Gap = 10, RailH = 30;
+            int at = S.XmasTier;
+            bool reached = tier <= at, next = tier == at + 1;
+            float pos = at >= Christmas.Tiers ? Christmas.Tiers : at + S.XmasTierProgress;
+            var col = VBox(list, 12, 0, TextAnchor.UpperCenter, W);
             col.GetComponent<VerticalLayoutGroup>().childForceExpandHeight = false;
-            var top = HBox(col.transform, 0, 0, TextAnchor.MiddleCenter, 216, 70);
+            var top = UIKit.Node("Rail", col.transform);
+            UIKit.Size(top, W, 70);
+
+            // The rail segment of this column reaches half a gap into its neighbours so the segments join up.
+            float x0 = tier == 1 ? 0 : -Gap / 2, x1 = tier == Christmas.Tiers ? W / 2 : W + Gap / 2;
+            float leftLen = W / 2 - x0, rightLen = x1 - W / 2;
+            float left = tier == 1 ? Mathf.Clamp01(pos) : Mathf.Clamp01((pos - (tier - 0.5f)) / 0.5f);
+            float right = Mathf.Clamp01((pos - tier) / 0.5f);
+            float fill = left * leftLen + right * rightLen;
+            var groove = UIKit.Panel(top.transform, Palette.Hex(0x0B0F17), "Groove");
+            groove.sprite = null; groove.raycastTarget = false;
+            UIKit.Place(groove.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(x0, 0), new Vector2(x1 - x0, RailH));
+            var rim = UIKit.Panel(top.transform, Palette.Hex(0x4A566D), "Rim");
+            rim.sprite = null; rim.raycastTarget = false;
+            UIKit.Place(rim.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(x0, 0), new Vector2(x1 - x0, RailH - 10));
+            if (fill > 0.5f)
+            {
+                var gold = UIKit.Panel(top.transform, BGold, "Fill");
+                gold.sprite = null; gold.raycastTarget = false;
+                UIKit.Place(gold.gameObject, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(x0, 0), new Vector2(fill, RailH - 10));
+                bool endsHere = fill < x1 - x0 - 0.5f && Mathf.Abs(x0 + fill - W / 2) > 34; // not hidden under the medal
+                if (endsHere)
+                {
+                    var cane = UIKit.Icon(top.transform, "candy_cane", 46);
+                    if (cane != null) UIKit.Place(cane, new Vector2(0, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(x0 + fill, 0), new Vector2(46, 46));
+                }
+            }
+
+            float m = next ? 70 : 62;
             var tb = UIKit.KitImage(top.transform, reached ? "round_gold" : "round_brown", "Tier");
-            UIKit.Size(tb.gameObject, 66, 66);
-            var tl = T(tb.transform, tier.ToString(), 32, reached ? Color.white : new Color(0.85f, 0.8f, 0.74f), TextAnchor.MiddleCenter, true);
+            UIKit.Place(tb.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(m, m));
+            var tl = T(tb.transform, tier.ToString(), next ? 34 : 30, reached ? Color.white : next ? BGold : new Color(0.85f, 0.8f, 0.74f), TextAnchor.MiddleCenter, true);
             UIKit.Stretch(tl.gameObject);
             XmasCell(col.transform, tier, false);
             XmasCell(col.transform, tier, true);
         }
+
+        // Reward cells are cards of their own colour (the panel behind them is near-black navy): green for the free
+        // track, red for premium; brighter once the tier is reached, dull once claimed.
+        static readonly Color XFree = Palette.Hex(0x2C4A3A), XFreeOn = Palette.Hex(0x2E7A47), XPrem = Palette.Hex(0x55262C), XPremOn = Palette.Hex(0xA3262F),
+            XDone = Palette.Hex(0x33403A);
 
         void XmasCell(Transform p, int tier, bool premium)
         {
@@ -182,9 +223,9 @@ namespace Ironhorse.Game
             var claimed = (premium ? S.State.christmas.claimedPremium : S.State.christmas.claimedFree).Contains(tier);
             bool reached = tier <= S.XmasTier;
             bool locked = premium && !S.State.christmas.premium;
-            var bg = claimed ? Palette.Hex(0x2B3A2A) : reached && !locked ? (premium ? BerryDeep : HollyDeep) : BCardDeep;
+            var bg = claimed ? XDone : reached && !locked ? (premium ? XPremOn : XFreeOn) : premium ? XPrem : XFree;
             var cell = Box(p, bg, 216, 196, "Cell");
-            if (g.LocomotiveId != null) { var o = cell.gameObject.AddComponent<Outline>(); o.effectColor = BGold; o.effectDistance = new Vector2(3, -3); }
+            if (g.LocomotiveId != null || (!claimed && S.CanClaimXmas(tier, premium))) { var o = cell.gameObject.AddComponent<Outline>(); o.effectColor = BGold; o.effectDistance = new Vector2(3, -3); }
             Stack(cell.gameObject, 6, new RectOffset(8, 8, 10, 10), TextAnchor.UpperCenter);
             var art = HBox(cell.transform, 6, 0, TextAnchor.MiddleCenter, -1, 104);
             if (g.LocomotiveId != null)
