@@ -6,8 +6,9 @@ namespace Ironhorse.Game
     /// <summary>
     /// Asking for a rating. The game asks at a good moment only: just after the level-up celebration at levels 6, 12
     /// and 20, past the tutorial, when nothing else is open (it waits in the welcome queue). On iPhone that is Apple's
-    /// own rating sheet, shown over the map (Apple decides whether it appears, at most three times a year). Android has
-    /// no such sheet in this build, so one small card asks once and opens the game's Play Store page.
+    /// own rating sheet, shown over the map (Apple decides whether it appears, at most three times a year). On Android it
+    /// is Google Play's in-app review sheet (Play decides whether it appears, under its own quota); only if Play cannot
+    /// offer it at all (no Play Store, an error) does one small card ask, once, and open the game's Play Store page.
     /// Settings keeps a Rate button that goes straight to the store's review page; after it nothing is asked again.
     /// </summary>
     public sealed partial class UIRoot
@@ -38,12 +39,20 @@ namespace Ironhorse.Game
             if (PlayerPrefs.GetInt(RatedPref, 0) != 0) return;
 #if UNITY_IOS && !UNITY_EDITOR
             UnityEngine.iOS.Device.RequestStoreReview();   // Apple's sheet; it may decide not to show
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            StartCoroutine(PlayReview());   // Google Play's sheet; the card only if Play can't offer it
 #else
-            if (PlayerPrefs.GetInt(RateAskedPref, 0) != 0) return;   // the card asks once
+            RateCardOnce();
+#endif
+        }
+
+        /// <summary>The game's own card, asked once ever (Android without Play's sheet, and the Editor).</summary>
+        void RateCardOnce()
+        {
+            if (PlayerPrefs.GetInt(RateAskedPref, 0) != 0) return;
             PlayerPrefs.SetInt(RateAskedPref, 1);
             PlayerPrefs.Save();
             ShowRateCard();
-#endif
         }
 
         /// <summary>The card (Android, and the Editor): one question, two answers.</summary>
@@ -76,6 +85,43 @@ namespace Ironhorse.Game
         }
 
 #if UNITY_ANDROID && !UNITY_EDITOR
+        const string PlayReviewFactory = "com.google.android.play.core.review.ReviewManagerFactory";
+
+        /// <summary>
+        /// Google Play's in-app review (com.google.android.play:review, declared in Assets/Editor/PlayReviewDependencies.xml):
+        /// ask Play for a review flow, then launch it over the game. Play's tasks are polled from here, on Unity's thread,
+        /// so no Java callback ever touches Unity. Play may show nothing (its quota, a tester build): that is not an error
+        /// and the card is not shown. The card appears only when Play could not be reached at all.
+        /// </summary>
+        System.Collections.IEnumerator PlayReview()
+        {
+            AndroidJavaObject manager = Jni(() => { using (var f = new AndroidJavaClass(PlayReviewFactory)) using (var a = Activity()) return f.CallStatic<AndroidJavaObject>("create", a); });
+            AndroidJavaObject request = manager == null ? null : Jni(() => manager.Call<AndroidJavaObject>("requestReviewFlow"));
+            float waited = 0;
+            while (request != null && !TaskDone(request) && waited < 10f) { waited += Time.unscaledDeltaTime; yield return null; }
+            AndroidJavaObject info = request != null && TaskDone(request) && Jni(() => request.Call<bool>("isSuccessful"))
+                ? Jni(() => request.Call<AndroidJavaObject>("getResult")) : null;
+            AndroidJavaObject launch = info == null ? null
+                : Jni(() => { using (var a = Activity()) return manager.Call<AndroidJavaObject>("launchReviewFlow", a, info); });
+            if (launch == null) RateCardOnce();
+            launch?.Dispose(); info?.Dispose(); request?.Dispose(); manager?.Dispose();
+        }
+
+        static AndroidJavaObject Activity()
+        {
+            using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+                return player.GetStatic<AndroidJavaObject>("currentActivity");
+        }
+
+        static bool TaskDone(AndroidJavaObject task) { return Jni(() => task.Call<bool>("isComplete")); }
+
+        /// <summary>A Java call that may fail (no Play Store, an old Play Services): default instead of an exception.</summary>
+        static T Jni<T>(System.Func<T> call)
+        {
+            try { return call(); }
+            catch (System.Exception e) { Debug.LogWarning("[Ironhorse] Play review: " + e.Message); return default(T); }
+        }
+
         /// <summary>The game's page in the Play Store app; false when nothing takes market:// links (no Play Store).</summary>
         static bool OpenPlayStoreApp()
         {
