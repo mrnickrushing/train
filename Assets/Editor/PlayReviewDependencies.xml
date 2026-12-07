@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Google Play's in-app review sheet (UIRoot.Rate.cs asks for it after the level-ups at 6, 12 and 20).
+     The External Dependency Manager (bundled with the AdMob plugin) adds it to the Gradle build. -->
+<dependencies>
+  <androidPackages>
+    <androidPackage spec="com.google.android.play:review:2.0.2">
+      <repositories>
+        <repository>https://maven.google.com</repository>
+      </repositories>
+    </androidPackage>
+  </androidPackages>
+</dependencies>
