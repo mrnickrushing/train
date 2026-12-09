@@ -1,0 +1,9 @@
+name = "ironhorse-stats"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ironhorse-stats"
+database_id = "596c5f86-aa7b-4089-a865-99d4024fc4f8"

@@ -422,6 +422,8 @@ namespace Ironhorse.Core
         public List<string> tipsSeen = new List<string>();
         /// <summary>Graphics: 0 = automatic (battery saver on phones with little memory), 1 = full detail, 2 = battery saver.</summary>
         public int graphics;
+        /// <summary>Send anonymous play statistics (sessions, levels, guide steps, purchases). Settings can turn it off.</summary>
+        public bool shareStats = true;
     }
 
     public static class ResourceListExt

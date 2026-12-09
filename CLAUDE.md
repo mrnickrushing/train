@@ -196,6 +196,14 @@ removes AdMob's advertising-ID permissions (non-personalised adverts only; Play'
 Android branches: RevenueCat `goog_` key, AdMob Android units, `Reminders` (channel + permission), `Haptics`
 (performHapticFeedback), back button (`UIRoot.Back`: top popup's Close, else the window), Apple-only rows hidden.
 
+## Play statistics (Ridership)
+
+Anonymous play statistics go to the Cloudflare Worker `ironhorse-stats` (D1 `ironhorse-stats`): sessions, play time,
+levels, guide goals, purchases, adverts, charters. Rules and queue in `Core/Ridership.cs`, sending in
+`Game/Platform/Ridership.cs`, Settings switch "Share play statistics" (`settings.shareStats`), wiped by "Delete
+account and data". `python3 Tools/ridership/report.py` answers "how many are playing"; see `Tools/ridership/README.md`.
+New events: add the name to `EVENT_NAMES` in `Tools/ridership/worker.js` (and redeploy) or the server drops them.
+
 ## Deep links
 
 `ironhorse://christmas[/advent|wishes|market]` and `ironhorse://shop` (`UI/UIRoot.Links.cs`, scheme registered in

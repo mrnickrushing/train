@@ -15,6 +15,8 @@ namespace Ironhorse.Core
     public sealed partial class GameSession
     {
         public event Action<string> PurchaseGranted;
+        /// <summary>A watched advert paid its reward.</summary>
+        public event Action<AdReward> AdRewarded;
 
         void RepairMonetization()
         {
@@ -355,6 +357,7 @@ namespace Ironhorse.Core
                     break;
             }
             State.adCounts.Change(r.ToString(), 1);
+            AdRewarded?.Invoke(r);
             RaiseChanged();
             return ActionResult.Success(msg);
         }
