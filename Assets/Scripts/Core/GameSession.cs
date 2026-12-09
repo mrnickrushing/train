@@ -44,6 +44,8 @@ namespace Ironhorse.Core
         public event Action<BuildingState> BuildingFinished;
         public event Action<BuildingState> ProductionFinished;
         public event Action<ContractState> ContractCompleted;
+        /// <summary>A goal's reward was claimed (its id: g1-g5 are the first-launch guide).</summary>
+        public event Action<string> GoalClaimed;
         /// <summary>A locomotive joined the fleet (bought, assembled from blueprints, or from a purchase).</summary>
         public event Action<TrainState> LocomotiveAdded;
         void RaiseLocomotiveAdded(TrainState t) { LocomotiveAdded?.Invoke(t); }
@@ -354,6 +356,7 @@ namespace Ironhorse.Core
             EarnCoins(g.RewardCoins);
             State.nuggets += g.RewardNuggets;
             AddXp(g.RewardXp);
+            GoalClaimed?.Invoke(g.Id);
             RaiseChanged();
             return ActionResult.Success("Goal complete: +" + g.RewardCoins + " coins");
         }

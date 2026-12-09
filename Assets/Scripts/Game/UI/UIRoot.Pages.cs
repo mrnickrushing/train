@@ -334,6 +334,8 @@ namespace Ironhorse.Game
             acts.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = true;
             Big(acts.transform, "Restore purchases", UIKit.WoodLight, () => Store.Current.Restore(n => Toast(n > 0 ? "Restored " + n + " purchase(s)" : "Nothing to restore", true)), -1, 84, true, 32);
             Big(acts.transform, "Save now", UIKit.Green, () => { GameRoot.Instance.Save(); Toast("Game saved", true); }, -1, 84, true, 32);
+            T(list, "Privacy", 34, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
+            Toggle(list, "Share play statistics", "Anonymous: sessions, levels, purchases. No name or account.", set.shareStats, () => Ridership.SetSharing(!set.shareStats));
             if (Debug.isDebugBuild)
             {
                 T(list, "Developer tools", 34, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);

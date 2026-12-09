@@ -109,6 +109,7 @@ namespace Ironhorse.Game
             bool fresh = state == null;
             if (fresh) state = GameSession.NewGame(Clock.Now, Environment.TickCount);
             G.Session = new GameSession(state, Clock);
+            Ridership.Attach(G.Session, fresh);
             QualitySetup.SetLite(QualitySetup.WantsLite(state.settings));
             ReadTimeZone();
             AudioManager.MusicOn = state.settings.music;
