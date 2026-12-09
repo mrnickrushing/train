@@ -1,21 +1,20 @@
 # App Store listing (en-US)
 
-What's live in App Store Connect for Ironhorse Frontier (app 6830036020, version 1.0).
-`store/site/` holds the privacy policy and support pages, ready to host (e.g. GitHub Pages);
-their URLs still need to go into App Store Connect.
+What's live in App Store Connect for Ironhorse Frontier (app 6830036020), as of version 1.4 (checked 2026-12-09).
+`store/site/` holds the privacy policy and support pages (hosted on GitHub Pages: mrnickrushing.github.io/train).
+The listing rewrite planned for the January update is in `store/january-update.md`.
 
-- **Name:** Ironhorse Frontier
-- **Subtitle:** Steam trains & frontier towns
+- **Name:** Ironhorse Frontier: Train Game
+- **Subtitle:** Wild West railroad tycoon sim
 - **Category:** Games (Simulation, Strategy)
 - **Copyright:** 2026 Rushing Technologies
 - **Keywords:** train,railroad,tycoon,steam,locomotive,railway,station,western,frontier,builder,simulation,town
-- **Promotional text:** Lay track across the Wild West, run steam trains to mines, ranches and logging camps, and grow a dusty railhead into a booming frontier town.
+- **Promotional text:** Christmas on the Frontier: snow, Santa's sleigh, an advent calendar and the 25-tier Christmas Pass. Until December 26!
+- **Google Play:** title "Ironhorse Frontier", short description "Run steam trains across the Old West and grow a frontier railroad town.", full description as below (with the older opening "Ride the iron horse into the Old West.").
 
 ## Description
 
-Ride the iron horse into the Old West.
-
-Ironhorse Frontier puts you in charge of a young railroad in a wild, beautiful valley. Send steam locomotives out to the mines, ranches, farms and logging camps, haul their goods home, and turn a dusty railhead into a booming frontier town.
+Run your own Wild West railroad in this train tycoon game. Send steam locomotives out to mines, ranches and logging camps, haul their goods home, and turn a dusty railhead into a booming frontier town.
 
 RUN A REAL RAILROAD
 • Dispatch your trains to outposts across the territory and watch them steam through canyons, forests and over trestles
@@ -40,4 +39,5 @@ Ironhorse Frontier is free to play. Optional in-app purchases are available.
 ## Screenshots
 
 Five per device (town, trains, contract board, depot, night), uploaded to App Store Connect for
-iPhone 6.9" (2868×1320) and iPad 13" (2752×2064). Render them with `Tools/store-shot.cs` in Play mode.
+iPhone 6.9" (2868×1320) and iPad 13" (2752×2064). Render them with `Tools/store-shot.cs` in Play mode
+(`__HUD__` false for a world-only shot, then `Tools/store-caption.py` for the headline band).
