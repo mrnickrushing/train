@@ -504,6 +504,8 @@ workflows:
       - name: Download the exported Xcode project
         script: |
           set -euo pipefail
+          exec > >(tee /tmp/xcodebuild_download.log) 2>&1      # kept with the build's artifacts
+          set -x
           curl -fL --retry 3 -o /tmp/ios-xcode.zip "https://github.com/mrnickrushing/reelempire/releases/download/ios-latest/ios-xcode.zip"
           curl -fL --retry 3 -o /tmp/ios-export.json "https://github.com/mrnickrushing/reelempire/releases/download/ios-latest/ios-export.json"
           rm -rf ios && unzip -q /tmp/ios-xcode.zip -d .
