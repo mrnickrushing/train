@@ -505,7 +505,12 @@ workflows:
         script: |
           set -euo pipefail
           curl -fL --retry 3 -o /tmp/ios-xcode.zip "https://github.com/mrnickrushing/reelempire/releases/download/ios-latest/ios-xcode.zip"
+          curl -fL --retry 3 -o /tmp/ios-export.json "https://github.com/mrnickrushing/reelempire/releases/download/ios-latest/ios-export.json"
           rm -rf ios && unzip -q /tmp/ios-xcode.zip -d .
+          # Signs only an export traced to a commit on reelempire's main, whole, of the stamped version. Start the build
+          # with EXPECT_COMMIT=<sha> (cm-start ... EXPECT_COMMIT=<sha>) to pin the exact commit Tools/ios-export.sh printed.
+          curl -fL --retry 3 -o /tmp/check-export.py "https://raw.githubusercontent.com/mrnickrushing/reelempire/main/.eas/check-export.py"
+          python3 /tmp/check-export.py /tmp/ios-xcode.zip /tmp/ios-export.json .
       - name: Build number after the latest one on App Store Connect
         script: |
           set -euo pipefail
