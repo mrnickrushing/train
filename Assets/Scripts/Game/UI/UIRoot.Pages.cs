@@ -346,6 +346,7 @@ namespace Ironhorse.Game
             }
             T(list, "Enjoying the game?", 34, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
             Big(list, "Rate Ironhorse Frontier on " + StoreWord, BBlue, RateNow, -1, 84, true, 32);
+            Tag(Big(list, "Tell a friend about the game", UIKit.Green, ShareNow, -1, 84, true, 32).gameObject, "settings.share");
             T(list, "Danger zone", 34, BBad, TextAnchor.MiddleLeft, false, UIKit.Heading);
             Big(list, "Start a new railroad (erase save)", UIKit.Red, ConfirmReset, -1, 80, true, 32);
             Tag(Big(list, "Delete account and data", UIKit.Red, ConfirmDeleteAccount, -1, 80, true, 32).gameObject, "settings.delete");
