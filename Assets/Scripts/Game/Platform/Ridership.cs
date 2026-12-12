@@ -105,6 +105,25 @@ namespace Ironhorse.Game
             if (_driver != null) _driver.StartCoroutine(SendForget());
         }
 
+        /// <summary>"Delete account and data" for a player signed in with Apple: the server uses Apple's one-time
+        /// authorization code to take the game off their Apple ID. after(true) when Apple confirmed it.</summary>
+        public static void EndAppleSignIn(string authorization, Action<bool> after)
+        {
+            if (_driver == null || string.IsNullOrEmpty(authorization)) { after(false); return; }
+            _driver.StartCoroutine(SendAppleSignout(authorization, after));
+        }
+
+        [Serializable] sealed class SignoutBody { public string authorization; }
+
+        static IEnumerator SendAppleSignout(string authorization, Action<bool> after)
+        {
+            using (var req = Post("/v1/apple-signout", JsonUtility.ToJson(new SignoutBody { authorization = authorization })))
+            {
+                yield return req.SendWebRequest();
+                after(req.result == UnityWebRequest.Result.Success && req.responseCode == 200);
+            }
+        }
+
         static string Player
         {
             get
@@ -174,7 +193,8 @@ namespace Ironhorse.Game
             using (var req = Post("/v1/forget", "{\"player\":\"" + hash + "\"}"))
             {
                 yield return req.SendWebRequest();
-                if (req.result == UnityWebRequest.Result.Success) { PlayerPrefs.DeleteKey(ForgetKey); PlayerPrefs.Save(); }
+                // Only the deletion this request was for is ticked off: a newer one asked meanwhile stays owed.
+                if (req.result == UnityWebRequest.Result.Success && PlayerPrefs.GetString(ForgetKey, "") == hash) { PlayerPrefs.DeleteKey(ForgetKey); PlayerPrefs.Save(); }
             }
         }
 

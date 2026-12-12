@@ -150,7 +150,18 @@ namespace Ironhorse.Game
                 Flex(panel.transform);
                 var row = HBox(panel.transform, 24, 0, TextAnchor.MiddleCenter, -1, 100);
                 Big(row.transform, "Keep my account", UIKit.Green, () => CloseWindow(), 420, 96, true, 40);
-                Big(row.transform, "Delete everything", UIKit.Red, () => { CloseWindow(); AppleAccount.SignOut(); Ridership.Forget(); GameRoot.Instance.ResetGame(); }, 420, 96, true, 40);
+                Big(row.transform, "Delete everything", UIKit.Red, () =>
+                {
+                    CloseWindow();
+                    // Signed in with Apple: the server revokes it with Apple (the answer arrives after the reset).
+                    bool apple = AppleAccount.SignedIn;
+                    if (apple) AppleAccount.FreshCode(code => Ridership.EndAppleSignIn(code, ended =>
+                    {
+                        // The scene has been reloaded by now: speak through the interface that exists, not this one.
+                        if (!ended && Instance != null) Instance.Toast("To also remove the game from your Apple ID: iPhone Settings › your name › Sign in with Apple", false);
+                    }));
+                    AppleAccount.SignOut(); Ridership.Forget(); GameRoot.Instance.ResetGame();
+                }, 420, 96, true, 40);
             }, 1400, 720);
         }
 

@@ -60,6 +60,26 @@ namespace Ironhorse.Game
             });
         }
 
+        /// <summary>For "Delete account and data": a one-time authorization code from the Apple ID signed in here
+        /// (Apple's quick sign-in), for the server to revoke Sign in with Apple. code(null) when there is none.</summary>
+        public static void FreshCode(Action<string> code)
+        {
+#if UNITY_IOS
+            if (_auth != null && SignedIn)
+            {
+                string expected = UserId;
+                _auth.QuickLogin(c =>
+                {
+                    var a = c as IAppleIDCredential;
+                    code(a != null && a.User == expected && a.AuthorizationCode != null && a.AuthorizationCode.Length > 0
+                        ? System.Text.Encoding.UTF8.GetString(a.AuthorizationCode) : null);
+                }, e => code(null));
+                return;
+            }
+#endif
+            code(null);
+        }
+
         public static void SignOut()
         {
             PlayerPrefs.DeleteKey(UserKey);

@@ -3,6 +3,10 @@
 //   POST /v1/plays   {"player": hex64, "os": "ios"|"android", "version": "1.4.1", "test": 0|1,
 //                     "events": [{"name": "level.up", "at": 1765300000, "level": 7, "minutes": 3.5, "detail": "g2"}]}
 //   POST /v1/forget  {"player": hex64}   removes everything sent under that id ("Delete account and data")
+//   POST /v1/apple-signout  {"authorization": "<code>"}   "Delete account and data" for a player signed in with Apple:
+//        trades the one-time authorization code with Apple and revokes the result, so the game leaves the player's
+//        Apple ID. Secrets: SIGNIN_TEAM, SIGNIN_KEY, SIGNIN_PEM (a Sign in with Apple key for
+//        com.rushingtech.ironhorsefrontier). {done: true} or {done: false, why}.
 //
 // Every field is checked and anything unexpected is dropped, so a bad copy of the game can't fill the
 // database with junk. Rows older than 400 days are deleted now and then while events come in (`prune`):
@@ -73,6 +77,47 @@ async function forget(request, env) {
   return reply(200, { removed: r.meta?.changes ?? 0 });
 }
 
+const GAME = "com.rushingtech.ironhorsefrontier";
+
+async function appleSignout(request, env) {
+  const body = await readJson(request);
+  const code = body && typeof body.authorization === "string" ? body.authorization.trim() : "";
+  if (code.length < 8 || code.length > 1024) return reply(400, { done: false, why: "bad request" });
+  if (!env.SIGNIN_TEAM || !env.SIGNIN_KEY || !env.SIGNIN_PEM) return reply(503, { done: false, why: "not configured" });
+  let jwt;
+  try { jwt = await signedAs(env); } catch { return reply(503, { done: false, why: "not configured" }); }
+  const call = (endpoint, more) => fetch("https://appleid.apple.com/auth/" + endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(Object.assign({ client_id: GAME, client_secret: jwt }, more)),
+  });
+  try {
+    const token = await call("token", { grant_type: "authorization_code", code });
+    if (!token.ok) return reply(502, { done: false, why: "code refused" });
+    const refresh = (await token.json()).refresh_token;
+    if (!refresh) return reply(502, { done: false, why: "no token" });
+    const out = await call("revoke", { token: refresh, token_type_hint: "refresh_token" });
+    return out.ok ? reply(200, { done: true }) : reply(502, { done: false, why: "revoke refused" });
+  } catch {
+    return reply(502, { done: false, why: "apple unreachable" });
+  }
+}
+
+// What Apple accepts in place of a password: {iss: team, sub: bundle id} signed ES256 by the key, good for minutes.
+async function signedAs(env) {
+  const b64 = input => {
+    const bytes = typeof input === "string" ? new TextEncoder().encode(input) : new Uint8Array(input);
+    let bin = ""; for (const b of bytes) bin += String.fromCharCode(b);
+    return btoa(bin).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+  };
+  const raw = atob(env.SIGNIN_PEM.replace(/-----(BEGIN|END) PRIVATE KEY-----/g, "").replace(/[\r\n ]/g, ""));
+  const der = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) der[i] = raw.charCodeAt(i);
+  const key = await crypto.subtle.importKey("pkcs8", der, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const t = Math.floor(Date.now() / 1000);
+  const text = b64(JSON.stringify({ kid: env.SIGNIN_KEY, alg: "ES256" })) + "." + b64(JSON.stringify({ iss: env.SIGNIN_TEAM, sub: GAME, aud: "https://appleid.apple.com", iat: t, exp: t + 180 }));
+  return text + "." + b64(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(text)));
+}
+
 async function prune(env) {
   const cutoff = Math.floor(Date.now() / 1000) - KEEP_DAYS * 86400;
   await env.DB.prepare("DELETE FROM plays WHERE at < ?").bind(cutoff).run();
@@ -86,6 +131,7 @@ export default {
       return plays(request, env);
     }
     if (request.method === "POST" && pathname === "/v1/forget") return forget(request, env);
+    if (request.method === "POST" && pathname === "/v1/apple-signout") return appleSignout(request, env);
     if (request.method === "GET" && pathname === "/") return reply(200, { service: "ironhorse-stats" });
     return reply(404, { error: "not found" });
   },
