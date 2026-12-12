@@ -27,7 +27,8 @@ namespace Ironhorse.Game
             foreach (var id in PlayerPrefs.GetString(ReportedKey, "").Split(',')) if (id.Length > 0) _reported.Add(id);
             Social.localUser.Authenticate(ok =>
             {
-                if (!ok) { Debug.Log("[GameCenter] not signed in"); return; }
+                // A refused or cancelled sign-in leaves the door open: the next Start (the SIGN IN row) asks again.
+                if (!ok) { _started = false; Debug.Log("[GameCenter] not signed in"); return; }
 #if UNITY_IOS || UNITY_STANDALONE_OSX // the GameCenter namespace only exists on Apple platforms
                 UnityEngine.SocialPlatforms.GameCenter.GameCenterPlatform.ShowDefaultAchievementCompletionBanner(true);
 #endif
