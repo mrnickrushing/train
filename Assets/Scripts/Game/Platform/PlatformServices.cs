@@ -11,6 +11,7 @@ namespace Ironhorse.Game
         {
             Reminders.Clear();
             AppleAccount.Start();
+            GoogleLink.Start();
             GameCenter.Start();
             G.Session.TrainDeparted += _ => Reminders.AskOnce();
             G.Session.LeveledUp += _ => GameCenter.Sync();
@@ -20,6 +21,7 @@ namespace Ironhorse.Game
         void Update()
         {
             AppleAccount.Update();
+            GoogleLink.Pump();
             _syncTimer -= Time.unscaledDeltaTime;
             if (_syncTimer <= 0) { _syncTimer = 60f; GameCenter.Sync(); } // dispatches, coins, chapters
         }

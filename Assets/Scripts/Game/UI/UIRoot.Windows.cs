@@ -131,6 +131,17 @@ namespace Ironhorse.Game
             if (o != null) o.enabled = false;
         }
 
+        /// <summary>
+        /// "Sign in with Google" as Google's branding asks for it on a light surface: white, dark text, mixed case.
+        /// (No logo: the game ships no Google artwork.)
+        /// </summary>
+        void GoogleSignInButton(Transform parent, Action onClick)
+        {
+            var b = UIKit.Btn(parent, "Sign in with Google", Color.white, onClick, 26, -1, 72);
+            var t = b.GetComponentInChildren<Text>();
+            if (t != null) { t.color = new Color(0.12f, 0.12f, 0.12f); t.fontSize = 30; }
+        }
+
         /// <summary>Account deletion (App Store guideline 5.1.1(v)): ends the Sign in with Apple link, unlinks purchases
         /// from it and erases the railroad. The game keeps no data on a server, so nothing else remains.</summary>
         void ConfirmDeleteAccount()
@@ -142,7 +153,7 @@ namespace Ironhorse.Game
                 Stack(panel.gameObject, 18, new RectOffset(30, 30, 30, 30), TextAnchor.MiddleCenter);
                 T(panel.transform, "Delete your account and data?", 56, BBad, TextAnchor.MiddleCenter, true);
                 bool android = Application.platform == RuntimePlatform.Android;
-                T(panel.transform, (android ? "This erases your railroad, coins and nuggets on this device. "
+                T(panel.transform, (android ? (GoogleLink.SignedIn ? "This signs you out of Sign in with Google, unlinks your purchases from your Google Account and erases your railroad, coins and nuggets on this device. " : "This erases your railroad, coins and nuggets on this device. ")
                     : "This signs you out of Sign in with Apple, unlinks your purchases from your Apple ID and erases your railroad, coins and nuggets on this device. ")
                     + "The anonymous play statistics sent from this device are deleted too. One-time purchases such as the Big Tender come back with Restore purchases. This cannot be undone.", 32, Color.white, TextAnchor.MiddleCenter, false, UIKit.Heading);
                 if (!android)
@@ -160,7 +171,9 @@ namespace Ironhorse.Game
                         // The scene has been reloaded by now: speak through the interface that exists, not this one.
                         if (!ended && Instance != null) Instance.Toast("To also remove the game from your Apple ID: iPhone Settings › your name › Sign in with Apple", false);
                     }));
-                    AppleAccount.SignOut(); Ridership.Forget(); GameRoot.Instance.ResetGame();
+                    // One sign-out, so the store is told once: Google's when that is the account here, Apple's otherwise.
+                    if (GoogleLink.SignedIn) GoogleLink.SignOut(); else AppleAccount.SignOut();
+                    Ridership.Forget(); GameRoot.Instance.ResetGame();
                 }, 420, 96, true, 40);
             }, 1400, 720);
         }

@@ -319,6 +319,20 @@ namespace Ironhorse.Game
                 T(list, "Signed in with Apple" + (AppleAccount.DisplayName.Length > 0 ? " as " + AppleAccount.DisplayName : "") + ". Purchases follow your Apple ID to any device.", 30, Color.white, TextAnchor.MiddleLeft, false, UIKit.Heading);
                 Big(list, "Sign out", UIKit.WoodLight, () => { AppleAccount.SignOut(); Toast("Signed out", true); RebuildWindow(); }, -1, 84, true, 34);
             }
+            else if (GoogleLink.SignedIn)
+            {
+                T(list, "Signed in with Google. Purchases follow your Google Account to any device.", 30, Color.white, TextAnchor.MiddleLeft, false, UIKit.Heading);
+                Big(list, "Sign out", UIKit.WoodLight, () => { GoogleLink.SignOut(); Toast("Signed out", true); RebuildWindow(); }, -1, 84, true, 34);
+            }
+            else if (GoogleLink.Offered)
+            {
+                GoogleSignInButton(list, () => GoogleLink.SignIn((ok, err) =>
+                {
+                    if (ok) { Toast("Signed in with Google", true); RebuildWindow(); }
+                    else if (err != null) Toast(err, true);
+                }));
+                T(list, "Optional. Keeps your purchases with your Google Account on every device.", 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
+            }
             else if (Application.platform == RuntimePlatform.Android)
                 T(list, "Purchases are kept with the Google account that made them. Restore them on any device signed in to it.", 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
             else
