@@ -229,3 +229,10 @@ trip takes 25 of it, and less with each durability upgrade bought for coins on t
 itself, 0 to 100 in 12 hours (`Balance.WearMendSeconds`, read through `WearOf`). `ConditionRow` shows "Durability
 58 / 100", what a trip takes, and the button that fits. Wrenches (`State.wrenches`, three to start): one per level
 gained, 10 nuggets, or one per watched advert (`AdReward.Wrench`, five a day), offered when the toolbox is empty.
+
+- **Sign in with Google (Android, optional)**: `Platform/GoogleLink.cs` + `Plugins/Android/GoogleIdBridge.java`
+  (Credential Manager; libraries in `Editor/IronhorseGoogleIdDependencies.xml`). It only ties purchases to the
+  Google account (`Store.Identify("google-" + sub)`); nothing goes to a server. `ServerClientId` is the OAuth web
+  client of Google Cloud project `rushingtech-ironhorse` (two Android clients there: upload key and Play signing).
+  Delete account also signs out of it. The stats worker's `/v1/apple-signout` revokes Sign in with Apple on delete
+  once its secrets `SIGNIN_TEAM`, `SIGNIN_KEY`, `SIGNIN_PEM` are set.
