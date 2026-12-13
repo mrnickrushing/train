@@ -671,8 +671,7 @@ namespace Ironhorse.Game
             {
                 var top = _popupLayer.GetChild(i);
                 if (!top.gameObject.activeInHierarchy) continue;
-                PressClose(top);
-                return;
+                if (PressClose(top)) return;   // a banner or a card with no way out doesn't hold back the rest
             }
             if (_window != null) { if (!PressClose(_window.transform)) CloseWindow(); return; }
             ConfirmLeaveRailroad();

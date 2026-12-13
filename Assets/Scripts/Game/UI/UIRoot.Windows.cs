@@ -203,8 +203,7 @@ namespace Ironhorse.Game
             {
                 using (var unity = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
                 using (var act = unity.GetStatic<AndroidJavaObject>("currentActivity"))
-                    act.Call<bool>("moveTaskToBack", true);
-                return;
+                    if (act.Call<bool>("moveTaskToBack", true)) return;
             }
             catch (System.Exception e) { Debug.LogWarning("leave: " + e.Message); }
 #endif
