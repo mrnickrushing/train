@@ -1,6 +1,6 @@
 {
   "name": "ironhorse-frontier",
-  "version": "1.3.0",
+  "version": "1.4.1",
   "private": true,
   "description": "Ironhorse Frontier is a Unity game. This file only exists so Expo Build (EAS) can sign and upload the iOS app; there are no npm dependencies.",
   "devDependencies": {
