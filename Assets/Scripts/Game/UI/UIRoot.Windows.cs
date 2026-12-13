@@ -178,6 +178,39 @@ namespace Ironhorse.Game
             }, 1400, 720);
         }
 
+        /// <summary>Back with nothing open: ask first, so a stray press doesn't drop the player out of the game. Leaving sends
+        /// the game behind the home screen (Android's own back would close it); the pause saves the railroad.</summary>
+        void ConfirmLeaveRailroad()
+        {
+            ShowBoard("Leave the railroad?", (body, right) =>
+            {
+                var panel = Box(body, BCardDeep, -1, -1, "Panel");
+                UIKit.Stretch(panel.gameObject);
+                Stack(panel.gameObject, 18, new RectOffset(30, 30, 30, 30), TextAnchor.MiddleCenter);
+                T(panel.transform, "Heading home?", 56, Color.white, TextAnchor.MiddleCenter, true);
+                T(panel.transform, "Your trains keep earning while you're away, and everything is saved.", 34, Color.white, TextAnchor.MiddleCenter, false, UIKit.Heading);
+                Flex(panel.transform);
+                var row = HBox(panel.transform, 24, 0, TextAnchor.MiddleCenter, -1, 100);
+                Big(row.transform, "Keep playing", UIKit.Green, () => CloseWindow(), 380, 96, true, 40);
+                Big(row.transform, "Leave", UIKit.Red, () => { CloseWindow(); HeadForTheRoundhouse(); }, 380, 96, true, 40);
+            }, 1200, 560);
+        }
+
+        static void HeadForTheRoundhouse()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            try
+            {
+                using (var unity = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+                using (var act = unity.GetStatic<AndroidJavaObject>("currentActivity"))
+                    act.Call<bool>("moveTaskToBack", true);
+                return;
+            }
+            catch (System.Exception e) { Debug.LogWarning("leave: " + e.Message); }
+#endif
+            Application.Quit();
+        }
+
         void ConfirmReset()
         {
             ShowBoard("Are you sure?", (body, right) =>

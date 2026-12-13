@@ -109,7 +109,8 @@ namespace Ironhorse.Game
 
         void Update()
         {
-            // Android's back button (Escape on a keyboard): closes the top popup, then the open window.
+            // Android's back button (Escape on a keyboard): closes the top popup, then the open window, then asks before
+            // leaving. Keep androidPredictiveBackSupport at 0: with it on, Android 13+ closes the game before Unity sees back.
             if (Input.GetKeyDown(KeyCode.Escape)) Back();
             bool wasDirty = _dirty;
             if (_dirty)
@@ -673,13 +674,20 @@ namespace Ironhorse.Game
                 PressClose(top);
                 return;
             }
-            if (_window != null && !PressClose(_window.transform)) CloseWindow();
+            if (_window != null) { if (!PressClose(_window.transform)) CloseWindow(); return; }
+            ConfirmLeaveRailroad();
         }
+
+        /// <summary>What a popup's way out is called, safest first: the kit's close button, then the X and "later"
+        /// buttons the cards build with Big (named "Button " + their text).</summary>
+        static readonly string[] WaysOut = { "Close", "Button X", "Button Later", "Button Not now", "Button Maybe later", "Button No thanks", "Button Keep playing", "Button Cancel", "Button Back", "Button OK" };
 
         static bool PressClose(Transform root)
         {
-            foreach (var b in root.GetComponentsInChildren<Button>())
-                if (b.name == "Close" && b.interactable) { b.onClick.Invoke(); return true; }
+            var buttons = root.GetComponentsInChildren<Button>();
+            foreach (string way in WaysOut)
+                foreach (var b in buttons)
+                    if (b.name == way && b.interactable) { b.onClick.Invoke(); return true; }
             var dim = root.GetComponent<Button>();
             if (dim != null && dim.interactable) { dim.onClick.Invoke(); return true; }
             return false;
