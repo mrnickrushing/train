@@ -674,7 +674,7 @@ namespace Ironhorse.Game
                 if (PressClose(top)) return;   // a banner or a card with no way out doesn't hold back the rest
             }
             if (_window != null) { if (!PressClose(_window.transform)) CloseWindow(); return; }
-            ConfirmLeaveRailroad();
+            if (Application.platform == RuntimePlatform.Android || Application.isEditor) ConfirmLeaveRailroad();   // iOS apps never quit themselves
         }
 
         /// <summary>What a popup's way out is called, safest first: the kit's close button, then the X and "later"
