@@ -126,7 +126,8 @@ Track it: Instagram insights per Reel (reach, link taps) against App Store page 
 1. Dec 27 (no review): swap the promotional text to the evergreen one above.
 2. Render 8 + 8 screenshots (iPhone 6.9", iPad 13") and the Play set; record preview footage.
 3. Version page: subtitle, keywords, promotional text, description opening, screenshots, preview video.
-4. Play: title, short and full description, screenshots, YouTube video.
+4. Play: ~~title, short and full description, screenshots~~ done early on 2026-12-13 (`store/play/`, seven shots rendered from a
+   balance-simulator save; captions and text fact-checked against the code). Still to do: the YouTube video.
 5. In-app event if the update has one.
 6. Reels week -1 starts the week before release.
 7. Two weeks after release: compare impressions → page views → downloads with the Nov 8 - Dec 7 numbers above.
