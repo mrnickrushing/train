@@ -27,6 +27,11 @@ namespace Ironhorse.EditorTools
             caps.AddGameCenter();
             caps.AddSignInWithAppleWithCompatibility();
             caps.WriteToFile();
+            // Sign in with Google's window (Plugins/iOS/IronhorseGoogleDoor.mm) is compiled into UnityFramework: link
+            // AuthenticationServices there too.
+            proj.ReadFromFile(projPath);
+            proj.AddFrameworkToProject(proj.GetUnityFrameworkTargetGuid(), "AuthenticationServices.framework", true);
+            proj.WriteToFile(projPath);
         }
 
         /// <summary>The game asks for notification permission after the first dispatch, not at launch.</summary>

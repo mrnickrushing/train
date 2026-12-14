@@ -230,6 +230,15 @@ itself, 0 to 100 in 12 hours (`Balance.WearMendSeconds`, read through `WearOf`).
 58 / 100", what a trip takes, and the button that fits. Wrenches (`State.wrenches`, three to start): one per level
 gained, 10 nuggets, or one per watched advert (`AdReward.Wrench`, five a day), offered when the toolbox is empty.
 
+- **Both sign-ins on iPhone and Android** (one at a time; purchases follow whichever is linked). Apple on Android:
+  `AppleAccount` opens Apple's page for the Services ID `com.rushingtech.ironhorsefrontier.signin` with state/nonce
+  hashed from a key kept in PlayerPrefs `apple.mailkey`; the stats worker's `/v1/apple-mail` checks the token and holds
+  it ten minutes (D1 `apple_mail`, migration `Tools/ridership/migrations/0001_apple_mail.sql`), the browser comes back
+  through `ironhorse://apple-mail` (`UIRoot.Links`), and `Ridership.PickUpAppleMail` takes it from
+  `/v1/apple-mail/pickup`. Deleting an Android Apple sign-in can't revoke it: the game points to account.apple.com.
+  Google on iPhone: `GoogleLink.PhoneClientId` (iOS OAuth client), `Plugins/iOS/IronhorseGoogleDoor.mm`
+  (ASWebAuthenticationSession, framework linked by `IosCapabilities`), PKCE code traded in `GoogleLink.PumpDoor`.
+  Worker tests: `node --test` in `Tools/ridership`.
 - **Sign in with Google (Android, optional)**: `Platform/GoogleLink.cs` + `Plugins/Android/GoogleIdBridge.java`
   (Credential Manager; libraries in `Editor/IronhorseGoogleIdDependencies.xml`). It only ties purchases to the
   Google account (`Store.Identify("google-" + sub)`); nothing goes to a server. `ServerClientId` is the OAuth web

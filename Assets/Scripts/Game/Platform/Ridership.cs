@@ -114,6 +114,77 @@ namespace Ironhorse.Game
         }
 
         [Serializable] sealed class SignoutBody { public string authorization; }
+        [Serializable] sealed class MailBody { public string key; }
+        [Serializable] sealed class Mail { public string token; public string given; public string refresh; }
+        [Serializable] sealed class WebSignoutBody { public string refresh; }
+
+        /// <summary>"Delete account and data" for a player who signed in with Apple on Android: the worker ends the
+        /// sign-in with the refresh token Apple gave for the web sign-in. after(true) when Apple confirmed it.</summary>
+        public static void EndAppleWebSignIn(string refresh, Action<bool> after)
+        {
+            if (string.IsNullOrEmpty(refresh)) { after(false); return; }
+            // Owed until Apple confirms: offline, or the game closed first, it is sent again at the next launch. Each
+            // owed one is kept (a line each), so deleting twice before the first goes through loses neither.
+            string owed = PlayerPrefs.GetString(WebRevokeKey, "");
+            if (("\n" + owed + "\n").IndexOf("\n" + refresh + "\n", StringComparison.Ordinal) < 0)
+                PlayerPrefs.SetString(WebRevokeKey, owed.Length > 0 ? owed + "\n" + refresh : refresh);
+            PlayerPrefs.Save();
+            if (_driver == null) { after(false); return; }
+            _driver.StartCoroutine(SendWebSignout(after));
+        }
+
+        const string WebRevokeKey = "ih_apple_web_revoke";
+
+        static bool _revoking;
+
+        static IEnumerator SendWebSignout(Action<bool> after)
+        {
+            if (_revoking) { after?.Invoke(false); yield break; }     // the run under way sends every owed one
+            _revoking = true;
+            bool all = true;
+            foreach (string refresh in PlayerPrefs.GetString(WebRevokeKey, "").Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                using (var req = Post("/v1/apple-signout", JsonUtility.ToJson(new WebSignoutBody { refresh = refresh })))
+                {
+                    yield return req.SendWebRequest();
+                    bool ended = req.result == UnityWebRequest.Result.Success && req.responseCode == 200;
+                    // 400 is a token Apple's side can't use: retrying it forever would do nothing.
+                    if (ended || req.responseCode == 400)
+                    {
+                        var left = new System.Collections.Generic.List<string>(PlayerPrefs.GetString(WebRevokeKey, "").Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries));
+                        left.Remove(refresh);
+                        if (left.Count > 0) PlayerPrefs.SetString(WebRevokeKey, string.Join("\n", left)); else PlayerPrefs.DeleteKey(WebRevokeKey);
+                        PlayerPrefs.Save();
+                    }
+                    all &= ended;
+                }
+            }
+            _revoking = false;
+            after?.Invoke(all && PlayerPrefs.GetString(WebRevokeKey, "").Length == 0);
+        }
+
+        /// <summary>Sign in with Apple on Android: takes Apple's answer from the worker with the key only this phone
+        /// holds. done(identity token, first name, refresh token); token "" when nothing is waiting, null when the
+        /// server couldn't be asked (then the answer may still be there).</summary>
+        public static void PickUpAppleMail(string key, Action<string, string, string> done)
+        {
+            if (_driver == null) { done(null, null, null); return; }
+            _driver.StartCoroutine(SendPickUp(key, done));
+        }
+
+        static IEnumerator SendPickUp(string key, Action<string, string, string> done)
+        {
+            using (var req = Post("/v1/apple-mail/pickup", JsonUtility.ToJson(new MailBody { key = key })))
+            {
+                yield return req.SendWebRequest();
+                Mail mail = null;
+                if (req.result == UnityWebRequest.Result.Success && req.responseCode == 200)
+                    try { mail = JsonUtility.FromJson<Mail>(req.downloadHandler.text); } catch (Exception) { mail = null; }
+                if (req.responseCode == 404) done("", null, null);
+                else if (mail == null || string.IsNullOrEmpty(mail.token)) done(null, null, null);
+                else done(mail.token, mail.given, mail.refresh);
+            }
+        }
 
         static IEnumerator SendAppleSignout(string authorization, Action<bool> after)
         {
@@ -225,7 +296,7 @@ namespace Ironhorse.Game
             public float SendTimer = 15f;
             float _watchTimer = 1f;
 
-            void Start() { StartCoroutine(SendForget()); }
+            void Start() { StartCoroutine(SendForget()); StartCoroutine(SendWebSignout(null)); }
 
             void Update()
             {

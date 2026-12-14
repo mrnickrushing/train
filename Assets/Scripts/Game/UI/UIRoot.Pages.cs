@@ -324,25 +324,30 @@ namespace Ironhorse.Game
                 T(list, "Signed in with Google. Purchases follow your Google Account to any device.", 30, Color.white, TextAnchor.MiddleLeft, false, UIKit.Heading);
                 Big(list, "Sign out", UIKit.WoodLight, () => { GoogleLink.SignOut(); Toast("Signed out", true); RebuildWindow(); }, -1, 84, true, 34);
             }
-            else if (GoogleLink.Offered)
-            {
-                GoogleSignInButton(list, () => GoogleLink.SignIn((ok, err) =>
-                {
-                    if (ok) { Toast("Signed in with Google", true); RebuildWindow(); }
-                    else if (err != null) Toast(err, true);
-                }));
-                T(list, "Optional. Keeps your purchases with your Google Account on every device.", 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
-            }
-            else if (Application.platform == RuntimePlatform.Android)
-                T(list, "Purchases are kept with the Google account that made them. Restore them on any device signed in to it.", 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
             else
             {
-                AppleSignInButton(list, () => AppleAccount.SignIn((ok, err) =>
+                // Both, on every phone: the phone's own first. Either one carries purchases to iPhone and Android alike.
+                bool android = Application.platform == RuntimePlatform.Android;
+                for (int i = 0; i < 2; i++)
                 {
-                    if (ok) { Toast("Signed in with Apple", true); RebuildWindow(); }
-                    else if (err != null) Toast(err, true);
-                }));
-                T(list, "Optional. Keeps your purchases with your Apple ID on every device.", 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
+                    bool google = (i == 0) == android;
+                    if (google && GoogleLink.Offered)
+                        GoogleSignInButton(list, () => GoogleLink.SignIn((ok, err) =>
+                        {
+                            if (ok) { Toast("Signed in with Google", true); RebuildWindow(); }
+                            else if (err != null) Toast(err, true);
+                        }));
+                    else if (!google && AppleAccount.Supported)
+                        AppleSignInButton(list, () => AppleAccount.SignIn((ok, err) =>
+                        {
+                            if (ok) { Toast("Signed in with Apple", true); RebuildWindow(); }
+                            else if (err != null) Toast(err, true);
+                        }));
+                }
+                if (GoogleLink.Offered || AppleAccount.Supported)
+                    T(list, "Optional. Keeps your purchases with your Apple ID or Google Account on every device, iPhone or Android.", 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
+                else
+                    T(list, "Purchases are kept with the store account that made them. Use Restore purchases on a new device.", 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
             }
             var acts = HBox(list, 14, 0, TextAnchor.MiddleLeft, -1, 88);
             acts.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = true;

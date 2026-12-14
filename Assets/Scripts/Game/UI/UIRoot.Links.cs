@@ -4,7 +4,8 @@ namespace Ironhorse.Game
 {
     /// <summary>
     /// Deep links: ironhorse://christmas opens the Christmas board (the App Store in-app event card links here),
-    /// ironhorse://christmas/advent|wishes|market a tab of it, ironhorse://shop the shop. The scheme is registered
+    /// ironhorse://christmas/advent|wishes|market a tab of it, ironhorse://shop the shop, ironhorse://apple-mail the
+    /// browser coming back from Sign in with Apple on Android (AppleAccount). The scheme is registered
     /// for iOS and Android in ProjectSetup. Links wait in the welcome queue, so they open after the away card.
     /// </summary>
     public sealed partial class UIRoot
@@ -29,6 +30,9 @@ namespace Ironhorse.Game
                 case "christmas":
                     if (tab != "advent" && tab != "wishes" && tab != "market") tab = null;
                     _welcome.Enqueue(() => { if (S.State.settings.tutorialDone) OpenChristmas(tab); });
+                    break;
+                case "apple-mail":
+                    AppleAccount.MailLink(url);
                     break;
                 case "shop":
                     _welcome.Enqueue(() => { if (S.State.settings.tutorialDone) OpenShop(); });

@@ -17,3 +17,14 @@ CREATE TABLE IF NOT EXISTS plays (
 );
 CREATE INDEX IF NOT EXISTS plays_day    ON plays (day, name);
 CREATE INDEX IF NOT EXISTS plays_player ON plays (player, at);
+
+CREATE TABLE IF NOT EXISTS apple_mail (
+  state TEXT    NOT NULL,
+  token TEXT    NOT NULL,
+  nonce TEXT    NOT NULL,
+  given TEXT    NOT NULL DEFAULT '',
+  refresh TEXT  NOT NULL DEFAULT '',   -- for ending the sign-in when the player deletes their account
+  at    INTEGER NOT NULL,
+  PRIMARY KEY (state, token)
+);
+CREATE INDEX IF NOT EXISTS apple_mail_at ON apple_mail (at);
