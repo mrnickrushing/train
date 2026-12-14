@@ -164,6 +164,9 @@ namespace Ironhorse.Game
         {
             public override void CustomerInfoReceived(Purchases.CustomerInfo info)
             {
+                // While the account is being switched an update may still be the outgoing account's: the switch
+                // delivers for the incoming one when it lands.
+                if (Switching) return;
                 if (G.Session != null && G.Session.HasPendingPurchases) Ironhorse.Game.Store.Deliver(ToReceipts(info));
             }
         }
@@ -227,7 +230,7 @@ namespace Ironhorse.Game
 
         public void Receipts(Action<List<StoreReceipt>> done)
         {
-            if (!_booted) { done(null); return; }
+            if (!_booted || Switching) { done(null); return; }      // mid-switch the answer could be the outgoing account's
             _purchases.GetCustomerInfo((info, error) =>
             {
                 if (error != null) { Debug.LogWarning("[RevenueCat] customer info: " + error.Message); done(null); return; }
@@ -235,22 +238,37 @@ namespace Ironhorse.Game
             });
         }
 
+        // RevenueCat keeps one answer slot per call, so one log in or out runs at a time; asking again meanwhile only
+        // changes what is wanted, and the newest wish is carried out when the running call answers.
+        string _askedFor; bool _switching;
+        static bool Switching;      // the listener's view of _switching (it has no reference to the store)
+
         public void Identify(string appUserId)
         {
             if (!_booted) { _pendingUser = appUserId; _hasPendingUser = true; return; }
             _hasPendingUser = false;
+            _askedFor = appUserId;
+            if (_switching) return;
+            _switching = Switching = true;
+            Action<Purchases.CustomerInfo> settled = info =>
+            {
+                _switching = Switching = false;
+                if (_askedFor != appUserId) { Identify(_askedFor); return; }   // asked for another account meanwhile
+                if (info == null) return;
+                if (!string.IsNullOrEmpty(appUserId)) G.Session.RestoreNonConsumables(info.AllPurchasedProductIdentifiers); // one-time items follow the account
+                Ironhorse.Game.Store.Deliver(ToReceipts(info));
+            };
             if (!string.IsNullOrEmpty(appUserId))
                 _purchases.LogIn(appUserId, (info, created, error) =>
                 {
-                    if (error != null) { Debug.LogWarning("[RevenueCat] log in: " + error.Message); return; }
-                    G.Session.RestoreNonConsumables(info.AllPurchasedProductIdentifiers); // one-time items follow the account
-                    Ironhorse.Game.Store.Deliver(ToReceipts(info));
+                    if (error != null) Debug.LogWarning("[RevenueCat] log in: " + error.Message);
+                    settled(error != null ? null : info);
                 });
             else
                 _purchases.LogOut((info, error) =>
                 {
-                    if (error != null) { Debug.LogWarning("[RevenueCat] log out: " + error.Message); return; }
-                    Ironhorse.Game.Store.Deliver(ToReceipts(info));
+                    if (error != null) Debug.LogWarning("[RevenueCat] log out: " + error.Message);
+                    settled(error != null ? null : info);
                 });
         }
 

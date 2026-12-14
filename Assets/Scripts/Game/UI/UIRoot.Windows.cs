@@ -153,11 +153,14 @@ namespace Ironhorse.Game
                 Stack(panel.gameObject, 18, new RectOffset(30, 30, 30, 30), TextAnchor.MiddleCenter);
                 T(panel.transform, "Delete your account and data?", 56, BBad, TextAnchor.MiddleCenter, true);
                 bool android = Application.platform == RuntimePlatform.Android;
-                T(panel.transform, (android ? (GoogleLink.SignedIn ? "This signs you out of Sign in with Google, unlinks your purchases from your Google Account and erases your railroad, coins and nuggets on this device. " : "This erases your railroad, coins and nuggets on this device. ")
-                    : "This signs you out of Sign in with Apple, unlinks your purchases from your Apple ID and erases your railroad, coins and nuggets on this device. ")
+                string account = GoogleLink.SignedIn ? "This signs you out of Sign in with Google, unlinks your purchases from your Google Account and erases"
+                    : AppleAccount.SignedIn ? "This signs you out of Sign in with Apple, unlinks your purchases from your Apple ID and erases"
+                    : "This erases";
+                T(panel.transform, account + " your railroad, coins and nuggets on this device. "
                     + "The anonymous play statistics sent from this device are deleted too. One-time purchases such as the Big Tender come back with Restore purchases. This cannot be undone.", 32, Color.white, TextAnchor.MiddleCenter, false, UIKit.Heading);
-                if (!android)
-                    T(panel.transform, "To also remove the app from your Apple ID: iPhone Settings › your name › Sign in with Apple.", 28, BLabel, TextAnchor.MiddleCenter, false, UIKit.Heading);
+                if (AppleAccount.SignedIn)
+                    T(panel.transform, android ? "To also remove the game from your Apple ID: account.apple.com › Sign-In and Security › Sign in with Apple."
+                        : "To also remove the app from your Apple ID: iPhone Settings › your name › Sign in with Apple.", 28, BLabel, TextAnchor.MiddleCenter, false, UIKit.Heading);
                 Flex(panel.transform);
                 var row = HBox(panel.transform, 24, 0, TextAnchor.MiddleCenter, -1, 100);
                 Big(row.transform, "Keep my account", UIKit.Green, () => CloseWindow(), 420, 96, true, 40);
@@ -166,13 +169,19 @@ namespace Ironhorse.Game
                     CloseWindow();
                     // Signed in with Apple: the server revokes it with Apple (the answer arrives after the reset).
                     bool apple = AppleAccount.SignedIn;
-                    if (apple) AppleAccount.FreshCode(code => Ridership.EndAppleSignIn(code, ended =>
+                    // The scene has been reloaded by the time Apple answers: speak through the interface that exists, not this one.
+                    Action<bool> told = ended =>
                     {
-                        // The scene has been reloaded by now: speak through the interface that exists, not this one.
-                        if (!ended && Instance != null) Instance.Toast("To also remove the game from your Apple ID: iPhone Settings › your name › Sign in with Apple", false);
-                    }));
+                        if (!ended && Instance != null) Instance.Toast(AppleAccount.ThroughBrowser
+                            ? "To also remove the game from your Apple ID: account.apple.com › Sign-In and Security › Sign in with Apple"
+                            : "To also remove the game from your Apple ID: iPhone Settings › your name › Sign in with Apple", false);
+                    };
+                    if (apple && AppleAccount.ThroughBrowser) Ridership.EndAppleWebSignIn(AppleAccount.WebRefresh, told);
+                    else if (apple) AppleAccount.FreshCode(code => Ridership.EndAppleSignIn(code, told));
                     // One sign-out, so the store is told once: Google's when that is the account here, Apple's otherwise.
-                    if (GoogleLink.SignedIn) GoogleLink.SignOut(); else AppleAccount.SignOut();
+                    // Pending sign-ins are dropped too, so a late answer can't sign the fresh railroad in.
+                    AppleAccount.ForgetMail();
+                    if (GoogleLink.SignedIn) GoogleLink.SignOut(); else { GoogleLink.SignOut(); AppleAccount.SignOut(); }
                     Ridership.Forget(); GameRoot.Instance.ResetGame();
                 }, 420, 96, true, 40);
             }, 1400, 720);

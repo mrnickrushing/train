@@ -3,10 +3,18 @@
 //   POST /v1/plays   {"player": hex64, "os": "ios"|"android", "version": "1.4.1", "test": 0|1,
 //                     "events": [{"name": "level.up", "at": 1765300000, "level": 7, "minutes": 3.5, "detail": "g2"}]}
 //   POST /v1/forget  {"player": hex64}   removes everything sent under that id ("Delete account and data")
-//   POST /v1/apple-signout  {"authorization": "<code>"}   "Delete account and data" for a player signed in with Apple:
+//   POST /v1/apple-signout  {"authorization": "<code>"} or {"refresh": "<token>"}   "Delete account and data" for a player signed in with Apple
+//        (a refresh token is what an Android phone holds, from /v1/apple-mail/pickup):
 //        trades the one-time authorization code with Apple and revokes the result, so the game leaves the player's
 //        Apple ID. Secrets: SIGNIN_TEAM, SIGNIN_KEY, SIGNIN_PEM (a Sign in with Apple key for
 //        com.rushingtech.ironhorsefrontier). {done: true} or {done: false, why}.
+//   POST /v1/apple-mail   (a form, from Apple)   Sign in with Apple on Android: Apple posts its answer for the Services
+//        ID com.rushingtech.ironhorsefrontier.signin here. The identity token is checked against Apple's keys and kept
+//        for ten minutes under the state; the page then hands the browser back to ironhorse://apple-mail?state=...
+//   POST /v1/apple-mail/pickup  {"key": "<43 characters>"}   the phone that started the sign-in takes its answer:
+//        state = SHA-256(key) and the token's nonce must be SHA-256("nonce:" + key). {token, given, refresh} or 404.
+//        `refresh` is Apple's refresh token for the Services ID (traded from the code when the answer came in): useless
+//        without the worker's key, the phone keeps it only to send back to /v1/apple-signout when the player deletes.
 //
 // Every field is checked and anything unexpected is dropped, so a bad copy of the game can't fill the
 // database with junk. Rows older than 400 days are deleted now and then while events come in (`prune`):
@@ -82,16 +90,22 @@ const GAME = "com.rushingtech.ironhorsefrontier";
 async function appleSignout(request, env) {
   const body = await readJson(request);
   const code = body && typeof body.authorization === "string" ? body.authorization.trim() : "";
-  if (code.length < 8 || code.length > 1024) return reply(400, { done: false, why: "bad request" });
+  const held = body && typeof body.refresh === "string" ? body.refresh.trim() : "";
+  if ((code.length < 8 || code.length > 1024) && (held.length < 8 || held.length > 1024)) return reply(400, { done: false, why: "bad request" });
   if (!env.SIGNIN_TEAM || !env.SIGNIN_KEY || !env.SIGNIN_PEM) return reply(503, { done: false, why: "not configured" });
+  const client = held ? SIGNIN_WEB : GAME;
   let jwt;
-  try { jwt = await signedAs(env); } catch { return reply(503, { done: false, why: "not configured" }); }
+  try { jwt = await signedAs(env, client); } catch { return reply(503, { done: false, why: "not configured" }); }
   const call = (endpoint, more) => fetch("https://appleid.apple.com/auth/" + endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams(Object.assign({ client_id: GAME, client_secret: jwt }, more)),
+    body: new URLSearchParams(Object.assign({ client_id: client, client_secret: jwt }, more)),
   });
   try {
+    if (held) {
+      const out = await call("revoke", { token: held, token_type_hint: "refresh_token" });
+      return out.ok ? reply(200, { done: true }) : reply(502, { done: false, why: "revoke refused" });
+    }
     const token = await call("token", { grant_type: "authorization_code", code });
     if (!token.ok) return reply(502, { done: false, why: "code refused" });
     const refresh = (await token.json()).refresh_token;
@@ -103,8 +117,9 @@ async function appleSignout(request, env) {
   }
 }
 
-// What Apple accepts in place of a password: {iss: team, sub: bundle id} signed ES256 by the key, good for minutes.
-async function signedAs(env) {
+// What Apple accepts in place of a password: {iss: team, sub: client id} signed ES256 by the key, good for minutes.
+// The client is the app's bundle id, or the Services ID for answers that came through Apple's web page (Android).
+async function signedAs(env, client = GAME) {
   const b64 = input => {
     const bytes = typeof input === "string" ? new TextEncoder().encode(input) : new Uint8Array(input);
     let bin = ""; for (const b of bytes) bin += String.fromCharCode(b);
@@ -114,8 +129,120 @@ async function signedAs(env) {
   const der = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) der[i] = raw.charCodeAt(i);
   const key = await crypto.subtle.importKey("pkcs8", der, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
   const t = Math.floor(Date.now() / 1000);
-  const text = b64(JSON.stringify({ kid: env.SIGNIN_KEY, alg: "ES256" })) + "." + b64(JSON.stringify({ iss: env.SIGNIN_TEAM, sub: GAME, aud: "https://appleid.apple.com", iat: t, exp: t + 180 }));
+  const text = b64(JSON.stringify({ kid: env.SIGNIN_KEY, alg: "ES256" })) + "." + b64(JSON.stringify({ iss: env.SIGNIN_TEAM, sub: client, aud: "https://appleid.apple.com", iat: t, exp: t + 180 }));
   return text + "." + b64(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(text)));
+}
+
+// ---- Sign in with Apple on Android ----
+
+const SIGNIN_WEB = "com.rushingtech.ironhorsefrontier.signin";
+const MAIL_SECONDS = 600;
+const KEY43 = /^[A-Za-z0-9_-]{43}$/;
+let appleKeys = null, appleKeysFetched = 0;
+
+const fromB64url = s => {
+  const b = s.replace(/-/g, "+").replace(/_/g, "/");
+  const bin = atob(b + "=".repeat((4 - b.length % 4) % 4));
+  return Uint8Array.from(bin, ch => ch.charCodeAt(0));
+};
+const jsonPart = s => { try { return JSON.parse(new TextDecoder().decode(fromB64url(s))); } catch { return null; } };
+async function sha256url(text) {
+  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+  let bin = ""; for (const b of d) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+
+// The token's claims when Apple signed it for the Services ID and it is still good; otherwise null.
+async function appleClaims(token) {
+  if (typeof token !== "string" || token.length > 4096) return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const head = jsonPart(parts[0]), body = jsonPart(parts[1]);
+  const now = Math.floor(Date.now() / 1000);
+  if (!head || !body || head.alg !== "RS256") return null;
+  if (body.iss !== "https://appleid.apple.com" || body.aud !== SIGNIN_WEB || !(body.exp > now) || typeof body.sub !== "string") return null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (!appleKeys || attempt === 1 || Date.now() - appleKeysFetched > 3600 * 1000) {
+      const r = await fetch("https://appleid.apple.com/auth/keys");
+      if (!r.ok) return null;
+      appleKeys = (await r.json()).keys || [];
+      appleKeysFetched = Date.now();
+    }
+    const jwk = appleKeys.find(k => k.kid === head.kid);
+    if (!jwk) continue;                      // Apple may have rotated its keys: fetch them once more
+    try {
+      const key = await crypto.subtle.importKey("jwk", { kty: "RSA", n: jwk.n, e: jwk.e, alg: "RS256", ext: true },
+        { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+      const good = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, fromB64url(parts[2]), new TextEncoder().encode(parts[0] + "." + parts[1]));
+      return good ? body : null;
+    } catch { return null; }
+  }
+  return null;
+}
+
+const sweepMail = env => env.DB.prepare("DELETE FROM apple_mail WHERE at < ?").bind(Math.floor(Date.now() / 1000) - MAIL_SECONDS).run();
+
+// Trades the code Apple sent with its answer for a refresh token, kept only so the sign-in can be ended when the
+// player deletes their account. "" when the worker has no key or the token isn't for the same Apple user.
+async function webRefresh(env, code, sub) {
+  if (!code || code.length > 1024 || !env.SIGNIN_TEAM || !env.SIGNIN_KEY || !env.SIGNIN_PEM) return "";
+  try {
+    const r = await fetch("https://appleid.apple.com/auth/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ client_id: SIGNIN_WEB, client_secret: await signedAs(env, SIGNIN_WEB), grant_type: "authorization_code",
+        code, redirect_uri: "https://ironhorse-stats.mrnickrushing.workers.dev/v1/apple-mail" }),
+    });
+    if (!r.ok) return "";
+    const got = await r.json();
+    const again = typeof got.id_token === "string" ? jsonPart(got.id_token.split(".")[1] || "") : null;
+    return again && again.sub === sub && typeof got.refresh_token === "string" ? got.refresh_token : "";
+  } catch { return ""; }
+}
+
+async function appleMail(request, env) {
+  const text = await request.text();
+  if (text.length > 16384) return reply(413, { error: "too big" });
+  await sweepMail(env);
+  const form = new URLSearchParams(text);
+  const state = KEY43.test(form.get("state") || "") ? form.get("state") : "";
+  let how = "failed";
+  if (form.get("error") === "user_cancelled_authorize") how = "cancelled";
+  else if (state) {
+    const claims = await appleClaims(form.get("id_token"));
+    if (claims && typeof claims.nonce === "string") {
+      let given = "";
+      try { given = String(JSON.parse(form.get("user") || "{}")?.name?.firstName || "").slice(0, 40); } catch { given = ""; }
+      const refresh = await webRefresh(env, form.get("code"), claims.sub);
+      // The same answer posted twice keeps whichever refresh token was actually obtained.
+      await env.DB.prepare("INSERT INTO apple_mail (state, token, nonce, given, refresh, at) VALUES (?, ?, ?, ?, ?, ?) " +
+        "ON CONFLICT (state, token) DO UPDATE SET refresh = excluded.refresh WHERE apple_mail.refresh = ''")
+        .bind(state, form.get("id_token"), claims.nonce, given, refresh, Math.floor(Date.now() / 1000)).run();
+      how = "ok";
+    }
+  }
+  const link = "ironhorse://apple-mail?state=" + state + (how === "ok" ? "" : "&error=" + how);
+  const html = link.replace(/&/g, "&amp;");
+  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="0;url=${html}"><title>Ironhorse Frontier</title>
+<style>body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#2b3a2a;color:#fbf3dc;font:19px system-ui,sans-serif}a{margin-top:20px;padding:14px 34px;background:#e0a030;color:#2b1a05;border-radius:12px;font-weight:700;text-decoration:none}</style>
+</head><body><p>${how === "ok" ? "Signed in. Heading back to your railroad&hellip;" : "Heading back to your railroad&hellip;"}</p><a href="${html}">Back to Ironhorse Frontier</a></body></html>`,
+    { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer" } });
+}
+
+async function appleMailPickup(request, env) {
+  const body = await readJson(request);
+  if (!body || typeof body.key !== "string" || !KEY43.test(body.key)) return reply(400, { error: "bad request" });
+  await sweepMail(env);
+  const state = await sha256url(body.key), nonce = await sha256url("nonce:" + body.key);
+  // Kept until it lapses: a phone whose connection dropped asks again with the same key, which only it holds.
+  const row = await env.DB.prepare("SELECT token, given, refresh FROM apple_mail WHERE state = ? AND nonce = ? AND at >= ? ORDER BY at DESC LIMIT 1")
+    .bind(state, nonce, Math.floor(Date.now() / 1000) - MAIL_SECONDS).first();
+  // Apple's signature was checked when the answer came in; here only that it hasn't lapsed (no call to Apple, so a
+  // hiccup there can't make a waiting answer look absent).
+  const claims = row ? jsonPart(row.token.split(".")[1] || "") : null;
+  if (!claims || !(claims.exp > Math.floor(Date.now() / 1000))) return reply(404, { error: "nothing waiting" });
+  return reply(200, { token: row.token, given: row.given, refresh: row.refresh });
 }
 
 async function prune(env) {
@@ -128,10 +255,13 @@ export default {
     const { pathname } = new URL(request.url);
     if (request.method === "POST" && pathname === "/v1/plays") {
       if (Math.random() < 1 / 500) ctx.waitUntil(prune(env));
+      if (Math.random() < 1 / 10) ctx.waitUntil(sweepMail(env).catch(() => {}));   // copies play often: lapsed answers go soon
       return plays(request, env);
     }
     if (request.method === "POST" && pathname === "/v1/forget") return forget(request, env);
     if (request.method === "POST" && pathname === "/v1/apple-signout") return appleSignout(request, env);
+    if (request.method === "POST" && pathname === "/v1/apple-mail") return appleMail(request, env);
+    if (request.method === "POST" && pathname === "/v1/apple-mail/pickup") return appleMailPickup(request, env);
     if (request.method === "GET" && pathname === "/") return reply(200, { service: "ironhorse-stats" });
     return reply(404, { error: "not found" });
   },
