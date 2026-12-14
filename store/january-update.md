@@ -127,7 +127,9 @@ Track it: Instagram insights per Reel (reach, link taps) against App Store page 
 2. Render 8 + 8 screenshots (iPhone 6.9", iPad 13") and the Play set; record preview footage.
 3. Version page: subtitle, keywords, promotional text, description opening, screenshots, preview video.
 4. Play: ~~title, short and full description, screenshots~~ done early on 2026-12-13 (`store/play/`, seven shots rendered from a
-   balance-simulator save; captions and text fact-checked against the code). Still to do: the YouTube video.
+   balance-simulator save; captions and text fact-checked against the code). The Play video (23 s, five in-game shots with captions, the game's own music, an end card) was rendered on 2026-12-13
+   from the same save (`/mnt/storage/playlist/ih/video/`, frames by a per-frame camera recorder in Play mode). It still has to go up
+   on YouTube (unlisted, ads off), then `play-publish video com.rushingtech.ironhorsefrontier <url>`.
 5. In-app event if the update has one.
 6. Reels week -1 starts the week before release.
 7. Two weeks after release: compare impressions → page views → downloads with the Nov 8 - Dec 7 numbers above.
