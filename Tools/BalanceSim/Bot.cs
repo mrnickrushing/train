@@ -3,6 +3,8 @@
 //
 //   dotnet run --project Tools/BalanceSim/current          # today's logic (HOOKS defined)
 //   dotnet run --project Tools/BalanceSim/baseline         # the logic before the daily hooks
+//   BALANCE_SAVE_OUT=/abs/save.json dotnet run --project Tools/BalanceSim/current -- 60 1
+//                                     # also writes seed 1's game as a save the Editor loads (for store shots)
 //
 // The bot plays like an engaged free player: five 12-minute sessions a day, everything collected,
 // every train kept busy, every free reward claimed, nuggets never spent.
@@ -70,6 +72,10 @@ static class Program
         for (int seed = 1; seed <= seeds; seed++)
         {
             results.Add(Run(days, seed));
+            var saveOut = Environment.GetEnvironmentVariable("BALANCE_SAVE_OUT");
+            if (seed == 1 && !string.IsNullOrEmpty(saveOut))
+                System.IO.File.WriteAllText(saveOut, System.Text.Json.JsonSerializer.Serialize(S.State,
+                    new System.Text.Json.JsonSerializerOptions { IncludeFields = true, IgnoreReadOnlyProperties = true }));
             var stt = S.State.stats;
             Console.WriteLine("seed " + seed + " totals: dispatches " + stt.dispatches + ", contracts " + stt.contractsCompleted + ", passengers " + stt.passengers + ", produced " + stt.produced.Total() + ", collected " + stt.collected.Total()
 #if HOOKS
