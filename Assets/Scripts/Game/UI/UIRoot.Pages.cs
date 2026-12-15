@@ -352,7 +352,17 @@ namespace Ironhorse.Game
             var acts = HBox(list, 14, 0, TextAnchor.MiddleLeft, -1, 88);
             acts.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = true;
             Big(acts.transform, "Restore purchases", UIKit.WoodLight, () => Store.Current.Restore(n => Toast(n > 0 ? "Restored " + n + " purchase(s)" : "Nothing to restore", true)), -1, 84, true, 32);
-            Big(acts.transform, "Save now", UIKit.Green, () => { GameRoot.Instance.Save(); Toast("Game saved", true); }, -1, 84, true, 32);
+            Big(acts.transform, "Save now", UIKit.Green, () =>
+            {
+                if (!GameRoot.Instance.Save()) { Toast("Couldn't save your railroad. Check your iPhone's free storage.", false); return; }
+                bool cloud = Strongbox.Put(S.State, true);
+                Toast(cloud ? "Saved here and to iCloud" : Strongbox.Offer != null ? "Saved here. iCloud has a railroad from another device: choose below" : "Game saved", true);
+                RebuildWindow();
+            }, -1, 84, true, 32);
+            if (Strongbox.Offer != null)
+                Big(list, "iCloud has a railroad from another device: choose", UIKit.Green, () => UIRoot.Instance.OfferCloudRailroad(Strongbox.Offer), -1, 84, true, 32);
+            if (Application.platform == RuntimePlatform.IPhonePlayer)
+                T(list, Strongbox.Ready ? "iCloud save is on: your railroad follows you to a new iPhone or iPad." : "Sign in to iCloud in the iPhone's Settings to keep your railroad safe in your iCloud.", 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
             T(list, "Privacy", 34, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
             Toggle(list, "Share play statistics", "Anonymous: sessions, levels, purchases. No name or account.", set.shareStats, () => Ridership.SetSharing(!set.shareStats));
             if (Debug.isDebugBuild)
@@ -363,6 +373,10 @@ namespace Ironhorse.Game
                 Big(list, "Gain a level", BBlue, () => { S.AddXp(Balance.XpForNextLevel(S.Level) - S.State.xp); _dirty = true; }, -1, 76, true, 30);
                 Big(list, "Skip ahead 10 minutes", BBlue, () => { GameRoot.Instance.Clock.Offset += 600; S.Tick(); _dirty = true; }, -1, 76, true, 30);
             }
+            var links = HBox(list, 14, 0, TextAnchor.MiddleLeft, -1, 88);
+            links.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = true;
+            Big(links.transform, "Privacy policy", BBlue, () => Application.OpenURL("https://mrnickrushing.github.io/train/privacy.html"), -1, 84, true, 32);
+            Big(links.transform, "Help and support", BBlue, () => Application.OpenURL("https://mrnickrushing.github.io/train/support.html"), -1, 84, true, 32);
             T(list, "Enjoying the game?", 34, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
             Big(list, "Rate Ironhorse Frontier on " + StoreWord, BBlue, RateNow, -1, 84, true, 32);
             Tag(Big(list, "Tell a friend about the game", UIKit.Green, ShareNow, -1, 84, true, 32).gameObject, "settings.share");
