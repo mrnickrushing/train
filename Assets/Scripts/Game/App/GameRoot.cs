@@ -119,6 +119,7 @@ namespace Ironhorse.Game
             }
             G.Session = new GameSession(state, Clock);
             Ridership.Attach(G.Session, fresh);
+            if (adopted != null) Ridership.Clip("cloud.adopt");   // a new install took the railroad kept in iCloud
             QualitySetup.SetLite(QualitySetup.WantsLite(state.settings));
             ReadTimeZone();
             AudioManager.MusicOn = state.settings.music;

@@ -38,15 +38,17 @@ namespace Ironhorse.Game
         /// <summary>Shows an ad and, if completed, grants the reward through the simulation.</summary>
         public static void Watch(AdReward reward, int trainUid = 0, Action<ActionResult> done = null)
         {
-            if (G.Session.AdsLeft(reward) <= 0) { done?.Invoke(ActionResult.Fail("No more of these today. Come back tomorrow!")); return; }
-            if (!Current.Available) { done?.Invoke(ActionResult.Fail("No video available right now.")); return; }
-            if (!Current.Loaded) { done?.Invoke(ActionResult.Fail("No advert is ready just now. Try again in a moment.")); return; }
+            Ridership.Clip("advert.ask", reward.ToString());
+            if (G.Session.AdsLeft(reward) <= 0) { Ridership.Clip("advert.none", "limit:" + reward); done?.Invoke(ActionResult.Fail("No more of these today. Come back tomorrow!")); return; }
+            if (!Current.Available) { Ridership.Clip("advert.none", "off:" + reward); done?.Invoke(ActionResult.Fail("No video available right now.")); return; }
+            if (!Current.Loaded) { Ridership.Clip("advert.none", "unloaded:" + reward); done?.Invoke(ActionResult.Fail("No advert is ready just now. Try again in a moment.")); return; }
             // One reward per ad, even if a network calls its completion handler more than once.
             bool finished = false;
             Current.ShowRewarded(ok =>
             {
                 if (finished) return;
                 finished = true;
+                if (!ok) Ridership.Clip("advert.short", reward.ToString());     // a finished one is "advert", as it is rewarded
                 done?.Invoke(ok ? G.Session.RewardAd(reward, trainUid) : ActionResult.Fail("Watch the whole video to earn the reward."));
             });
         }

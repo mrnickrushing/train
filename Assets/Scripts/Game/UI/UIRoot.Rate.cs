@@ -39,6 +39,7 @@ namespace Ironhorse.Game
             if (PlayerPrefs.GetInt(RatedPref, 0) != 0) return;
 #if UNITY_IOS && !UNITY_EDITOR
             UnityEngine.iOS.Device.RequestStoreReview();   // Apple's sheet; it may decide not to show
+            Ridership.Clip("rate.ask", "apple");
 #elif UNITY_ANDROID && !UNITY_EDITOR
             StartCoroutine(PlayReview());   // Google Play's sheet; the card only if Play can't offer it
 #else
@@ -52,6 +53,7 @@ namespace Ironhorse.Game
             if (PlayerPrefs.GetInt(RateAskedPref, 0) != 0) return;
             PlayerPrefs.SetInt(RateAskedPref, 1);
             PlayerPrefs.Save();
+            Ridership.Clip("rate.ask", "card");
             ShowRateCard();
         }
 
@@ -69,7 +71,7 @@ namespace Ironhorse.Game
             UIKit.Size(gap, -1, -1, -1, 1);
             var bar = HBox(panel.transform, 18, 0, TextAnchor.MiddleCenter, -1, 104);
             Big(bar.transform, "Not now", UIKit.WoodLight, CloseWindow, 340, 100, true, 40);
-            Big(bar.transform, "Rate the game", UIKit.Green, () => { CloseWindow(); RateNow(); }, 520, 100, true, 44);
+            Big(bar.transform, "Rate the game", UIKit.Green, () => { CloseWindow(); Ridership.Clip("rate.tap", "card"); RateNow(); }, 520, 100, true, 44);
         }
 
         /// <summary>Straight to the store's review page (the card's button and the Settings row).</summary>
@@ -103,7 +105,7 @@ namespace Ironhorse.Game
                 ? Jni(() => request.Call<AndroidJavaObject>("getResult")) : null;
             AndroidJavaObject launch = info == null ? null
                 : Jni(() => { using (var a = Activity()) return manager.Call<AndroidJavaObject>("launchReviewFlow", a, info); });
-            if (launch == null) RateCardOnce();
+            if (launch == null) RateCardOnce(); else Ridership.Clip("rate.ask", "play");
             launch?.Dispose(); info?.Dispose(); request?.Dispose(); manager?.Dispose();
         }
 

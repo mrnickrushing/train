@@ -65,25 +65,53 @@ namespace Ironhorse.Game
         {
             G.Session.BeginPurchase(productId);
             GameRoot.Instance.Save();
+            Ridership.Clip("buy.start", productId);
             Current.Purchase(productId, (outcome, txOrMessage) =>
             {
                 ActionResult r;
                 switch (outcome)
                 {
                     case PurchaseOutcome.Paid:
-                        r = G.Session.GrantPurchase(productId, txOrMessage);
+                        r = G.Session.GrantPurchase(productId, txOrMessage);     // "purchase" is counted as it is granted
                         break;
                     case PurchaseOutcome.Cancelled:
                         G.Session.EndPurchase(productId);
+                        Ridership.Clip("buy.cancel", productId);
                         r = ActionResult.Fail(txOrMessage);
                         break;
                     default: // the store may still have charged (network drop, Ask to Buy): keep watching
+                        Ridership.Clip("buy.fail", Hitch(txOrMessage) + ":" + productId);
                         r = ActionResult.Fail(txOrMessage);
                         Reconcile();
                         break;
                 }
                 GameRoot.Instance.Save(); // persist at once after a paid grant (retried if it fails)
                 done?.Invoke(r);
+            });
+        }
+
+        /// <summary>Why a purchase failed, as one fixed word (the store's own wording never leaves the phone).</summary>
+        static string Hitch(string said)
+        {
+            var w = (said ?? "").ToLowerInvariant();
+            if (w.Length == 0) return "unknown";
+            if (w.Contains("network") || w.Contains("connect") || w.Contains("internet") || w.Contains("offline") || w.Contains("timed out")) return "network";
+            if (w.Contains("pending") || w.Contains("deferred") || w.Contains("approv")) return "pending";
+            if (w.Contains("not allowed") || w.Contains("restrict") || w.Contains("permission")) return "notallowed";
+            if (w.Contains("already") || w.Contains("owned")) return "owned";
+            if (w.Contains("not available") || w.Contains("unavailable") || w.Contains("not ready") || w.Contains("store")) return "store";
+            if (w.Contains("payment") || w.Contains("billing") || w.Contains("declin") || w.Contains("card")) return "payment";
+            return "other";
+        }
+
+        /// <summary>Restore purchases (the Settings and shop buttons): counted as tapped and with how many came back.</summary>
+        public static void RestoreAll(Action<int> done)
+        {
+            Ridership.Clip("restore.tap");
+            Current.Restore(n =>
+            {
+                Ridership.Clip("restore.done", n.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                done(n);
             });
         }
 

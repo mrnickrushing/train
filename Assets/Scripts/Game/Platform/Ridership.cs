@@ -64,8 +64,70 @@ namespace Ironhorse.Game
                 UnityEngine.Object.DontDestroyOnLoad(go);
                 _driver = go.AddComponent<Driver>();
                 Log.LoadQueue(PlayerPrefs.GetString(QueueKey, ""), JsonUtility.FromJson);
+                Application.logMessageReceived += Derailed;
             }
             if (Allowed && !Log.Started) Log.Launch(Now, Level, freshRailroad);
+            if (_wiped) { _wiped = false; Clip("account.delete"); }   // under the new id, on the fresh railroad
+        }
+
+        /// <summary>Records one event for the statistics. <paramref name="detail"/> is squeezed to what the server keeps
+        /// (letters, digits, _ . : - and 64 characters at most; see <see cref="RidershipLog.Gauge"/>).</summary>
+        public static void Clip(string name, string detail = null) { Note(name, RidershipLog.Gauge(detail)); }
+
+        /// <summary>A Settings switch, as name:on or name:off.</summary>
+        public static void Lever(string name, bool on) { Clip("setting", name + (on ? ":on" : ":off")); }
+
+        // ---- uncaught exceptions: the type and where it was thrown, once each a session, ten at most ----
+        const int WrecksPerSession = 10;
+        static readonly System.Collections.Generic.HashSet<string> _wrecks = new System.Collections.Generic.HashSet<string>();
+        static bool _derailing;
+        static bool _wiped;
+
+        static void Derailed(string message, string trace, LogType type)
+        {
+            if (type != LogType.Exception || _derailing) return;
+            _derailing = true;     // nothing that goes wrong in here is ever recorded in turn
+            try
+            {
+                // The server keeps one 64-character word: the exception's type (the text before the first ':') and the
+                // method on the first line of the trace, never the message's own text (it can hold anything).
+                string what = (message ?? "").Split(':')[0].Trim();
+                int dot = what.LastIndexOf('.');
+                if (dot >= 0) what = what.Substring(dot + 1);
+                if (!Plain(what)) what = "Exception";          // no type name in front: the message itself is never sent
+                string where = "";
+                foreach (var line in (trace ?? "").Split('\n'))
+                {
+                    var l = line.Trim();
+                    if (l.Length == 0) continue;
+                    int paren = l.IndexOf('(');
+                    if (paren > 0)
+                    {
+                        where = l.Substring(0, paren).Trim();
+                        int sp = where.LastIndexOf(' ');
+                        if (sp >= 0) where = where.Substring(sp + 1);
+                        // A C# frame is always Namespace.Class:Method or Class.Method: one bare word is someone's text.
+                        if ((where.IndexOf('.') < 0 && where.IndexOf(':') < 0) || !Plain(where.Replace(".", "").Replace(":", ""))) where = "";
+                    }
+                    break;                                       // the first line only, and only if it is a method
+                }
+                // Keep the last two parts of Namespace.Class:Method so the type stays in the 64 characters.
+                var parts = where.Replace(':', '.').Split('.');
+                if (parts.Length > 2) where = parts[parts.Length - 2] + "." + parts[parts.Length - 1];
+                string key = RidershipLog.Gauge(what + ":" + where);
+                if (key == null || _wrecks.Count >= WrecksPerSession || !_wrecks.Add(key)) return;
+                Note("error", key);
+            }
+            catch (Exception) { }
+            finally { _derailing = false; }
+        }
+
+        /// <summary>An identifier: letters, digits and _ only, and not empty (a type or method name, not a sentence).</summary>
+        static bool Plain(string s)
+        {
+            if (string.IsNullOrEmpty(s) || s.Length > 80) return false;
+            foreach (char c in s) if (!char.IsLetterOrDigit(c) && c != '_' && c != '`' && c != '<' && c != '>' && c != '+') return false;
+            return true;
         }
 
         static void OnLevel(int level) { Note("level.up", null, level); }
@@ -85,7 +147,7 @@ namespace Ironhorse.Game
         {
             if (_session == null) return;
             _session.State.settings.shareStats = on;
-            if (on) { Log.Launch(Now, Level, false); SendSoon(); }
+            if (on) { Log.Launch(Now, Level, false); Lever("statistics", true); SendSoon(); }
             else { Log.Stop(); Keep(); }
         }
 
@@ -95,6 +157,7 @@ namespace Ironhorse.Game
         /// <summary>"Delete account and data": asks the server to delete what this device sent, then starts a new id.</summary>
         public static void Forget()
         {
+            _wiped = Allowed;    // counted once the new railroad is attached (Attach), if statistics were on
             Log.Stop();
             string old = PlayerPrefs.GetString(IdKey, "");
             if (old.Length > 0) PlayerPrefs.SetString(ForgetKey, Hash(old)); // retried on later launches until it goes through
@@ -250,7 +313,7 @@ namespace Ironhorse.Game
                 // 400 means the server refused the batch as malformed: drop it rather than retry it forever.
                 if (req.result == UnityWebRequest.Result.Success || req.responseCode == 400)
                 {
-                    Log.Sent(batch.Count);
+                    Log.Delivered(batch);   // by event, not count: the queue may have been cleared or trimmed meanwhile
                     Keep();
                 }
             }
@@ -295,6 +358,12 @@ namespace Ironhorse.Game
         {
             public float SendTimer = 15f;
             float _watchTimer = 1f;
+            // The frame rate, sampled over five minutes of play at a time (time in the background doesn't count).
+            const float FpsEvery = 300f;
+            float _fpsTime;
+            int _fpsFrames;
+            double _leftAt = -1;
+            bool _backNow;
 
             void Start() { StartCoroutine(SendForget()); StartCoroutine(SendWebSignout(null)); }
 
@@ -304,10 +373,24 @@ namespace Ironhorse.Game
                 if (_watchTimer <= 0) { _watchTimer = 1f; Watch(); }
                 SendTimer -= Time.unscaledDeltaTime;
                 if (SendTimer <= 0) { SendTimer = SendEvery; StartCoroutine(Send()); }
+                float dt = Time.unscaledDeltaTime;
+                if (_backNow) _backNow = false;                      // the first frame back covers the time away
+                else { _fpsTime += dt; _fpsFrames++; }
+                if (_fpsTime >= FpsEvery)
+                {
+                    Note("fps", Mathf.RoundToInt(_fpsFrames / _fpsTime).ToString(System.Globalization.CultureInfo.InvariantCulture) + (QualitySetup.Lite ? ":lite" : ":full"));
+                    _fpsTime = 0; _fpsFrames = 0;
+                }
             }
 
             void OnApplicationPause(bool paused)
             {
+                if (paused) _leftAt = Now;
+                else
+                {
+                    _backNow = true;
+                    if (_leftAt >= 0 && Now - _leftAt >= RidershipLog.NewSessionGap) _wrecks.Clear();   // a new session
+                }
                 if (!Allowed) return;
                 if (paused) { Log.Pause(Now, Level); Keep(); StartCoroutine(Send()); }
                 else { Log.Resume(Now, Level); SendTimer = Mathf.Min(SendTimer, 15f); }

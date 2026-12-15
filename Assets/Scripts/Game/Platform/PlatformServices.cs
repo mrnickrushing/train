@@ -10,6 +10,7 @@ namespace Ironhorse.Game
         void Start()
         {
             Reminders.Clear();
+            Reminders.Whistled();
             AppleAccount.Start();
             GoogleLink.Start();
             GameCenter.Start();
@@ -29,7 +30,7 @@ namespace Ironhorse.Game
         void OnApplicationPause(bool paused)
         {
             if (paused) { GameCenter.Sync(); Reminders.Schedule(); }
-            else Reminders.Clear();
+            else { Reminders.Clear(); Reminders.Whistled(); }
         }
 
         void OnApplicationQuit() { Reminders.Schedule(); }

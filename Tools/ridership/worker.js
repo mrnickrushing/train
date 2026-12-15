@@ -22,6 +22,11 @@
 
 const EVENT_NAMES = new Set([
   "session.start", "play.time", "level.up", "goal.done", "guide.done", "purchase", "advert", "charter",
+  // 2026-12-15: the shop and purchase outcomes, adverts not given, Settings, sign-in, iCloud, reminders, errors, fps.
+  "shop.open", "buy.start", "buy.cancel", "buy.fail", "restore.tap", "restore.done",
+  "advert.ask", "advert.none", "advert.short", "setting", "share.open", "rate.ask", "rate.tap",
+  "signin", "signout", "account.delete", "cloud.adopt", "cloud.offer", "cloud.pick",
+  "notify.permit", "notify.open", "error", "fps",
 ]);
 const MAX_BODY = 24 * 1024;
 const MAX_EVENTS = 60;
