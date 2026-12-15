@@ -780,6 +780,21 @@ namespace Ironhorse.Game
             Pill(head.transform, tr => UIDeco.XpIcon(tr, 40), Fmt.Num(S.State.seasonScore) + " season XP", 32, Color.white, BCardDeep);
             T1(panel.transform, "Every railroad's Season Pass XP this season. The board starts over when the next season begins.", 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
 
+            if (GameCenter.OnPlay)
+            {
+                // Google Play Games shows the standings on its own screen (it keeps each railroad's best season).
+                Flex(panel.transform);
+                bool on = GameCenter.PlaySignedIn;
+                T(panel.transform, on ? "See how your railroad ranks on the Season Pass leaderboard in Google Play Games." : "Sign in to Google Play Games to see how your railroad ranks.", 36, Color.white, TextAnchor.MiddleCenter, false, UIKit.Heading);
+                var prow = HBox(panel.transform, 0, 0, TextAnchor.MiddleCenter, -1, 100);
+                Big(prow.transform, on ? "Open in Google Play Games" : "Sign in to Google Play Games", BBlue, () =>
+                {
+                    if (GameCenter.PlaySignedIn) { GameCenter.Sync(); GameCenter.ShowSeasonBoard(); }
+                    else GameCenter.PlaySignIn(ok => _dirty = true);
+                }, 620, 96, true, 38);
+                Flex(panel.transform);
+                return;
+            }
             if (!GameCenter.Supported)
             {
                 Flex(panel.transform);

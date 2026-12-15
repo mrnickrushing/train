@@ -225,14 +225,15 @@ namespace Ironhorse.Game
         {
             if (crate == null || Strongbox.Offer != crate) return;
             Ridership.Clip("cloud.offer");
-            ShowBoard("Railroad in iCloud", (body, right) =>
+            bool play = Application.platform == RuntimePlatform.Android;    // Google Play Games' saved game, not iCloud
+            ShowBoard(play ? "Railroad in Google Play Games" : "Railroad in iCloud", (body, right) =>
             {
                 var panel = Box(body, BCardDeep, -1, -1, "Panel");
                 UIKit.Stretch(panel.gameObject);
                 Stack(panel.gameObject, 18, new RectOffset(30, 30, 30, 30), TextAnchor.MiddleCenter);
-                T(panel.transform, "A newer railroad is in your iCloud", 52, Color.white, TextAnchor.MiddleCenter, true);
+                T(panel.transform, play ? "A saved railroad is in your Google Play Games" : "A newer railroad is in your iCloud", 52, Color.white, TextAnchor.MiddleCenter, true);
                 double ago = Math.Max(0, GameRoot.Instance.Clock.Now - crate.savedAt);
-                T(panel.transform, (string.IsNullOrEmpty(crate.townName) ? "A railroad" : crate.townName) + " from another device: level " + crate.level + ", "
+                T(panel.transform, (string.IsNullOrEmpty(crate.townName) ? "A railroad" : crate.townName) + (play ? " in your Google account: level " : " from another device: level ") + crate.level + ", "
                     + crate.trains + " train" + (crate.trains == 1 ? "" : "s") + ", saved " + Fmt.Time(ago) + " ago.\nThis one is level " + S.State.level + " with "
                     + S.State.trains.Count + " train" + (S.State.trains.Count == 1 ? "" : "s") + ". The one you don't pick is replaced.", 32, Color.white, TextAnchor.MiddleCenter, false, UIKit.Heading);
                 Flex(panel.transform);
@@ -241,11 +242,11 @@ namespace Ironhorse.Game
                 {
                     CloseWindow();
                     Ridership.Clip("cloud.pick", "local");
-                    if (GameRoot.Instance.Save() && Strongbox.KeepHere(S.State, crate)) Toast("This railroad is now your iCloud copy", true);
-                    else if (Strongbox.Offer != null) Toast("iCloud changed again: have a look at the newer copy", false);
-                    else Toast("Kept here. It goes to iCloud at the next save", true);
+                    if (GameRoot.Instance.Save() && Strongbox.KeepHere(S.State, crate)) Toast(play ? "This railroad is going to your Play Games save" : "This railroad is now your iCloud copy", true);
+                    else if (Strongbox.Offer != null) Toast(Strongbox.Cloud + " changed again: have a look at the newer copy", false);
+                    else Toast("Kept here. It goes to " + Strongbox.Cloud + " at the next save", true);
                 }, 420, 96, true, 38);
-                Big(row.transform, "Load from iCloud", UIKit.Green, () =>
+                Big(row.transform, play ? "Load saved railroad" : "Load from iCloud", UIKit.Green, () =>
                 {
                     CloseWindow();
                     Ridership.Clip("cloud.pick", "cloud");

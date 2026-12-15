@@ -1,0 +1,21 @@
+{
+ "project": "679440972330",
+ "leaderboards": {
+  "ironhorse.lb.coins": "CgkIqvTZjuMTEAIQAQ",
+  "ironhorse.lb.contracts": "CgkIqvTZjuMTEAIQAg",
+  "ironhorse.lb.season": "CgkIqvTZjuMTEAIQAw"
+ },
+ "achievements": {
+  "ironhorse.ach.first_dispatch": "CgkIqvTZjuMTEAIQBA",
+  "ironhorse.ach.dispatch_100": "CgkIqvTZjuMTEAIQBQ",
+  "ironhorse.ach.contracts_10": "CgkIqvTZjuMTEAIQBg",
+  "ironhorse.ach.contracts_100": "CgkIqvTZjuMTEAIQBw",
+  "ironhorse.ach.level_5": "CgkIqvTZjuMTEAIQCA",
+  "ironhorse.ach.level_10": "CgkIqvTZjuMTEAIQCQ",
+  "ironhorse.ach.level_15": "CgkIqvTZjuMTEAIQCg",
+  "ironhorse.ach.locos_4": "CgkIqvTZjuMTEAIQCw",
+  "ironhorse.ach.chapter_first": "CgkIqvTZjuMTEAIQDA",
+  "ironhorse.ach.golden_spike": "CgkIqvTZjuMTEAIQDQ",
+  "ironhorse.ach.coins_100k": "CgkIqvTZjuMTEAIQDg"
+ }
+}

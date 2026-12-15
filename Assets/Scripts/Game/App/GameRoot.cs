@@ -108,6 +108,8 @@ namespace Ironhorse.Game
             var state = SaveSystem.Load();
             bool fresh = state == null;
             if (fresh) state = GameSession.NewGame(Clock.Now, Environment.TickCount);
+            // Android: Google Play Games signs in and reads its saved game a moment after launch (Strongbox offers it then).
+            Signalbox.Begin();
             // iCloud: a new install takes the railroad kept there; a newer one from another device is offered later.
             Strongbox.Crate adopted;
             state = Strongbox.Choose(state, fresh, out adopted);
@@ -262,6 +264,7 @@ namespace Ironhorse.Game
             {
                 ReadTimeZone(); // the player may have flown somewhere, or the clocks changed, while the game slept
                 Store.Reconcile();
+                Signalbox.Resume();     // Android: the Google account may have changed; the saved game is read again
             }
         }
 
@@ -299,6 +302,7 @@ namespace Ironhorse.Game
         public void ResetGame()
         {
             Strongbox.Empty();
+            GameCenter.ForgetPlay();    // Android: what was reported to Play Games for this player (nothing on iPhone)
             SaveSystem.Delete();
             Instance = null;
             enabled = false;

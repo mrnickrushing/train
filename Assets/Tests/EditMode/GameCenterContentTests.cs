@@ -36,6 +36,26 @@ namespace Ironhorse.Tests
         }
 
         [Test]
+        public void PlayGamesIds_MatchThePlayConsoleFileAndCoverEverything()
+        {
+            string path = null;
+            for (var dir = new DirectoryInfo(Directory.GetCurrentDirectory()); dir != null && path == null; dir = dir.Parent)
+            {
+                var p = Path.Combine(dir.FullName, "store", "play", "games.json");
+                if (File.Exists(p)) path = p;
+            }
+            Assert.NotNull(path, "store/play/games.json not found");
+            var json = File.ReadAllText(path);
+            StringAssert.Contains("\"project\": \"" + GameCenterContent.PlayProject + "\"", json);
+            var listed = Regex.Matches(json, "\"(ironhorse\\.(?:lb|ach)\\.[a-z0-9_]+)\":\\s*\"([A-Za-z0-9_-]+)\"").Cast<Match>()
+                .ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value);
+            CollectionAssert.AreEquivalent(listed, GameCenterContent.PlayIds);
+            foreach (var a in GameCenterContent.Achievements) Assert.IsTrue(GameCenterContent.PlayIds.ContainsKey(a.Id), a.Id);
+            foreach (var l in GameCenterContent.Leaderboards) Assert.IsTrue(GameCenterContent.PlayIds.ContainsKey(l.Id), l.Id);
+            Assert.AreEqual(GameCenterContent.PlayIds.Count, GameCenterContent.PlayIds.Values.Distinct().Count(), "one Play id each");
+        }
+
+        [Test]
         public void EveryStat_IsTracked()
         {
             var s = GameSession.NewGame(0, 1);

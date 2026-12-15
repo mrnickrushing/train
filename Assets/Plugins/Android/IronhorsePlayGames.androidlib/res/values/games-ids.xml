@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Ironhorse Frontier's Play Games Services project (com.rushingtech.ironhorsefrontier). Boards and achievements:
+         store/play/games.json, Core/GameCenterContent.PlayIds. -->
+    <string name="game_services_project_id" translatable="false">679440972330</string>
+</resources>
