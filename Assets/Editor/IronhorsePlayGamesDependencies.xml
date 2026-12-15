@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Google Play Games Services v2 on Android (Plugins/Android/SignalboxBridge.java, Game/Platform/Signalbox.cs):
+     sign-in, the saved game, leaderboards and achievements. Listed by hand in mainTemplate.gradle as well. -->
+<dependencies>
+  <androidPackages>
+    <androidPackage spec="com.google.android.gms:play-services-games-v2:22.1.0" />
+  </androidPackages>
+</dependencies>

@@ -19,6 +19,12 @@ namespace Ironhorse.Game
     /// the check is made again before every write. Erasing the railroad empties iCloud too, or later if iCloud is
     /// unavailable then. iCloud key-value storage has no compare-and-swap: two devices saving within the same moment can
     /// still both write, and the later one stands. Only on iPhone and iPad; elsewhere every call does nothing.
+    ///
+    /// On Android the crate lives in the player's Google Play Games saved game (<see cref="Signalbox"/>) under the same
+    /// rules. It is read over the network after launch, so it is never taken by itself there: a crate with a stamp this
+    /// device doesn't know is always offered (a new install knows none; another Google account's crates are never
+    /// known). A write is confirmed later, so a stamp becomes known only once Play has it, and a write that would go over
+    /// a crate this device can't open is refused.
     /// </summary>
     public static class Strongbox
     {
@@ -41,7 +47,20 @@ namespace Ironhorse.Game
         static bool _offerShown;
         static float _lastPutAt = -999;
 
-        static bool Here { get { return Application.platform == RuntimePlatform.IPhonePlayer; } }
+        static bool Here { get { return Application.platform == RuntimePlatform.IPhonePlayer || Deferred; } }
+        /// <summary>Android: the cloud (Google Play Games) answers writes later and is read after launch.</summary>
+        static bool Deferred { get { return Application.platform == RuntimePlatform.Android; } }
+        static string _offerFor;        // Android: the Play player whose crate is on offer
+        static string Owed { get { return PlayerPrefs.GetString(EmptyOwedPref, ""); } }
+
+        static void Propose(Crate crate)
+        {
+            Offer = crate; _offerShown = false;
+            _offerFor = Deferred ? Signalbox.PlayerId : null;
+        }
+
+        /// <summary>Android: a crate this device has been asked to empty is never offered or taken.</summary>
+        static bool Doomed(Crate c) { return Deferred && c != null && Owed.Length > 0 && c.stamp == Owed; }
         public static bool Ready { get { return Here && IHBoxReady(); } }
         static string Known { get { return PlayerPrefs.GetString(KnownPref, ""); } }
         static void Know(string stamp) { PlayerPrefs.SetString(KnownPref, stamp ?? ""); PlayerPrefs.Save(); }
@@ -64,9 +83,9 @@ namespace Ironhorse.Game
             var crate = Read();
             if (crate == null) return local;
             // No railroad here (new install, or the local save is gone): the iCloud copy, even one this device wrote.
-            if (fresh) { var mine = Open(crate); if (mine != null) { adopted = crate; return mine; } return local; }
-            if (crate.stamp == Known || Open(crate) == null) return local;
-            Offer = crate; _offerShown = false;
+            if (fresh && !Deferred) { var mine = Open(crate); if (mine != null) { adopted = crate; return mine; } return local; }
+            if (crate.stamp == Known || Doomed(crate) || Open(crate) == null) return local;
+            Propose(crate);
             return local;
         }
 
@@ -81,8 +100,10 @@ namespace Ironhorse.Game
             if (!now && Time.unscaledTime - _lastPutAt < PutEvery) return false;
             _lastPutAt = Time.unscaledTime;
             PayEmptyOwed();
+            if (Deferred && Owed.Length > 0) return false;      // the emptying goes first; it is confirmed later
             var there = Read();
-            if (there != null && there.stamp != Known && Open(there) != null) { Offer = there; _offerShown = false; return false; }
+            if (there != null && there.stamp != Known && Open(there) != null) { Propose(there); return false; }
+            if (Deferred && Unreadable(there)) return false;
             return Write(s);
         }
 
@@ -94,7 +115,7 @@ namespace Ironhorse.Game
                 PlayerPrefs.SetInt(CounterPref, n);
                 var crate = new Crate { stamp = SystemInfo.deviceUniqueIdentifier + "#" + n, savedAt = s.lastSavedAt, level = s.level, trains = s.trains.Count, townName = s.townName, data = Pack(JsonUtility.ToJson(s)) };
                 if (!IHBoxPut(Key, JsonUtility.ToJson(crate))) return false;
-                Know(crate.stamp);
+                if (!Deferred) Know(crate.stamp);       // Android: once Play confirms it (Landed)
                 return true;
             }
             catch (Exception e) { Debug.LogWarning("iCloud save: " + e.Message); return false; }
@@ -105,8 +126,10 @@ namespace Ironhorse.Game
         public static bool KeepHere(GameState s, Crate offered)
         {
             var there = Read();
-            if (there != null && offered != null && there.stamp != offered.stamp && there.stamp != Known) { Offer = there; _offerShown = false; return false; }
+            if (there != null && offered != null && there.stamp != offered.stamp && there.stamp != Known) { Propose(there); return false; }
             Offer = null;
+            // Android: the player chose to keep this railroad over that crate; the write is only confirmed later.
+            if (Deferred && offered != null && there != null && there.stamp == offered.stamp) Know(offered.stamp);
             return Ready && s != null && Write(s);
         }
 
@@ -116,10 +139,10 @@ namespace Ironhorse.Game
         {
             why = null;
             var there = Read();
-            if (there == null) { Offer = null; why = "That iCloud railroad is no longer there"; return null; }
-            if (there.stamp != offered.stamp) { Offer = there; _offerShown = false; why = "iCloud changed while you were choosing: have a look at the newer copy"; return null; }
+            if (there == null) { Offer = null; why = "That " + Cloud + " railroad is no longer there"; return null; }
+            if (there.stamp != offered.stamp) { Propose(there); why = Cloud + " changed while you were choosing: have a look at the newer copy"; return null; }
             var state = Open(there);
-            if (state == null) { why = "That iCloud copy couldn't be read. Try again from Settings"; _offerShown = false; }
+            if (state == null) { why = "That " + Cloud + " copy couldn't be read. Try again from Settings"; _offerShown = false; }
             return state;
         }
 
@@ -142,9 +165,45 @@ namespace Ironhorse.Game
             string owed = PlayerPrefs.GetString(EmptyOwedPref, "");
             if (owed.Length == 0 || !Ready) return;
             var there = Read();
-            if (there != null && there.stamp == owed && !IHBoxDrop(Key)) return;   // tried again next time
+            if (there != null && there.stamp == owed)
+            {
+                // Android: emptied by a write Play confirms later; until then the pledge stays.
+                if (Deferred) { if (!Signalbox.Writing) IHBoxDrop(Key); return; }
+                if (!IHBoxDrop(Key)) return;   // tried again next time
+            }
             PlayerPrefs.DeleteKey(EmptyOwedPref);
             PlayerPrefs.Save();
+        }
+
+        /// <summary>"iCloud", or "Google Play Games" on Android: for the words the player sees.</summary>
+        public static string Cloud { get { return Deferred ? "Google Play Games" : "iCloud"; } }
+
+        /// <summary>Android: there is something in the saved game this device can't open (damaged, or from a newer
+        /// version). It is never written over.</summary>
+        static bool Unreadable(Crate there)
+        {
+            if (there != null) return Open(there) == null && there.stamp != Known;
+            return !string.IsNullOrEmpty(IHBoxGet(Key));
+        }
+
+        /// <summary>Android: Play Games was read again (after sign-in, on coming back, or because another device wrote
+        /// first): offer a crate this device doesn't know.</summary>
+        static void Recheck()
+        {
+            if (Offer != null && _offerFor != Signalbox.PlayerId) Offer = null;     // made for another Google account
+            if (!Ready || Offer != null) return;
+            PayEmptyOwed();
+            var there = Read();
+            if (there != null && there.stamp != Known && !Doomed(there) && Open(there) != null) Propose(there);
+        }
+
+        /// <summary>Android: Play has the crate this device wrote (or the emptied saved game).</summary>
+        static void Landed(string text)
+        {
+            if (string.IsNullOrEmpty(text)) { PayEmptyOwed(); return; }
+            try { var c = JsonUtility.FromJson<Crate>(text); if (c != null && !string.IsNullOrEmpty(c.stamp)) Know(c.stamp); }
+            catch (Exception) { }
+            PayEmptyOwed();
         }
 
         public static GameState Open(Crate crate)
@@ -189,6 +248,12 @@ namespace Ironhorse.Game
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern bool IHBoxPut(string key, string value);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern string IHBoxGet(string key);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern bool IHBoxDrop(string key);
+#elif UNITY_ANDROID && !UNITY_EDITOR
+        static Strongbox() { Signalbox.Changed += Recheck; Signalbox.Stored += Landed; }
+        static bool IHBoxReady() { return Signalbox.Ready; }
+        static bool IHBoxPut(string key, string value) { return Signalbox.Send(value, "Ironhorse Frontier"); }
+        static string IHBoxGet(string key) { return Signalbox.Contents; }
+        static bool IHBoxDrop(string key) { return Signalbox.Send("", ""); }
 #else
         static bool IHBoxReady() { return false; }
         static bool IHBoxPut(string key, string value) { return false; }

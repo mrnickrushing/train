@@ -44,6 +44,30 @@ namespace Ironhorse.Core
             new GcLeaderboard(SeasonBoard, "season", true),
         };
 
+        /// <summary>Google Play Games Services project for Android, where the same boards and achievements were made to
+        /// match (store/play/games.json; GameCenterContentTests keeps these in step with it).</summary>
+        public const string PlayProject = "679440972330";
+
+        /// <summary>Google Play Games' id for each Game Center leaderboard and achievement id. Play has no 28-day
+        /// season reset: its season board keeps each player's best season.</summary>
+        public static readonly System.Collections.Generic.Dictionary<string, string> PlayIds = new System.Collections.Generic.Dictionary<string, string>
+        {
+            { "ironhorse.lb.coins", "CgkIqvTZjuMTEAIQAQ" },
+            { "ironhorse.lb.contracts", "CgkIqvTZjuMTEAIQAg" },
+            { "ironhorse.lb.season", "CgkIqvTZjuMTEAIQAw" },
+            { "ironhorse.ach.first_dispatch", "CgkIqvTZjuMTEAIQBA" },
+            { "ironhorse.ach.dispatch_100", "CgkIqvTZjuMTEAIQBQ" },
+            { "ironhorse.ach.contracts_10", "CgkIqvTZjuMTEAIQBg" },
+            { "ironhorse.ach.contracts_100", "CgkIqvTZjuMTEAIQBw" },
+            { "ironhorse.ach.level_5", "CgkIqvTZjuMTEAIQCA" },
+            { "ironhorse.ach.level_10", "CgkIqvTZjuMTEAIQCQ" },
+            { "ironhorse.ach.level_15", "CgkIqvTZjuMTEAIQCg" },
+            { "ironhorse.ach.locos_4", "CgkIqvTZjuMTEAIQCw" },
+            { "ironhorse.ach.chapter_first", "CgkIqvTZjuMTEAIQDA" },
+            { "ironhorse.ach.golden_spike", "CgkIqvTZjuMTEAIQDQ" },
+            { "ironhorse.ach.coins_100k", "CgkIqvTZjuMTEAIQDg" },
+        };
+
         /// <summary>The Season Pass leaderboard: pass XP earned this season.</summary>
         public const string SeasonBoard = "ironhorse.lb.season";
 

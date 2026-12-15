@@ -13,6 +13,7 @@ dependencies {
     implementation 'com.google.android.ump:user-messaging-platform:4.0.0' // Packages/com.google.ads.mobile/GoogleMobileAds/Editor/GoogleUmpDependencies.xml:7
     implementation 'com.revenuecat.purchases:purchases-hybrid-common:[20.0.0]' // Packages/com.revenuecat.purchases-unity/Plugins/Editor/RevenueCatDependencies.xml:4
     implementation 'com.google.android.play:review:2.0.2' // Assets/Editor/PlayReviewDependencies.xml:5
+    implementation 'com.google.android.gms:play-services-games-v2:22.1.0' // Assets/Editor/IronhorsePlayGamesDependencies.xml:6
 // Android Resolver Dependencies End
 **DEPS**}
 

@@ -196,6 +196,21 @@ removes AdMob's advertising-ID permissions (non-personalised adverts only; Play'
 Android branches: RevenueCat `goog_` key, AdMob Android units, `Reminders` (channel + permission), `Haptics`
 (performHapticFeedback), back button (`UIRoot.Back`: top popup's Close, else the window), Apple-only rows hidden.
 
+**Google Play Games** (2026-12-15) stands in for Game Center and iCloud on Android. Play Games Services project
+**679440972330** (Saved Games on; Android credential for the Play app-signing key, so only Play-installed builds sign
+in; until the project is published only testers can). `Plugins/Android/SignalboxBridge.java` + `Game/Platform/Signalbox.cs`
+(GameObject `PlayGamesSignalbox`: "Roundhouse" is already a world object): Play signs a returning player in at launch,
+Settings has Sign in / Achievements / Leaderboards, the season board opens Play's screen. Project id string in
+`Plugins/Android/IronhorsePlayGames.androidlib`; `play-services-games-v2:22.1.0` from
+`Editor/IronhorsePlayGamesDependencies.xml`, also written by hand into `mainTemplate.gradle`'s resolver block. Ids:
+`GameCenterContent.PlayIds` = `store/play/games.json` (a test keeps them equal; Play icons still missing). Boards and
+achievements go out through `GameCenter` (one request each at a time, 30 s expiry, confirmed achievements remembered per
+Play player). The save: `Strongbox` keeps its rules, the crate lives in the saved game `railroad`. It is read after
+launch, so on Android it is never taken by itself: a crate with a stamp this device doesn't know is offered (always
+after a reinstall or with another Google account); a stamp becomes known only when Play confirms the write; a write goes
+only over the copy it was decided over (else the newer one is offered) and never over one it can't open. Not yet tested
+on a device.
+
 ## Play statistics (Ridership)
 
 Anonymous play statistics go to the Cloudflare Worker `ironhorse-stats` (D1 `ironhorse-stats`): sessions, play time,

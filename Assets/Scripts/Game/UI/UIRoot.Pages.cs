@@ -308,6 +308,26 @@ namespace Ironhorse.Game
                 Big(gc.transform, "Leaderboards", BBlue, GameCenter.ShowLeaderboards, 340, 84, true, 34);
                 if (!GameCenter.Supported) T(left.transform, "Game Center is available on iPhone and iPad.", 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
             }
+            else
+            {
+                T(left.transform, "Google Play Games", 34, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
+                var gp = HBox(left.transform, 14, 0, TextAnchor.MiddleLeft, -1, 88);
+                if (GameCenter.PlaySignedIn)
+                {
+                    Big(gp.transform, "Achievements", BBlue, GameCenter.ShowAchievements, 340, 84, true, 34);
+                    Big(gp.transform, "Leaderboards", BBlue, GameCenter.ShowLeaderboards, 340, 84, true, 34);
+                    T(left.transform, "Signed in" + (Signalbox.PlayerName.Length > 0 ? " as " + Signalbox.PlayerName : "") + ". Your railroad is saved to your Play Games account.", 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
+                }
+                else
+                {
+                    Big(gp.transform, Signalbox.Looking ? "Connecting..." : "Sign in", BBlue, () =>
+                    {
+                        if (Signalbox.Looking) return;
+                        GameCenter.PlaySignIn(ok => { Toast(ok ? "Signed in to Google Play Games" : "Not signed in to Google Play Games", true); RebuildWindow(); });
+                    }, 340, 84, true, 34);
+                    T(left.transform, "Sign in to save your railroad to your Google account and post your achievements and leaderboards.", 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
+                }
+            }
 
             var panel = Box(row.transform, BTile, -1, -1, "Account");
             UIKit.Size(panel.gameObject, -1, -1, 1);
@@ -356,13 +376,18 @@ namespace Ironhorse.Game
             {
                 if (!GameRoot.Instance.Save()) { Toast("Couldn't save your railroad. Check your iPhone's free storage.", false); return; }
                 bool cloud = Strongbox.Put(S.State, true);
-                Toast(cloud ? "Saved here and to iCloud" : Strongbox.Offer != null ? "Saved here. iCloud has a railroad from another device: choose below" : "Game saved", true);
+                bool android = Application.platform == RuntimePlatform.Android;
+                Toast(cloud ? (android ? "Saved here and sent to Google Play Games" : "Saved here and to iCloud")
+                    : Strongbox.Offer != null ? (android ? "Saved here. Google Play Games has another railroad: choose below" : "Saved here. iCloud has a railroad from another device: choose below") : "Game saved", true);
                 RebuildWindow();
             }, -1, 84, true, 32);
             if (Strongbox.Offer != null)
-                Big(list, "iCloud has a railroad from another device: choose", UIKit.Green, () => UIRoot.Instance.OfferCloudRailroad(Strongbox.Offer), -1, 84, true, 32);
+                Big(list, Application.platform == RuntimePlatform.Android ? "Google Play Games has another railroad: choose" : "iCloud has a railroad from another device: choose", UIKit.Green, () => UIRoot.Instance.OfferCloudRailroad(Strongbox.Offer), -1, 84, true, 32);
             if (Application.platform == RuntimePlatform.IPhonePlayer)
                 T(list, Strongbox.Ready ? "iCloud save is on: your railroad follows you to a new iPhone or iPad." : "Sign in to iCloud in the iPhone's Settings to keep your railroad safe in your iCloud.", 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
+            else if (Application.platform == RuntimePlatform.Android)
+                T(list, Strongbox.Ready ? "Google Play Games save is on: your railroad follows your Google account to a new phone."
+                    : Signalbox.SignedIn ? "Connecting to your Google Play Games save..." : "Sign in to Google Play Games (left) to keep your railroad safe in your Google account.", 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
             T(list, "Privacy", 34, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
             Toggle(list, "Share play statistics", "Anonymous: sessions, levels, purchases, settings, errors. No name or account.", set.shareStats, () => Ridership.SetSharing(!set.shareStats));
             if (Debug.isDebugBuild)
