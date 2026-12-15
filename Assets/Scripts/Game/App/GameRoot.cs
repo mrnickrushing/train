@@ -108,6 +108,15 @@ namespace Ironhorse.Game
             var state = SaveSystem.Load();
             bool fresh = state == null;
             if (fresh) state = GameSession.NewGame(Clock.Now, Environment.TickCount);
+            // iCloud: a new install takes the railroad kept there; a newer one from another device is offered later.
+            Strongbox.Crate adopted;
+            state = Strongbox.Choose(state, fresh, out adopted);
+            if (adopted != null)
+            {
+                fresh = false;
+                if (SaveSystem.Save(state)) Strongbox.Accepted(adopted);
+                PendingWelcome = "Your railroad is back from iCloud. Welcome home, " + state.townName + "!";
+            }
             G.Session = new GameSession(state, Clock);
             Ridership.Attach(G.Session, fresh);
             QualitySetup.SetLite(QualitySetup.WantsLite(state.settings));
@@ -177,6 +186,7 @@ namespace Ironhorse.Game
             }
             else if (!fresh) WelcomeBack(state);
             else Invoke(nameof(Intro), 2.2f);
+            _worldUp = true;
             yield return _loading.Finish();
         }
 
@@ -212,15 +222,26 @@ namespace Ironhorse.Game
             if (_tickTimer <= 0) { _tickTimer = 0.25f; G.Session.Tick(); if (G.Session.State.level >= 2) Ads.Warm(); }      // not in the very first minutes
             _saveTimer -= Time.unscaledDeltaTime;
             if (_saveTimer <= 0) { _saveTimer = 20f; Save(); }
+            // A newer railroad in iCloud (found at launch, or when iCloud caught up): put the question once the world is up.
+            if (_worldUp && (_offerIn -= Time.unscaledDeltaTime) <= 0)
+            {
+                _offerIn = 3f;
+                var offer = Strongbox.TakeNewOffer();
+                if (offer != null && UIRoot.Instance != null) UIRoot.Instance.OfferCloudRailroad(offer);
+            }
         }
 
         float _saveWarnedAt = -999;
+        bool _worldUp;
+        float _offerIn = 2.5f;
 
         /// <summary>Saves now; on failure retries on the next timer tick (5 s) and warns the player, at most once a minute.</summary>
         public bool Save()
         {
+            if (!enabled) return false;     // being replaced (iCloud railroad, erase): nothing may be written over it
             G.Session.State.lastSavedAt = Clock.Now;
             bool ok = SaveSystem.Save(G.Session.State);
+            if (ok) Strongbox.Put(G.Session.State, false);
             if (!ok)
             {
                 _saveTimer = Mathf.Min(_saveTimer, 5f);
@@ -235,7 +256,7 @@ namespace Ironhorse.Game
 
         void OnApplicationPause(bool paused)
         {
-            if (paused) Save();
+            if (paused) { if (Save()) Strongbox.Put(G.Session.State, true); }
             else
             {
                 ReadTimeZone(); // the player may have flown somewhere, or the clocks changed, while the game slept
@@ -262,8 +283,21 @@ namespace Ironhorse.Game
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
         }
 
+        /// <summary>The player chose the railroad from iCloud: it replaces this one (without saving this one over it).</summary>
+        public void Adopt(GameState state, Strongbox.Crate from)
+        {
+            state.lastSavedAt = Math.Max(state.lastSavedAt, Clock.Now);
+            if (!SaveSystem.Save(state)) { UIRoot.Instance.Toast("Couldn't load the iCloud railroad. Check your iPhone's free storage.", false); Strongbox.AskAgain(); return; }
+            Strongbox.Accepted(from);
+            PendingWelcome = "Your railroad from iCloud is here. Welcome back to " + state.townName + "!";
+            Instance = null;
+            enabled = false;
+            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        }
+
         public void ResetGame()
         {
+            Strongbox.Empty();
             SaveSystem.Delete();
             Instance = null;
             enabled = false;

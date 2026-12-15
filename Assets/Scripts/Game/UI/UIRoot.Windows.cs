@@ -219,6 +219,41 @@ namespace Ironhorse.Game
             Application.Quit();
         }
 
+        /// <summary>A newer railroad in the player's iCloud, written by another iPhone or iPad: load it, or keep this one
+        /// (which then becomes the iCloud copy). Until they answer, nothing is written to iCloud.</summary>
+        public void OfferCloudRailroad(Strongbox.Crate crate)
+        {
+            if (crate == null || Strongbox.Offer != crate) return;
+            ShowBoard("Railroad in iCloud", (body, right) =>
+            {
+                var panel = Box(body, BCardDeep, -1, -1, "Panel");
+                UIKit.Stretch(panel.gameObject);
+                Stack(panel.gameObject, 18, new RectOffset(30, 30, 30, 30), TextAnchor.MiddleCenter);
+                T(panel.transform, "A newer railroad is in your iCloud", 52, Color.white, TextAnchor.MiddleCenter, true);
+                double ago = Math.Max(0, GameRoot.Instance.Clock.Now - crate.savedAt);
+                T(panel.transform, (string.IsNullOrEmpty(crate.townName) ? "A railroad" : crate.townName) + " from another device: level " + crate.level + ", "
+                    + crate.trains + " train" + (crate.trains == 1 ? "" : "s") + ", saved " + Fmt.Time(ago) + " ago.\nThis one is level " + S.State.level + " with "
+                    + S.State.trains.Count + " train" + (S.State.trains.Count == 1 ? "" : "s") + ". The one you don't pick is replaced.", 32, Color.white, TextAnchor.MiddleCenter, false, UIKit.Heading);
+                Flex(panel.transform);
+                var row = HBox(panel.transform, 24, 0, TextAnchor.MiddleCenter, -1, 100);
+                Big(row.transform, "Keep this one", UIKit.WoodLight, () =>
+                {
+                    CloseWindow();
+                    if (GameRoot.Instance.Save() && Strongbox.KeepHere(S.State, crate)) Toast("This railroad is now your iCloud copy", true);
+                    else if (Strongbox.Offer != null) Toast("iCloud changed again: have a look at the newer copy", false);
+                    else Toast("Kept here. It goes to iCloud at the next save", true);
+                }, 420, 96, true, 38);
+                Big(row.transform, "Load from iCloud", UIKit.Green, () =>
+                {
+                    CloseWindow();
+                    string why;
+                    var state = Strongbox.Take(crate, out why);
+                    if (state == null) { Toast(why, false); return; }
+                    GameRoot.Instance.Adopt(state, crate);
+                }, 420, 96, true, 38);
+            }, 1400, 680);
+        }
+
         void ConfirmReset()
         {
             ShowBoard("Are you sure?", (body, right) =>
