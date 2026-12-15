@@ -30,6 +30,7 @@ namespace Ironhorse.Game
     {
         const string Key = "ironhorse.railroad";
         const string KnownPref = "ih.cloud.known", EmptyOwedPref = "ih.cloud.erase", CounterPref = "ih.cloud.counter";
+        const string CutPref = "ih.cloud.cut";     // Android: crates numbered up to this were written before an erase
         const float PutEvery = 60f;
 
         [Serializable]
@@ -153,6 +154,12 @@ namespace Ironhorse.Game
         public static void Empty()
         {
             Offer = null;
+            if (Deferred)
+            {
+                // A crate of the erased railroad still waiting is dropped; one already on its way is emptied when it lands.
+                Signalbox.DropWaiting();
+                PlayerPrefs.SetInt(CutPref, PlayerPrefs.GetInt(CounterPref, 0));
+            }
             // Only this device's own copy is removed: the stamp it last wrote or chose. A copy another device wrote since
             // (or another iCloud account's) is left alone.
             if (Known.Length > 0) { PlayerPrefs.SetString(EmptyOwedPref, Known); PlayerPrefs.Save(); }
@@ -201,9 +208,25 @@ namespace Ironhorse.Game
         static void Landed(string text)
         {
             if (string.IsNullOrEmpty(text)) { PayEmptyOwed(); return; }
-            try { var c = JsonUtility.FromJson<Crate>(text); if (c != null && !string.IsNullOrEmpty(c.stamp)) Know(c.stamp); }
+            try
+            {
+                var c = JsonUtility.FromJson<Crate>(text);
+                if (c != null && !string.IsNullOrEmpty(c.stamp))
+                {
+                    if (WrittenBeforeErase(c.stamp)) { PlayerPrefs.SetString(EmptyOwedPref, c.stamp); PlayerPrefs.Save(); }
+                    else Know(c.stamp);
+                }
+            }
             catch (Exception) { }
             PayEmptyOwed();
+        }
+
+        // This device's crate numbered at or before the last erase: the erased railroad.
+        static bool WrittenBeforeErase(string stamp)
+        {
+            string me = SystemInfo.deviceUniqueIdentifier + "#";
+            int n;
+            return stamp.StartsWith(me, StringComparison.Ordinal) && int.TryParse(stamp.Substring(me.Length), out n) && n <= PlayerPrefs.GetInt(CutPref, 0);
         }
 
         public static GameState Open(Crate crate)

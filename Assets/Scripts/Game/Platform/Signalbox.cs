@@ -31,6 +31,7 @@ namespace Ironhorse.Game
         static string _lookTicket = "", _readTicket = "";
         static int _tickets;
         static Action<bool> _askedBy;       // the sign-in button's callback while Play's sheet is up
+        static bool _readOwed;              // the last read failed: it is tried again
 
         public static bool Supported { get { return Application.platform == RuntimePlatform.Android; } }
         public static bool SignedIn { get; private set; }
@@ -111,7 +112,7 @@ namespace Ironhorse.Game
             if (!OnDuty) return;
             if (_aloftText != null && now - _aloftAt > Patience) { Requeue(); _gaveUp = _aloftText; _aloftText = null; _aloftNo = 0; }   // given up on
             if (_readAt >= 0 && now - _readAt > Patience) { _readAt = -1; _readTicket = ""; }
-            if (_shed == null && _readAt < 0 && _aloftText == null && now - _lastRead > TryAgain) Inspect();
+            if ((_shed == null || _readOwed) && _readAt < 0 && _aloftText == null && now - _lastRead > TryAgain) Inspect();
             else if (_queued != null && now - _lastTry > TryAgain) Dispatch();
         }
 
@@ -167,8 +168,11 @@ namespace Ironhorse.Game
             _shed = null;
             _queued = _queuedNote = _queuedOver = null;
             _aloftText = _aloftOver = _gaveUp = null; _aloftNo = 0; _aloftAt = -1;
-            _readTicket = ""; _readAt = -1; _lastRead = -1;
+            _readTicket = ""; _readAt = -1; _lastRead = -1; _readOwed = false;
         }
+
+        /// <summary>Drops a crate still waiting to go (the railroad was erased). One already out may still land.</summary>
+        public static void DropWaiting() { _queued = _queuedNote = _queuedOver = null; _gaveUp = null; }
 
         static void Hear(bool ok)
         {
@@ -241,6 +245,7 @@ namespace Ironhorse.Game
             string text;
             if (!Ours(message, ref _readTicket, out text)) return;
             _readAt = -1;
+            _readOwed = false;
             if (_gaveUp != null && text == _gaveUp && _shed != text)
             {
                 // A write given up on landed after all: it is ours, not another device's.
@@ -260,6 +265,7 @@ namespace Ironhorse.Game
             string why;
             if (!Ours(message, ref _readTicket, out why)) return;
             _readAt = -1;
+            _readOwed = true;
             Debug.LogWarning("[Signalbox] saved game not read: " + why);
         }
 
@@ -267,6 +273,8 @@ namespace Ironhorse.Game
         {
             string text;
             if (!OurWrite(message, out text)) return;
+            // A newer crate decided over the same copy as this write now goes over this write (it is ours).
+            if (_queued != null && _queuedOver == _aloftOver) _queuedOver = text;
             _aloftText = null; _aloftNo = 0; _gaveUp = null;
             _shed = text;
             if (Stored != null) Stored(text);
