@@ -97,6 +97,30 @@ namespace Ironhorse.Core
             Queue.RemoveRange(0, Math.Min(count, Queue.Count));
         }
 
+        /// <summary>Squeezes free text into what the server keeps in <c>detail</c>: letters, digits and _ . : - only
+        /// (anything else becomes _, runs of it one _), at most 64 characters; null when nothing is left.</summary>
+        /// <summary>The events of a batch the server stored, taken off the queue one by one: any of them already gone
+        /// (sharing turned off, the oldest dropped while the batch was on its way) is skipped, and nothing else is touched.</summary>
+        public void Delivered(IList<PlayEvent> batch)
+        {
+            foreach (var e in batch) Queue.Remove(e);
+        }
+
+        public static string Gauge(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return null;
+            var sb = new StringBuilder(Math.Min(text.Length, 64));
+            foreach (char c in text)
+            {
+                if (sb.Length >= 64) break;
+                bool fits = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == ':' || c == '-';
+                if (fits) sb.Append(c);
+                else if (sb.Length > 0 && sb[sb.Length - 1] != '_') sb.Append('_');
+            }
+            string s = sb.ToString().Trim('_');
+            return s.Length > 0 ? s : null;
+        }
+
         public static string BatchJson(string player, string os, string version, bool test, IList<PlayEvent> events)
         {
             var sb = new StringBuilder(256 + events.Count * 80);

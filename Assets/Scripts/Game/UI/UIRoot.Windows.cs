@@ -224,6 +224,7 @@ namespace Ironhorse.Game
         public void OfferCloudRailroad(Strongbox.Crate crate)
         {
             if (crate == null || Strongbox.Offer != crate) return;
+            Ridership.Clip("cloud.offer");
             ShowBoard("Railroad in iCloud", (body, right) =>
             {
                 var panel = Box(body, BCardDeep, -1, -1, "Panel");
@@ -239,6 +240,7 @@ namespace Ironhorse.Game
                 Big(row.transform, "Keep this one", UIKit.WoodLight, () =>
                 {
                     CloseWindow();
+                    Ridership.Clip("cloud.pick", "local");
                     if (GameRoot.Instance.Save() && Strongbox.KeepHere(S.State, crate)) Toast("This railroad is now your iCloud copy", true);
                     else if (Strongbox.Offer != null) Toast("iCloud changed again: have a look at the newer copy", false);
                     else Toast("Kept here. It goes to iCloud at the next save", true);
@@ -246,6 +248,7 @@ namespace Ironhorse.Game
                 Big(row.transform, "Load from iCloud", UIKit.Green, () =>
                 {
                     CloseWindow();
+                    Ridership.Clip("cloud.pick", "cloud");
                     string why;
                     var state = Strongbox.Take(crate, out why);
                     if (state == null) { Toast(why, false); return; }

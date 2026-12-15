@@ -66,5 +66,30 @@ namespace Ironhorse.Tests
             Assert.IsTrue(s.ClaimGoal().Ok);
             Assert.AreEqual("g1", goal);
         }
+
+        [Test]
+        public void Details_are_squeezed_to_what_the_server_keeps()
+        {
+            Assert.AreEqual("NullReferenceException:UIRoot.OpenShop", RidershipLog.Gauge("NullReferenceException:UIRoot.OpenShop"));
+            Assert.AreEqual("network:ironhorse.nuggets_small", RidershipLog.Gauge("network:ironhorse.nuggets_small"));
+            Assert.AreEqual("a_b_c", RidershipLog.Gauge("a b  (c)"));
+            Assert.IsNull(RidershipLog.Gauge(" !! "));
+            Assert.IsNull(RidershipLog.Gauge(null));
+            Assert.AreEqual(64, RidershipLog.Gauge(new string('x', 100)).Length);
+        }
+
+        [Test]
+        public void A_delivered_batch_takes_off_only_its_own_events()
+        {
+            var log = new RidershipLog();
+            log.Launch(1000, 1, false);
+            log.Add("shop.open", 1001, 1);
+            var batch = log.NextBatch();
+            log.Stop();                                  // sharing turned off while the batch was on its way
+            log.Launch(1100, 1, false);
+            log.Add("setting", 1101, 1, "music:off");
+            log.Delivered(batch);
+            Assert.AreEqual(new[] { "session.start", "setting" }, log.Queue.Select(e => e.name).ToArray());
+        }
     }
 }

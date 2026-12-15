@@ -61,6 +61,23 @@ QUERIES = [
     ("Adverts watched (last 30 days)", f"""
         SELECT detail AS reward, COUNT(*) AS watched, COUNT(DISTINCT player) AS players FROM plays
         WHERE {W} AND name = 'advert' AND day >= date('now','-29 days') GROUP BY detail ORDER BY watched DESC"""),
+    ("Purchase attempts (last 30 days)", f"""
+        SELECT name, detail, COUNT(*) AS times, COUNT(DISTINCT player) AS players FROM plays
+        WHERE {W} AND name IN ('shop.open','buy.start','buy.cancel','buy.fail','restore.done') AND day >= date('now','-29 days')
+        GROUP BY name, detail ORDER BY name, times DESC"""),
+    ("Adverts asked for, not available, not finished (last 30 days)", f"""
+        SELECT name, detail, COUNT(*) AS times FROM plays
+        WHERE {W} AND name IN ('advert.ask','advert.none','advert.short') AND day >= date('now','-29 days')
+        GROUP BY name, detail ORDER BY name, times DESC"""),
+    ("Settings switched (last 30 days)", f"""
+        SELECT detail AS setting, COUNT(DISTINCT player) AS players FROM plays
+        WHERE {W} AND name = 'setting' AND day >= date('now','-29 days') GROUP BY detail ORDER BY players DESC"""),
+    ("Errors (last 30 days)", f"""
+        SELECT version, detail AS error, COUNT(*) AS times, COUNT(DISTINCT player) AS players FROM plays
+        WHERE {W} AND name = 'error' AND day >= date('now','-29 days') GROUP BY version, detail ORDER BY times DESC LIMIT 20"""),
+    ("Frame rate (last 30 days)", f"""
+        SELECT os, detail, COUNT(*) AS samples FROM plays
+        WHERE {W} AND name = 'fps' AND day >= date('now','-29 days') GROUP BY os, detail ORDER BY os, samples DESC LIMIT 30"""),
     ("Store and version (last 30 days)", f"""
         SELECT os, version, COUNT(DISTINCT player) AS players FROM plays
         WHERE {W} AND day >= date('now','-29 days') GROUP BY os, version ORDER BY os, players DESC"""),

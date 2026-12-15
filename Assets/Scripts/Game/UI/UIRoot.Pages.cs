@@ -295,11 +295,11 @@ namespace Ironhorse.Game
             var left = Box(row.transform, BTile, 760, -1, "Sound");
             Stack(left.gameObject, 14, new RectOffset(22, 22, 20, 20));
             T(left.transform, "Sound and alerts", 34, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
-            Toggle(left.transform, "Music", null, set.music, () => { set.music = !set.music; AudioManager.MusicOn = set.music; });
-            Toggle(left.transform, "Sound effects", null, set.sfx, () => { set.sfx = !set.sfx; AudioManager.SfxOn = set.sfx; });
-            Toggle(left.transform, "Vibration", null, set.haptics, () => { set.haptics = !set.haptics; Haptics.On = set.haptics; if (set.haptics) Haptics.Play(Haptic.Medium); });
-            Toggle(left.transform, "Reminders", "When trains return, fuel is full or goods are ready", set.notifications, () => { set.notifications = !set.notifications; if (set.notifications) Reminders.AskOnce(); });
-            Toggle(left.transform, "Battery saver", null, QualitySetup.Lite, () => { bool lite = !QualitySetup.Lite; set.graphics = lite ? 2 : 1; QualitySetup.SetLite(lite); });
+            Toggle(left.transform, "Music", null, set.music, () => { set.music = !set.music; AudioManager.MusicOn = set.music; Ridership.Lever("music", set.music); });
+            Toggle(left.transform, "Sound effects", null, set.sfx, () => { set.sfx = !set.sfx; AudioManager.SfxOn = set.sfx; Ridership.Lever("sfx", set.sfx); });
+            Toggle(left.transform, "Vibration", null, set.haptics, () => { set.haptics = !set.haptics; Haptics.On = set.haptics; if (set.haptics) Haptics.Play(Haptic.Medium); Ridership.Lever("vibration", set.haptics); });
+            Toggle(left.transform, "Reminders", "When trains return, fuel is full or goods are ready", set.notifications, () => { set.notifications = !set.notifications; if (set.notifications) Reminders.AskOnce(); Ridership.Lever("reminders", set.notifications); });
+            Toggle(left.transform, "Battery saver", null, QualitySetup.Lite, () => { bool lite = !QualitySetup.Lite; set.graphics = lite ? 2 : 1; QualitySetup.SetLite(lite); Ridership.Lever("batterysaver", lite); });
             if (Application.platform != RuntimePlatform.Android) // Game Center is Apple's; Android gets Google Play Games
             {
                 T(left.transform, "Game Center", 34, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
@@ -317,12 +317,12 @@ namespace Ironhorse.Game
             if (AppleAccount.SignedIn)
             {
                 T(list, "Signed in with Apple" + (AppleAccount.DisplayName.Length > 0 ? " as " + AppleAccount.DisplayName : "") + ". Purchases follow your Apple ID to any device.", 30, Color.white, TextAnchor.MiddleLeft, false, UIKit.Heading);
-                Big(list, "Sign out", UIKit.WoodLight, () => { AppleAccount.SignOut(); Toast("Signed out", true); RebuildWindow(); }, -1, 84, true, 34);
+                Big(list, "Sign out", UIKit.WoodLight, () => { AppleAccount.SignOut(); Ridership.Clip("signout", "apple"); Toast("Signed out", true); RebuildWindow(); }, -1, 84, true, 34);
             }
             else if (GoogleLink.SignedIn)
             {
                 T(list, "Signed in with Google. Purchases follow your Google Account to any device.", 30, Color.white, TextAnchor.MiddleLeft, false, UIKit.Heading);
-                Big(list, "Sign out", UIKit.WoodLight, () => { GoogleLink.SignOut(); Toast("Signed out", true); RebuildWindow(); }, -1, 84, true, 34);
+                Big(list, "Sign out", UIKit.WoodLight, () => { GoogleLink.SignOut(); Ridership.Clip("signout", "google"); Toast("Signed out", true); RebuildWindow(); }, -1, 84, true, 34);
             }
             else
             {
@@ -334,13 +334,13 @@ namespace Ironhorse.Game
                     if (google && GoogleLink.Offered)
                         GoogleSignInButton(list, () => GoogleLink.SignIn((ok, err) =>
                         {
-                            if (ok) { Toast("Signed in with Google", true); RebuildWindow(); }
+                            if (ok) { Ridership.Clip("signin", "google"); Toast("Signed in with Google", true); RebuildWindow(); }
                             else if (err != null) Toast(err, true);
                         }));
                     else if (!google && AppleAccount.Supported)
                         AppleSignInButton(list, () => AppleAccount.SignIn((ok, err) =>
                         {
-                            if (ok) { Toast("Signed in with Apple", true); RebuildWindow(); }
+                            if (ok) { Ridership.Clip("signin", "apple"); Toast("Signed in with Apple", true); RebuildWindow(); }
                             else if (err != null) Toast(err, true);
                         }));
                 }
@@ -351,7 +351,7 @@ namespace Ironhorse.Game
             }
             var acts = HBox(list, 14, 0, TextAnchor.MiddleLeft, -1, 88);
             acts.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = true;
-            Big(acts.transform, "Restore purchases", UIKit.WoodLight, () => Store.Current.Restore(n => Toast(n > 0 ? "Restored " + n + " purchase(s)" : "Nothing to restore", true)), -1, 84, true, 32);
+            Big(acts.transform, "Restore purchases", UIKit.WoodLight, () => Store.RestoreAll(n => Toast(n > 0 ? "Restored " + n + " purchase(s)" : "Nothing to restore", true)), -1, 84, true, 32);
             Big(acts.transform, "Save now", UIKit.Green, () =>
             {
                 if (!GameRoot.Instance.Save()) { Toast("Couldn't save your railroad. Check your iPhone's free storage.", false); return; }
@@ -364,7 +364,7 @@ namespace Ironhorse.Game
             if (Application.platform == RuntimePlatform.IPhonePlayer)
                 T(list, Strongbox.Ready ? "iCloud save is on: your railroad follows you to a new iPhone or iPad." : "Sign in to iCloud in the iPhone's Settings to keep your railroad safe in your iCloud.", 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
             T(list, "Privacy", 34, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
-            Toggle(list, "Share play statistics", "Anonymous: sessions, levels, purchases. No name or account.", set.shareStats, () => Ridership.SetSharing(!set.shareStats));
+            Toggle(list, "Share play statistics", "Anonymous: sessions, levels, purchases, settings, errors. No name or account.", set.shareStats, () => Ridership.SetSharing(!set.shareStats));
             if (Debug.isDebugBuild)
             {
                 T(list, "Developer tools", 34, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
@@ -378,7 +378,7 @@ namespace Ironhorse.Game
             Big(links.transform, "Privacy policy", BBlue, () => Application.OpenURL("https://mrnickrushing.github.io/train/privacy.html"), -1, 84, true, 32);
             Big(links.transform, "Help and support", BBlue, () => Application.OpenURL("https://mrnickrushing.github.io/train/support.html"), -1, 84, true, 32);
             T(list, "Enjoying the game?", 34, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
-            Big(list, "Rate Ironhorse Frontier on " + StoreWord, BBlue, RateNow, -1, 84, true, 32);
+            Big(list, "Rate Ironhorse Frontier on " + StoreWord, BBlue, () => { Ridership.Clip("rate.tap", "settings"); RateNow(); }, -1, 84, true, 32);
             Tag(Big(list, "Tell a friend about the game", UIKit.Green, ShareNow, -1, 84, true, 32).gameObject, "settings.share");
             T(list, "Danger zone", 34, BBad, TextAnchor.MiddleLeft, false, UIKit.Heading);
             Big(list, "Start a new railroad (erase save)", UIKit.Red, ConfirmReset, -1, 80, true, 32);

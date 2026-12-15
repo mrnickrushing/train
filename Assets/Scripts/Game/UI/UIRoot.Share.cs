@@ -31,6 +31,7 @@ namespace Ironhorse.Game
         void ShareNow()
         {
             string line = ShareLine(S.State.townName);
+            Ridership.Clip("share.open");
 #if UNITY_IOS && !UNITY_EDITOR
             IHShareInvite(line, SharePage(false));
 #elif UNITY_ANDROID && !UNITY_EDITOR

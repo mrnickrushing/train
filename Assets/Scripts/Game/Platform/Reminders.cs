@@ -52,6 +52,7 @@ namespace Ironhorse.Game
             EnsureChannel();
             var req = new PermissionRequest(); // Android 13+ shows the system prompt; older versions are granted already
             while (req.Status == PermissionStatus.RequestPending) yield return null;
+            Ridership.Clip("notify.permit", req.Status == PermissionStatus.Allowed ? "yes" : "no");
         }
 #endif
 
@@ -59,7 +60,43 @@ namespace Ironhorse.Game
         static System.Collections.IEnumerator Ask()
         {
             using (var req = new AuthorizationRequest(AuthorizationOption.Alert | AuthorizationOption.Badge | AuthorizationOption.Sound, false))
+            {
                 while (!req.IsFinished) yield return null;
+                Ridership.Clip("notify.permit", req.Granted ? "yes" : "no");
+            }
+        }
+#endif
+
+        /// <summary>The batch of reminders whose tap was last counted: the phone keeps answering with the same tap.</summary>
+        static string _heardBatch;
+
+        /// <summary>Launch and resume: counts the game being opened by tapping one of its reminders. Each batch carries the
+        /// moment it was scheduled, so one tap is counted once.</summary>
+        public static void Whistled()
+        {
+#if UNITY_IOS && !UNITY_EDITOR
+            GameRoot.Instance.StartCoroutine(Listen());
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            string batch = null;
+            try { var intent = AndroidNotificationCenter.GetLastNotificationIntent(); if (intent != null) batch = intent.Notification.IntentData; }
+            catch (Exception) { }
+            Heard(batch);
+#endif
+        }
+
+        static void Heard(string batch)
+        {
+            if (string.IsNullOrEmpty(batch) || batch == _heardBatch) return;
+            _heardBatch = batch;
+            Ridership.Clip("notify.open");
+        }
+
+#if UNITY_IOS && !UNITY_EDITOR
+        static System.Collections.IEnumerator Listen()
+        {
+            var op = iOSNotificationCenter.QueryLastRespondedNotification();
+            yield return op;
+            Heard(op.State == QueryLastRespondedNotificationState.HaveRespondedNotification && op.Notification != null ? op.Notification.Data : null);
         }
 #endif
 
@@ -134,10 +171,12 @@ namespace Ironhorse.Game
             if (!Enabled || G.Session == null) return;
             if (iOSNotificationCenter.GetNotificationSettings().AuthorizationStatus != AuthorizationStatus.Authorized) return;
             int i = 0;
+            string batch = "ih" + DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             foreach (var (secs, title, body) in Plan(G.Session))
             {
                 iOSNotificationCenter.ScheduleNotification(new iOSNotification
                 {
+                    Data = batch,
                     Identifier = "ironhorse." + (i++),
                     Title = title,
                     Body = body,
@@ -151,10 +190,12 @@ namespace Ironhorse.Game
             if (!Enabled || G.Session == null) return;
             if (AndroidNotificationCenter.UserPermissionToPost != PermissionStatus.Allowed) return;
             EnsureChannel();
+            string batch = "ih" + DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             foreach (var (secs, title, body) in Plan(G.Session))
             {
                 AndroidNotificationCenter.SendNotification(new AndroidNotification
                 {
+                    IntentData = batch,
                     Title = title,
                     Text = body,
                     SmallIcon = "icon_0", // Notifications settings: the white silhouette icon

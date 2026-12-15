@@ -120,6 +120,7 @@ namespace Ironhorse.Game
         public void OpenShop(string tab = null)
         {
             if (tab != null) _shopTab = tab;
+            Ridership.Clip("shop.open", _shopTab);
             ShowBoard("Trading Post", ShopBoard);
         }
 
@@ -136,7 +137,7 @@ namespace Ironhorse.Game
                 live(); Live(live);
             }
             else if (_shopTab == "nuggets")
-                Big(right, "Restore purchases", UIKit.WoodLight, () => Store.Current.Restore(n => Toast(n > 0 ? "Restored " + n + " purchase(s)" : "Nothing to restore", true)), 380, 80, true, 32);
+                Big(right, "Restore purchases", UIKit.WoodLight, () => Store.RestoreAll(n => Toast(n > 0 ? "Restored " + n + " purchase(s)" : "Nothing to restore", true)), 380, 80, true, 32);
 
             var row = UIKit.Node("Row", body);
             UIKit.Stretch(row);
