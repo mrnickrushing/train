@@ -28,6 +28,15 @@ namespace Ironhorse.Game
 #endif
 
         /// <summary>Open the share sheet (the Settings row).</summary>
+        /// <summary>Settings: an email to the studio about the railroad, with the version, phone and system set out under
+        /// the space for the player's own words.</summary>
+        void WriteTheRailroad()
+        {
+            Ridership.Clip("setting", "feedback:open");
+            string waybill = "\r\n\r\n\r\n---\r\nIronhorse Frontier " + Application.version + "\r\nPhone: " + SystemInfo.deviceModel + "\r\nSystem: " + SystemInfo.operatingSystem;
+            Application.OpenURL("mailto:nickrushing@rushingtechnologies.com?subject=" + System.Uri.EscapeDataString("Ironhorse Frontier feedback") + "&body=" + System.Uri.EscapeDataString(waybill));
+        }
+
         void ShareNow()
         {
             string line = ShareLine(S.State.townName);
