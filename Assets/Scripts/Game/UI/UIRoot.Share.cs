@@ -33,7 +33,7 @@ namespace Ironhorse.Game
         void WriteTheRailroad()
         {
             Ridership.Clip("setting", "feedback:open");
-            string waybill = "\n\n\n---\nIronhorse Frontier " + Application.version + "\nPhone: " + SystemInfo.deviceModel + "\nSystem: " + SystemInfo.operatingSystem;
+            string waybill = "\r\n\r\n\r\n---\r\nIronhorse Frontier " + Application.version + "\r\nPhone: " + SystemInfo.deviceModel + "\r\nSystem: " + SystemInfo.operatingSystem;
             Application.OpenURL("mailto:nickrushing@rushingtechnologies.com?subject=" + System.Uri.EscapeDataString("Ironhorse Frontier feedback") + "&body=" + System.Uri.EscapeDataString(waybill));
         }
 
