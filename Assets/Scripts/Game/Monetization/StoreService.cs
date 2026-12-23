@@ -155,7 +155,7 @@ namespace Ironhorse.Game
             done(PurchaseOutcome.Paid, "test-" + Guid.NewGuid().ToString("N"));
         }
 
-        public void Restore(Action<int> done) { done(0); }
+        public void Restore(Action<int> done) { done(-1); }
         public void Receipts(Action<List<StoreReceipt>> done) { done(new List<StoreReceipt>()); }
         public void Identify(string appUserId) { }
     }
