@@ -113,7 +113,9 @@ namespace Ironhorse.Core
 
         // ================================================================ Rail Season Pass
 
-        public int CurrentSeason { get { return (int)Math.Floor((Now - Balance.SeasonEpoch) / Balance.SeasonSeconds); } }
+        /// <summary>The season in play. It follows the calendar but never steps back behind the saved one: a wrong date,
+        /// later corrected, would otherwise wipe a paid pass and its claims.</summary>
+        public int CurrentSeason { get { return Math.Max((int)Math.Floor((Now - Balance.SeasonEpoch) / Balance.SeasonSeconds), State.passSeason); } }
         public double SeasonEndsIn { get { return Balance.SeasonEpoch + (CurrentSeason + 1) * Balance.SeasonSeconds - Now; } }
 
         void RollSeason()

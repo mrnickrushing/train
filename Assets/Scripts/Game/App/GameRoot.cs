@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.IO;
 using Ironhorse.Core;
 using UnityEngine;
@@ -37,11 +38,25 @@ namespace Ironhorse.Game
                 {
                     if (!File.Exists(path)) continue;
                     var s = JsonUtility.FromJson<GameState>(File.ReadAllText(path));
-                    if (s != null && s.trains != null && s.trains.Count > 0) return s;
+                    if (Runnable(s)) return s;
                 }
                 catch (Exception e) { Debug.LogWarning("Save load failed for " + path + ": " + e.Message); }
             }
             return null;
+        }
+
+        /// <summary>A save the railroad can run on: at least one train whose locomotive the game knows. A file that
+        /// parses but would be repaired down to an empty yard is passed over for the next copy.</summary>
+        static bool Runnable(GameState s)
+        {
+            if (s == null || s.trains == null) return false;
+            foreach (var t in s.trains) if (t != null && !string.IsNullOrEmpty(t.defId) && GameDatabase.Locomotive(t.defId) != null) return true;
+            return false;
+        }
+
+        static bool RunnableFile(string path)
+        {
+            try { return Runnable(JsonUtility.FromJson<GameState>(File.ReadAllText(path))); } catch (Exception) { return false; }
         }
 
         /// <summary>Writes the save through a temp file, checks it reads back, keeps the previous save as .bak.
@@ -55,7 +70,7 @@ namespace Ironhorse.Game
                 File.WriteAllText(tmp, json);
                 var check = JsonUtility.FromJson<GameState>(File.ReadAllText(tmp));
                 if (check == null || check.trains == null || check.trains.Count != s.trains.Count) throw new IOException("save did not read back");
-                if (File.Exists(Main)) File.Copy(Main, Main + ".bak", true);
+                if (File.Exists(Main) && RunnableFile(Main)) File.Copy(Main, Main + ".bak", true);      // a damaged main never replaces the good spare
                 if (File.Exists(Main)) File.Delete(Main);
                 File.Move(tmp, Main);
                 return true;
