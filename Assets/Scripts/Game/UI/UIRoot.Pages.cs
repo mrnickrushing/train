@@ -402,6 +402,7 @@ namespace Ironhorse.Game
             links.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = true;
             Big(links.transform, "Privacy policy", BBlue, () => Application.OpenURL("https://mrnickrushing.github.io/train/privacy.html"), -1, 84, true, 32);
             Big(links.transform, "Help and support", BBlue, () => Application.OpenURL("https://mrnickrushing.github.io/train/support.html"), -1, 84, true, 32);
+            if (Ads.PrivacyRowDue) Big(list, "Advert privacy choices", BBlue, () => Ads.ReviewPrivacy(ok => { if (!ok) Toast("That couldn't open just now. Try again in a moment."); }), -1, 84, true, 32);
             T(list, "Enjoying the game?", 34, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
             Big(list, "Rate Ironhorse Frontier on " + StoreWord, BBlue, () => { Ridership.Clip("rate.tap", "settings"); RateNow(); }, -1, 84, true, 32);
             Tag(Big(list, "Tell a friend about the game", UIKit.Green, ShareNow, -1, 84, true, 32).gameObject, "settings.share");

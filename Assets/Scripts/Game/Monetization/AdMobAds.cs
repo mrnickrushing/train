@@ -1,6 +1,7 @@
 #if (UNITY_IOS || UNITY_ANDROID) && !UNITY_EDITOR
 using System;
 using GoogleMobileAds.Api;
+using GoogleMobileAds.Ump.Api;
 using UnityEngine;
 
 namespace Ironhorse.Game
@@ -34,12 +35,60 @@ namespace Ironhorse.Game
         bool _loading;
         float _retryAt;
 
+        bool _sdkUp;             // consent allowed requests and the advert SDK was started
+        float _consentRetryAt;   // when to ask the consent service again (0: not waiting)
+        int _privacyRound;       // each visit to the privacy choices starts a new round; older fetches are discarded
+        static AdMobAds _only;
+
         public AdMobAds()
         {
+            _only = this;
             MobileAds.RaiseAdEventsOnUnityMainThread = true;
+            // Consent answers travel on the plugin's main-thread queue, which is otherwise created by the SDK start
+            // that is waiting on those very answers.
+            GoogleMobileAds.Common.MobileAdsEventExecutor.Initialize();
+            RequestConsent();
+        }
+
+        /// <summary>Google's consent service decides whether adverts may be requested for this player (and shows its own
+        /// form where one is required). Nothing is asked of the advert network before it says yes.</summary>
+        void RequestConsent()
+        {
+            _consentRetryAt = 0;
+            ConsentInformation.Update(new ConsentRequestParameters(), err =>
+            {
+                if (err != null) { StartSdkIfAllowed(); return; }
+                ConsentForm.LoadAndShowConsentFormIfRequired(_ => StartSdkIfAllowed());
+            });
+        }
+
+        void StartSdkIfAllowed()
+        {
+            if (_sdkUp) return;
+            if (!ConsentInformation.CanRequestAds()) { _consentRetryAt = Time.unscaledTime + 200; return; }
+            _sdkUp = true;
             MobileAds.SetiOSAppPauseOnBackground(true);
             MobileAds.SetRequestConfiguration(new RequestConfiguration { MaxAdContentRating = MaxAdContentRating.G, TestDeviceIds = TestDevices }); // family-safe adverts only
             MobileAds.Initialize(_ => Load());
+        }
+
+        /// <summary>Settings must offer the advert privacy choices again for this player.</summary>
+        public static bool PrivacyRowDue
+        {
+            get { return _only != null && ConsentInformation.PrivacyOptionsRequirementStatus == PrivacyOptionsRequirementStatus.Required; }
+        }
+
+        public static void ReviewPrivacy(Action<bool> done)
+        {
+            var me = _only;
+            if (me == null) { done(false); return; }
+            ConsentForm.ShowPrivacyOptionsForm(err =>
+            {
+                me._privacyRound++;
+                if (me._ad != null) { me._ad.Destroy(); me._ad = null; }
+                if (me._sdkUp) { if (ConsentInformation.CanRequestAds()) me.Load(); } else me.StartSdkIfAllowed();
+                done(err == null);
+            });
         }
 
         // The Watch buttons are always there: a button that comes and goes with the advert network reads as broken.
@@ -51,21 +100,25 @@ namespace Ironhorse.Game
             {
                 if (_ad != null && _ad.CanShowAd()) return true;
                 // A load that failed is tried again a minute later, the next time someone asks.
-                if (_ad == null && !_loading && _retryAt > 0 && Time.unscaledTime >= _retryAt) Load();
+                if (_sdkUp && _ad == null && !_loading && _retryAt > 0 && Time.unscaledTime >= _retryAt) Load();
+                // No consent answer yet (offline at the time, say): ask again when someone next looks.
+                if (!_sdkUp && _consentRetryAt > 0 && Time.unscaledTime >= _consentRetryAt) RequestConsent();
                 return false;
             }
         }
 
         void Load()
         {
-            if (_loading) return;
+            if (_loading || !_sdkUp || !ConsentInformation.CanRequestAds()) return;
             _loading = true; _retryAt = 0;
+            int round = _privacyRound;
             var request = new AdRequest();
             request.Extras.Add("npa", "1");
             RewardedAd.Load(RewardedUnit, request, (ad, error) =>
             {
                 _loading = false;
                 if (error != null || ad == null) { _retryAt = Time.unscaledTime + 60; return; }
+                if (round != _privacyRound) { ad.Destroy(); _retryAt = Time.unscaledTime + 2; return; }   // fetched before the choices changed
                 _ad = ad;
             });
         }
