@@ -280,8 +280,7 @@ namespace Ironhorse.Core
         public List<string> ReconcilePurchases(IEnumerable<StoreReceipt> receipts)
         {
             var delivered = new List<string>();
-            State.pendingPurchases.RemoveAll(m => Now - m.startedAt > PendingPurchaseSeconds);
-            if (State.pendingPurchases.Count == 0 || receipts == null) return delivered;
+            if (State.pendingPurchases.Count == 0 || receipts == null) return delivered;   // no answer from the store: nothing expires unseen
             var list = receipts.Where(r => !string.IsNullOrEmpty(r.ProductId)).ToList();
             foreach (var m in State.pendingPurchases.ToList())
             {
@@ -293,6 +292,9 @@ namespace Ironhorse.Core
                 State.pendingPurchases.RemoveAll(x => x.productId == m.productId);
                 if (r2.Ok) delivered.Add(r2.Message);
             }
+            // Only now, with the receipts looked at, do old unanswered markers lapse: a purchase approved late
+            // (Ask to Buy, days offline) is delivered above first.
+            State.pendingPurchases.RemoveAll(m => Now - m.startedAt > PendingPurchaseSeconds);
             return delivered;
         }
 
@@ -305,6 +307,10 @@ namespace Ironhorse.Core
                 if (p == null || p.Kind != ProductKind.NonConsumable || Owns(id)) continue;
                 // Fuel Tank restores its permanent bonus; Starter Pack restores ownership so it isn't offered again.
                 State.ownedProducts.Add(id);
+                // The engine that came with it is the lasting part of the purchase: on a railroad without one it comes
+                // back. The coins and supplies were spent once and don't.
+                string loco = p.Grant != null ? p.Grant.LocomotiveId : null;
+                if (loco != null && !State.trains.Any(t => t.defId == loco)) Apply(new Grant { LocomotiveId = loco });
                 n++;
             }
             if (n > 0) RaiseChanged();

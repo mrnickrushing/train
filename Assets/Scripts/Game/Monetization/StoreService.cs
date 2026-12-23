@@ -155,7 +155,7 @@ namespace Ironhorse.Game
             done(PurchaseOutcome.Paid, "test-" + Guid.NewGuid().ToString("N"));
         }
 
-        public void Restore(Action<int> done) { done(0); }
+        public void Restore(Action<int> done) { done(-1); }
         public void Receipts(Action<List<StoreReceipt>> done) { done(new List<StoreReceipt>()); }
         public void Identify(string appUserId) { }
     }
@@ -312,10 +312,10 @@ namespace Ironhorse.Game
 
         public void Restore(Action<int> done)
         {
-            if (!_booted) { done(0); return; }
+            if (!_booted) { done(-1); return; }      // below zero: the store never answered (not "you own nothing")
             _purchases.RestorePurchases((info, error) =>
             {
-                if (error != null) { done(0); return; }
+                if (error != null) { done(-1); return; }
                 done(G.Session.RestoreNonConsumables(info.AllPurchasedProductIdentifiers));
             });
         }

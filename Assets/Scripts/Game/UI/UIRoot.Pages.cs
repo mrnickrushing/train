@@ -371,7 +371,7 @@ namespace Ironhorse.Game
             }
             var acts = HBox(list, 14, 0, TextAnchor.MiddleLeft, -1, 88);
             acts.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = true;
-            Big(acts.transform, "Restore purchases", UIKit.WoodLight, () => Store.RestoreAll(n => Toast(n > 0 ? "Restored " + n + " purchase(s)" : "Nothing to restore", true)), -1, 84, true, 32);
+            Big(acts.transform, "Restore purchases", UIKit.WoodLight, () => Store.RestoreAll(n => Toast(n > 0 ? "Restored " + n + " purchase(s)" : n < 0 ? "The store didn't answer. Check your connection and try again." : "Nothing to restore", n >= 0)), -1, 84, true, 32);
             Big(acts.transform, "Save now", UIKit.Green, () =>
             {
                 if (!GameRoot.Instance.Save()) { Toast("Couldn't save your railroad. Check your iPhone's free storage.", false); return; }

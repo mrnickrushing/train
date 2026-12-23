@@ -137,7 +137,7 @@ namespace Ironhorse.Game
                 live(); Live(live);
             }
             else if (_shopTab == "nuggets")
-                Big(right, "Restore purchases", UIKit.WoodLight, () => Store.RestoreAll(n => Toast(n > 0 ? "Restored " + n + " purchase(s)" : "Nothing to restore", true)), 380, 80, true, 32);
+                Big(right, "Restore purchases", UIKit.WoodLight, () => Store.RestoreAll(n => Toast(n > 0 ? "Restored " + n + " purchase(s)" : n < 0 ? "The store didn't answer. Check your connection and try again." : "Nothing to restore", n >= 0)), 380, 80, true, 32);
 
             var row = UIKit.Node("Row", body);
             UIKit.Stretch(row);

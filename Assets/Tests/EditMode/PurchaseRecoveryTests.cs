@@ -120,6 +120,27 @@ namespace Ironhorse.Tests
         }
 
         [Test]
+        public void PaidLate_IsDeliveredBeforeItsMarkerLapses()
+        {
+            int n = _s.Nuggets;
+            _s.BeginPurchase(Nuggets);
+            _clock.Advance(GameSession.PendingPurchaseSeconds + 3600);   // approved days later
+            Assert.AreEqual(1, _s.ReconcilePurchases(new[] { Receipt("late-1", -3600) }).Count);
+            Assert.Greater(_s.Nuggets, n);
+        }
+
+        [Test]
+        public void Restore_BringsBackTheStarterEngine_Once()
+        {
+            string lark = Catalog.Product(Catalog.StarterPack).Grant.LocomotiveId;
+            int before = _s.State.trains.Count(t => t.defId == lark);
+            Assert.AreEqual(1, _s.RestoreNonConsumables(new[] { Catalog.StarterPack }));
+            Assert.AreEqual(before == 0 ? 1 : before, _s.State.trains.Count(t => t.defId == lark));
+            Assert.AreEqual(0, _s.RestoreNonConsumables(new[] { Catalog.StarterPack }));
+            Assert.AreEqual(before == 0 ? 1 : before, _s.State.trains.Count(t => t.defId == lark));
+        }
+
+        [Test]
         public void DamagedMarkers_AreDroppedOnLoad()
         {
             _s.State.pendingPurchases = null;
