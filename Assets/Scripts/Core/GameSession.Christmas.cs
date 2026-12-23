@@ -77,7 +77,7 @@ namespace Ironhorse.Core
         void RollChristmas()
         {
             int year = LocalDate.Year;
-            if (!ChristmasSeason || State.christmas.year == year) return;
+            if (!ChristmasSeason || year <= State.christmas.year) return;      // an earlier year on the clock is a wrong clock
             State.christmas = new ChristmasState { year = year };
         }
 

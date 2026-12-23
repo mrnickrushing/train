@@ -26,6 +26,19 @@ namespace Ironhorse.Tests
         void Go(int year, int month, int day, int hour = 10) { _clock.Now = At(year, month, day, hour); _s.Tick(); }
 
         [Test]
+        public void AWrongDateSetBack_KeepsTheEventAndThePass()
+        {
+            _s.State.christmas.premium = true;
+            _s.State.passPremium = true; _s.State.passXp = 321;
+            Go(2025, 12, 3);      // the phone's year wrong
+            Go(2026, 12, 4);      // and corrected
+            Assert.AreEqual(2026, _s.State.christmas.year);
+            Assert.IsTrue(_s.State.christmas.premium);
+            Assert.IsTrue(_s.State.passPremium);
+            Assert.AreEqual(321, _s.State.passXp);
+        }
+
+        [Test]
         public void Event_RunsFromDecemberFirstToTheTwentySixth_LocalTime()
         {
             Assert.IsTrue(_s.ChristmasActive);
