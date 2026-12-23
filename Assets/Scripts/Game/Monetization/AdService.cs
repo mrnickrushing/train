@@ -17,6 +17,28 @@ namespace Ironhorse.Game
 
     public static class Ads
     {
+        /// <summary>This player is owed a standing way back to the advert privacy choices (a Settings button).</summary>
+        public static bool PrivacyRowDue
+        {
+            get
+            {
+#if (UNITY_IOS || UNITY_ANDROID) && !UNITY_EDITOR
+                return AdMobAds.PrivacyRowDue;
+#else
+                return false;
+#endif
+            }
+        }
+
+        public static void ReviewPrivacy(Action<bool> done)
+        {
+#if (UNITY_IOS || UNITY_ANDROID) && !UNITY_EDITOR
+            AdMobAds.ReviewPrivacy(done);
+#else
+            done(false);
+#endif
+        }
+
         static IAds _ads;
         public static IAds Current
         {

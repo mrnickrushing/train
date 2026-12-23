@@ -63,8 +63,18 @@ namespace Ironhorse.Game
         /// </summary>
         public static void Buy(string productId, Action<ActionResult> done = null)
         {
+            var markers = G.Session.State.pendingPurchases;
+            var before = new System.Collections.Generic.List<PendingPurchase>(markers);
             G.Session.BeginPurchase(productId);
-            GameRoot.Instance.Save();
+            if (!GameRoot.Instance.Save())
+            {
+                // The marker never reached the disk. Paying now and crashing would leave a charge nothing could deliver.
+                // The markers go back as they were: an earlier attempt at this product may still be owed.
+                markers.Clear(); markers.AddRange(before);
+                Ridership.Clip("buy.fail", "unsaved:" + productId);
+                if (done != null) done(ActionResult.Fail("The game couldn't save just now, so nothing was bought. Free up some space and try again."));
+                return;
+            }
             Ridership.Clip("buy.start", productId);
             Current.Purchase(productId, (outcome, txOrMessage) =>
             {
