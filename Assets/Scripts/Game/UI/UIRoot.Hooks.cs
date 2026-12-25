@@ -387,7 +387,7 @@ namespace Ironhorse.Game
         {
             var head = Photo(card, BackdropFor(c.requirements[0].id), -1, 140, new Color(0.75f, 0.6f, 0.5f));
             Overlay(head.transform, Fade(false), new Color(0.32f, 0.09f, 0.06f, 0.97f));
-            var kind = T(head.transform, c.rush ? "Rush order · double pay · due by midnight" : "Express telegram · triple pay", 26, BGold, TextAnchor.UpperLeft, true, UIKit.Heading);
+            var kind = T(head.transform, c.rush ? "Rush order · double pay" : "Express telegram · triple pay", 26, BGold, TextAnchor.UpperLeft, true, UIKit.Heading);
             UIKit.Anchor(kind.gameObject, new Vector2(0, 1), new Vector2(1, 1), new Vector2(20, -46), new Vector2(-150, -12));
             var who = T1(head.transform, c.client, 40, Color.white, TextAnchor.UpperLeft, true);
             UIKit.Anchor(who.gameObject, new Vector2(0, 0), new Vector2(1, 1), new Vector2(20, 50), new Vector2(-150, -50));

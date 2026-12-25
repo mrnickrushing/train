@@ -279,15 +279,13 @@ namespace Ironhorse.Game
         void RunKindRow(Transform col)
         {
             var row = HBox(col, 10, 0, TextAnchor.MiddleLeft, -1, 66);
-            T(row.transform, "Run it", 30, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
             string[] labels = { "Standard", "Scenic  +25%", "Express  ½ time", "Risky  ×3 or bust" };
+            float[] widths = { 200, 240, 260, 280 };
             for (int i = 0; i < labels.Length; i++)
             {
                 var k = (RunKind)i;
-                Tag(Big(row.transform, labels[i], k == _runKind ? UIKit.Green : UIKit.WoodLight, () => { _runKind = k; AudioManager.Play(Sfx.Click); RebuildWindow(); }, i == 0 ? 220 : 300, 62, true, 28), "dispatch.run." + i);
+                Tag(Big(row.transform, labels[i], k == _runKind ? UIKit.Green : UIKit.WoodLight, () => { _runKind = k; AudioManager.Play(Sfx.Click); RebuildWindow(); }, widths[i], 62, true, 26), "dispatch.run." + i);
             }
-            var note = T1(row.transform, Hooks.RunBlurb(_runKind), 24, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
-            UIKit.Size(note.gameObject, -1, -1, 1);
         }
 
         void DestCard(Transform p, TrainState t, DestinationDef dest)
