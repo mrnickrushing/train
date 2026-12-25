@@ -99,7 +99,7 @@ namespace Ironhorse.Core
             foreach (var w in WagonsOf(t))
             {
                 var wd = GameDatabase.Wagon(w.defId);
-                if (wd.Cargo == res.Cargo) capacity += wd.Capacity;
+                if (wd.Cargo == res.Cargo) capacity += WagonCapacity(wd);
             }
             p.Combo = NextCombo;
             p.BaseAmount = (int)Math.Round(capacity * Balance.LocoCapacityMultiplier(t.level) * d.Yield * (1 + CivicBonus(CivicEffect.Yield)));
@@ -208,6 +208,7 @@ namespace Ironhorse.Core
             var res = GameDatabase.Resource(t.cargoId);
             State.inventory.Change(t.cargoId, moved);
             State.stats.collected.Change(t.cargoId, moved);
+            CountRace(moved);
             t.cargoAmount -= moved;
             int xpMoved = t.xpCargo < 0 ? moved : Math.Min(moved, t.xpCargo);
             if (t.xpCargo >= 0) t.xpCargo -= xpMoved;

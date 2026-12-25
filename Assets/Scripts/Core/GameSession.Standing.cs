@@ -50,6 +50,119 @@ namespace Ironhorse.Core
         /// <summary>The next title and the score it takes, or (0, null) at the top.</summary>
         public (int At, string Name) NextTitle { get { int v = EmpireScore; return Standing.Titles.FirstOrDefault(t => t.At > v); } }
 
+        // ---------------------------------------------------------------- the Empire Ledger
+
+        public int LedgerReady { get { return Math.Max(0, EmpireScore / Standing.LedgerEvery - State.ledgerClaimed); } }
+        public int LedgerNextAt { get { return (EmpireScore / Standing.LedgerEvery + 1) * Standing.LedgerEvery; } }
+
+        public ActionResult ClaimLedger()
+        {
+            if (LedgerReady <= 0) return ActionResult.Fail("Nothing to collect yet");
+            State.ledgerClaimed++;
+            State.nuggets += Standing.LedgerNuggets;
+            EarnCoins(Standing.LedgerCoins(State.level));
+            RaiseChanged();
+            return ActionResult.Success("Ledger page " + State.ledgerClaimed + ": +" + Standing.LedgerNuggets + " nuggets, +" + Standing.LedgerCoins(State.level) + " coins");
+        }
+
+        // ---------------------------------------------------------------- the wagon works
+
+        public int WorksLevel(string wagonId) { return Math.Min(Standing.WorksMax, State.wagonWorks.Get(wagonId)); }
+        public int WagonCapacity(WagonDef d) { return (int)Math.Round(d.Capacity * (1 + Standing.WorksStep * WorksLevel(d.Id))); }
+
+        public ActionResult UpgradeWagons(string wagonId)
+        {
+            var d = GameDatabase.Wagon(wagonId);
+            if (d == null || WagonsOwned(d.Id) == 0) return ActionResult.Fail("Own one first");
+            int level = WorksLevel(d.Id);
+            if (level >= Standing.WorksMax) return ActionResult.Fail("Already heavy-duty");
+            int cost = Standing.WorksCost(d, level);
+            if (!CanAfford(cost, null)) return ActionResult.Fail(MissingText(cost, null));
+            Pay(cost, null);
+            State.wagonWorks.Change(d.Id, 1);
+            RaiseChanged();
+            return ActionResult.Success(Standing.WorksNames[level + 1] + " " + d.Name + ": carries " + WagonCapacity(d));
+        }
+
+        // ---------------------------------------------------------------- Blackwell's race
+
+        public bool RaceOpen { get { return State.level >= Standing.RaceLevel; } }
+        public int RaceScore { get { return State.raceWeek == LocalWeek ? State.raceScore : 0; } }
+        public double RaceLeft { get { return WeeklyResetIn; } }
+        /// <summary>Blackwell's loads so far: a steady climb to the week's target.</summary>
+        public int RivalScore { get { return State.raceSpan <= 0 ? 0 : (int)(State.raceGoal * Math.Max(0, Math.Min(1, 1 - RaceLeft / State.raceSpan))); } }
+        /// <summary>What Blackwell will have hauled by Monday: the loads to beat.</summary>
+        public int RaceGoal { get { return State.raceGoal; } }
+
+        void StartRace()
+        {
+            State.raceWeek = LocalWeek;
+            State.raceScore = 0;
+            State.raceSpan = Math.Max(1, RaceLeft);
+            State.raceGoal = (int)Math.Ceiling(Standing.RaceTarget(State.level) * Math.Min(1, State.raceSpan / (7 * 86400.0)));
+        }
+        public bool RacePrize { get { return State.racePrize; } }
+
+        void CountRace(int loads) { if (RaceOpen && State.raceWeek == LocalWeek) State.raceScore += loads; }
+
+        /// <summary>Closes a finished week (called as the weekly board turns over).</summary>
+        void TurnRace()
+        {
+            if (RaceOpen && State.raceWeek > 0 && State.raceWeek < LocalWeek)
+            {
+                bool won = State.raceScore >= State.raceGoal;
+                if (won) State.racePrize = true;
+                Notify?.Invoke(won ? "You out-hauled Blackwell this week! Your prize is in the Ledger." : "Blackwell's syndicate out-hauled you this week. A new race starts today.");
+            }
+            if (RaceOpen) StartRace();
+        }
+
+        public ActionResult ClaimRace()
+        {
+            if (!State.racePrize) return ActionResult.Fail("No prize waiting");
+            State.racePrize = false;
+            State.nuggets += Standing.RaceNuggets;
+            EarnCoins(Standing.RaceCoins(State.level));
+            RaiseChanged();
+            return ActionResult.Success("Race prize: +" + Standing.RaceNuggets + " nuggets, +" + Standing.RaceCoins(State.level) + " coins");
+        }
+
+        // ---------------------------------------------------------------- Founders' Day
+
+        public bool FoundersDay { get { return State.level >= Standing.PledgeLevel && ((LocalDay + 3) % 7 + 7) % 7 == 5; } } // Saturday
+        public bool Pledged { get { return State.pledgeStake > 0; } }
+        public int PledgeDone { get { return Math.Min(Standing.PledgeOrders, State.stats.contractsCompleted - State.pledgeFrom); } }
+
+        public ActionResult MakePledge()
+        {
+            if (!FoundersDay) return ActionResult.Fail("Founders' Day is on Saturday");
+            if (State.pledgeDay == LocalDay) return ActionResult.Fail("One pledge a Founders' Day");
+            int stake = Standing.PledgeStake(State.level);
+            if (!CanAfford(stake, null)) return ActionResult.Fail(MissingText(stake, null));
+            Pay(stake, null);
+            State.pledgeDay = LocalDay; State.pledgeFrom = State.stats.contractsCompleted; State.pledgeStake = stake;
+            RaiseChanged();
+            return ActionResult.Success("Pledged " + stake + " coins: fill " + Standing.PledgeOrders + " orders before midnight");
+        }
+
+        /// <summary>Pays a kept pledge at once and forfeits one the day has run out on.</summary>
+        bool TickPledge()
+        {
+            if (!Pledged) return false;
+            if (PledgeDone >= Standing.PledgeOrders)
+            {
+                int back = State.pledgeStake * 2;
+                State.pledgeStake = 0;
+                EarnCoins(back); State.nuggets += Standing.PledgeNuggets;
+                Notify?.Invoke("Pledge kept! The town pays you " + back + " coins and " + Standing.PledgeNuggets + " nuggets.");
+                return true;
+            }
+            if (LocalDay <= State.pledgeDay) return false;
+            Notify?.Invoke("Founders' Day is over and the pledge went unmet: the " + State.pledgeStake + " coins stay with the town.");
+            State.pledgeStake = 0;
+            return true;
+        }
+
         // ---------------------------------------------------------------- feats
 
         public int FeatValue(FeatDef f)

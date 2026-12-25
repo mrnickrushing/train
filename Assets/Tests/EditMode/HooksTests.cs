@@ -499,5 +499,72 @@ namespace Ironhorse.Tests
             foreach (var x in Standing.Feats) { Assert.AreEqual(0, _s.FeatValue(new FeatDef("x", "x", "x", "none", 1, 1))); Assert.GreaterOrEqual(_s.FeatValue(x), 0); }
             Assert.AreEqual(Standing.Feats.Length, Standing.Feats.Select(x => x.Stat).Distinct().Count());
         }
+
+        // ---------------------------------------------------------------- wave 3
+
+        [Test]
+        public void WagonWorks_MakeEveryWagonOfTheKindCarryMore_UpToThreeSteps()
+        {
+            var d = GameDatabase.Wagon("flatcar");
+            Assert.AreEqual(d.Capacity, _s.WagonCapacity(d));
+            _s.State.coins = 1000000;
+            for (int i = 0; i < Standing.WorksMax; i++) Assert.IsTrue(_s.UpgradeWagons(d.Id).Ok);
+            Assert.IsFalse(_s.UpgradeWagons(d.Id).Ok);
+            Assert.AreEqual((int)System.Math.Round(d.Capacity * (1 + Standing.WorksStep * Standing.WorksMax)), _s.WagonCapacity(d));
+            Assert.IsFalse(_s.UpgradeWagons("pullman").Ok, "not a kind you don't own");
+        }
+
+        [Test]
+        public void Ledger_PaysAPageForEveryThousand()
+        {
+            _s.State.empireBest = 2500; _s.State.ledgerClaimed = 0;
+            Assert.AreEqual(2, _s.LedgerReady);
+            int n = _s.State.nuggets;
+            Assert.IsTrue(_s.ClaimLedger().Ok); Assert.IsTrue(_s.ClaimLedger().Ok); Assert.IsFalse(_s.ClaimLedger().Ok);
+            Assert.AreEqual(n + 2 * Standing.LedgerNuggets, _s.State.nuggets);
+            Assert.AreEqual(3000, _s.LedgerNextAt);
+        }
+
+        [Test]
+        public void Race_IsWonByOutHaulingBlackwellsWeek()
+        {
+            SetLevel(Standing.RaceLevel);
+            _s.Tick();
+            Assert.IsTrue(_s.RaceOpen);
+            Assert.LessOrEqual(_s.RaceGoal, Standing.RaceTarget(_s.Level));
+            Assert.AreEqual(0, _s.RivalScore, "he starts when you do");
+            _clock.Advance(_s.RaceLeft / 2);
+            Assert.AreEqual(_s.RaceGoal / 2, _s.RivalScore, 2);
+            _s.State.raceScore = _s.RaceGoal;
+            _clock.Advance(7 * 86400 + 60); _s.Tick();
+            Assert.IsTrue(_s.RacePrize);
+            Assert.AreEqual(0, _s.RaceScore);
+            int n = _s.State.nuggets;
+            Assert.IsTrue(_s.ClaimRace().Ok); Assert.IsFalse(_s.ClaimRace().Ok);
+            Assert.AreEqual(n + Standing.RaceNuggets, _s.State.nuggets);
+            _clock.Advance(7 * 86400); _s.Tick();
+            Assert.IsFalse(_s.RacePrize, "a week with nothing hauled is lost");
+            Assert.AreEqual(Standing.RaceTarget(_s.Level) * _s.State.raceSpan / (7 * 86400.0), _s.RaceGoal, 1, "the goal is cut to the days left when the race is joined late");
+        }
+
+        [Test]
+        public void Pledge_DoublesWhenKept_AndIsLostAtMidnight()
+        {
+            SetLevel(Standing.PledgeLevel);
+            for (int i = 0; i < 8 && !_s.FoundersDay; i++) _clock.Advance(86400);
+            Assert.IsTrue(_s.FoundersDay);
+            _s.State.coins = 100000;
+            int stake = Standing.PledgeStake(_s.Level);
+            Assert.IsTrue(_s.MakePledge().Ok); Assert.IsFalse(_s.MakePledge().Ok);
+            Assert.AreEqual(100000 - stake, _s.Coins);
+            _s.State.stats.contractsCompleted += Standing.PledgeOrders; _s.Tick();
+            Assert.IsFalse(_s.Pledged);
+            Assert.AreEqual(100000 + stake, _s.Coins);
+            _clock.Advance(7 * 86400); _s.State.coins = 100000;
+            Assert.IsTrue(_s.MakePledge().Ok);
+            _clock.Advance(86400); _s.Tick();
+            Assert.IsFalse(_s.Pledged);
+            Assert.AreEqual(100000 - stake, _s.Coins);
+        }
     }
 }

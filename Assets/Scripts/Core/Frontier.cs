@@ -146,6 +146,9 @@ namespace Ironhorse.Core
             E("rosa", "Rosa Delgado", "Hogger", EngineerPerk.Speed, new CargoClass[0], 0.05f, 0.025f, Rarity.Rare, "Knows every grade and curve between here and the coast."),
             E("doc", "Doc Holloway", "Conductor", EngineerPerk.Fares, new CargoClass[0], 0.10f, 0.05f, Rarity.Uncommon, "Tells such good stories the passengers tip double."),
             E("smitty", "Smitty O'Shea", "Fireman", EngineerPerk.Fuel, new CargoClass[0], 0.10f, 0.05f, Rarity.Rare, "Gets a full run out of half a bunker of coal."),
+            E("nell", "Nell Hartigan", "Oil hand", EngineerPerk.Cargo, new[] { CargoClass.Tank }, 0.12f, 0.05f, Rarity.Uncommon, "Tops off a tank car to the last drop and never spills one."),
+            E("gus", "Gus Lindqvist", "Roadmaster", EngineerPerk.Speed, new CargoClass[0], 0.04f, 0.02f, Rarity.Uncommon, "Walked every mile of this track and knows where it will take speed."),
+            E("meilin", "Mei-Lin Chow", "Purser", EngineerPerk.Fares, new CargoClass[0], 0.12f, 0.06f, Rarity.Rare, "Runs the dining car so well the whole county books ahead."),
         };
 
         public static EngineerDef Engineer(string id) { return Engineers.FirstOrDefault(e => e.Id == id); }

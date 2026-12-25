@@ -223,7 +223,7 @@ namespace Ironhorse.Game
         {
             var st = S.State.stats;
             _boardSub = S.State.townName;
-            int ready = S.FeatsReady;
+            int ready = S.FeatsReady + S.LedgerReady + (S.RacePrize ? 1 : 0);
             Big(right, ready > 0 ? "Feats (" + ready + ")" : "Feats", ready > 0 ? UIKit.Green : BBlue, OpenFeats, 300, 72, true, 34);
             var row = UIKit.Node("Row", body);
             UIKit.Stretch(row);
@@ -287,6 +287,17 @@ namespace Ironhorse.Game
             UIKit.Stretch(panel.gameObject);
             Stack(panel.gameObject, 0, new RectOffset(14, 14, 14, 14));
             var list = Scroller(panel.transform, "feats", false, 10);
+            // Collected a page at a time, for ever.
+            StandingRow(list, "The Empire Ledger", "Every " + Fmt.Num(Standing.LedgerEvery) + " empire score pays " + Standing.LedgerNuggets + " nuggets and coins. Next page at " + Fmt.Num(S.LedgerNextAt) + ".",
+                S.LedgerReady > 0 ? S.LedgerReady + " ready" : Fmt.Num(S.EmpireScore), "Collect", S.LedgerReady > 0, () => Result(S.ClaimLedger(), Sfx.Coin));
+            if (S.RaceOpen)
+                StandingRow(list, "Blackwell's Freight Race", S.RacePrize ? "You out-hauled him last week. Take the prize!"
+                        : "Unload more loads than Blackwell's syndicate by Monday: " + Fmt.Num(S.RaceGoal) + " wins " + Standing.RaceNuggets + " nuggets. " + Fmt.Time(S.RaceLeft) + " left.",
+                    "You " + Fmt.Num(S.RaceScore) + " · him " + Fmt.Num(S.RivalScore), "Prize", S.RacePrize, () => Result(S.ClaimRace(), Sfx.LevelUp));
+            if (S.Pledged || S.FoundersDay)
+                StandingRow(list, "Founders' Day Pledge", S.Pledged ? "Fill " + Standing.PledgeOrders + " orders before midnight or the town keeps your " + Fmt.Num(S.State.pledgeStake) + " coins."
+                        : "Stake " + Fmt.Num(Standing.PledgeStake(S.Level)) + " coins that you'll fill " + Standing.PledgeOrders + " orders today. Keep it: double back and " + Standing.PledgeNuggets + " nuggets.",
+                    S.Pledged ? S.PledgeDone + " / " + Standing.PledgeOrders : "Today only", "Pledge", !S.Pledged && S.State.pledgeDay != S.State.dailyDay, () => Result(S.MakePledge(), Sfx.Coin));
             foreach (var f in Standing.Feats)
             {
                 bool claimed = S.FeatClaimed(f);
@@ -306,6 +317,17 @@ namespace Ironhorse.Game
                 if (claimed) T(tr.transform, "Done", 32, BGood, TextAnchor.MiddleCenter, true).gameObject.AddComponent<LayoutElement>().preferredWidth = 200;
                 else Big(tr.transform, "Claim", done ? UIKit.Green : UIKit.Disabled, () => Result(S.ClaimFeat(id), Sfx.LevelUp), 200, 72, done, 34);
             }
+        }
+
+        void StandingRow(Transform list, string name, string text, string figure, string button, bool can, Action act)
+        {
+            var tr = Box(list, Palette.Hex(0x2C3C5E), -1, 104, name);
+            Row(tr.gameObject, 16, new RectOffset(18, 16, 0, 0));
+            var words = VBox(tr.transform, 0, 0, TextAnchor.MiddleLeft, -1, -1, 1);
+            T1(words.transform, name, 36, BGold, TextAnchor.MiddleLeft, true);
+            T1(words.transform, text, 26, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
+            Pill(tr.transform, null, figure, 28, null, BTile);
+            Big(tr.transform, button, can ? UIKit.Green : UIKit.Disabled, act, 200, 72, can, 34);
         }
 
         static void StatTile(Transform p, Action<Transform> icon, string value, string label)

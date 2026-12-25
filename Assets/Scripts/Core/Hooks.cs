@@ -172,6 +172,15 @@ namespace Ironhorse.Core
                 Wagons = new[] { "mailcoach", "pullman" }, Perk = CivicEffect.Income, PerkValue = 0.05f, PerkText = "+5% town income", Nuggets = 40 },
         };
 
+        static Hooks()
+        {
+            // Later sets (kept after the first five so the album's order is unchanged).
+            AlbumSets.Add(new AlbumSetDef { Id = "mainline", Name = "Mainline Power", Description = "The three big engines that pull the long runs.",
+                Locos = new[] { "copperqueen", "ironbison", "sundown" }, Perk = CivicEffect.Xp, PerkValue = 0.05f, PerkText = "+5% XP", Nuggets = 60 });
+            AlbumSets.Add(new AlbumSetDef { Id = "minerals", Name = "Mineral Line", Description = "Everything a mine and a refinery ship in.",
+                Wagons = new[] { "hopper", "steelhopper", "tankcar" }, Perk = CivicEffect.TrainSpeed, PerkValue = 0.03f, PerkText = "+3% train speed", Nuggets = 40 });
+        }
+
         public static AlbumSetDef AlbumSet(string id) { return AlbumSets.FirstOrDefault(a => a.Id == id); }
     }
 
@@ -212,6 +221,25 @@ namespace Ironhorse.Core
             (0, "Section Hand"), (1500, "Stationmaster"), (3500, "Division Boss"), (6000, "Line Superintendent"),
             (9000, "Railroad Baron"), (13000, "Empire Builder"), (18000, "Legend of the Iron Horse"),
         };
+
+        /// <summary>The Empire Ledger: every so much empire score, for ever, pays a little.</summary>
+        public const int LedgerEvery = 1000, LedgerNuggets = 3;
+        public static int LedgerCoins(int level) { return 200 * level; }
+
+        /// <summary>The wagon works: each step makes every wagon of that kind carry a little more.</summary>
+        public const int WorksMax = 3;
+        public const float WorksStep = 0.15f;
+        public static readonly string[] WorksNames = { "", "Braced", "Reinforced", "Heavy-duty" };
+        public static int WorksCost(WagonDef d, int level) { return d.PriceCoins * 5 * (level + 1); }
+
+        /// <summary>Blackwell's weekly freight race: loads unloaded this week against his, which grow steadily to this.</summary>
+        public const int RaceLevel = 6, RaceNuggets = 15;
+        public static int RaceTarget(int level) { return 400 + 150 * level; }
+        public static int RaceCoins(int level) { return 500 * level; }
+
+        /// <summary>Founders' Day (every Saturday): stake coins that the town's orders will be met today.</summary>
+        public const int PledgeLevel = 5, PledgeOrders = 3, PledgeNuggets = 5;
+        public static int PledgeStake(int level) { return 300 * level; }
 
         public static readonly FeatDef[] Feats =
         {

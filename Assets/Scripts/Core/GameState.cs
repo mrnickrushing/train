@@ -117,6 +117,16 @@ namespace Ironhorse.Core
         public List<string> featsClaimed = new List<string>();
         /// <summary>The highest empire score reached: a new territory never takes a title away.</summary>
         public int empireBest;
+        public int ledgerClaimed;
+        /// <summary>Wagon works level by wagon kind.</summary>
+        public List<ResourceAmount> wagonWorks = new List<ResourceAmount>();
+        // Blackwell's race: the week it counts for, loads unloaded in it, and a won week's prize waiting
+        public int raceWeek, raceScore, raceGoal;
+        /// <summary>Seconds the race runs for (a first race joined mid-week is shorter, and its goal smaller).</summary>
+        public double raceSpan;
+        public bool racePrize;
+        // Founders' Day pledge: the day it was made, orders done before it, coins staked
+        public int pledgeDay, pledgeFrom, pledgeStake;
         // Motor Age (see GameSession.Trucks.cs)
         public List<TruckState> trucks = new List<TruckState>();
         public List<DeliveryState> deliveries = new List<DeliveryState>();

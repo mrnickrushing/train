@@ -33,6 +33,8 @@ namespace Ironhorse.Core
             bool changed = TickDaily();
             if (TickCrew()) changed = true;
             if (TickPeddler()) changed = true;
+            if (TickPledge()) changed = true;
+            if (RaceOpen && State.raceWeek == 0) StartRace();
             if (_specialOn != (SpecialLeft > 0)) { _specialOn = !_specialOn; changed = true; } // boards redraw as the Special starts and ends
             return changed;
         }
@@ -53,6 +55,7 @@ namespace Ironhorse.Core
             if (LocalWeek > State.weeklyWeek)
             {
                 State.weeklyWeek = LocalWeek;
+                TurnRace();
                 State.weeklyPoints = 0;
                 State.weeklyChests.Clear();
                 changed = true;
