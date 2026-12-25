@@ -33,6 +33,7 @@ namespace Ironhorse.Core
             bool changed = TickDaily();
             if (TickCrew()) changed = true;
             if (TickPeddler()) changed = true;
+            if (_specialOn != (SpecialLeft > 0)) { _specialOn = !_specialOn; changed = true; } // boards redraw as the Special starts and ends
             return changed;
         }
 
@@ -449,6 +450,7 @@ namespace Ironhorse.Core
         {
             if (!CanCharter) return ActionResult.Fail("Drive the Golden Spike first");
             double now = Now;
+            int standing = EmpireScore; // banked in empireBest before the town starts over
             State.territory++;
             State.townName = Frontier.TownName(State.territory);
             State.coins = Balance.StartCoins;

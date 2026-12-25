@@ -8,6 +8,7 @@ namespace Ironhorse.Core
     {
         // ---------------------------------------------------------------- the Special
 
+        bool _specialOn;
         double LocalSecond { get { double l = Now + UtcOffsetSeconds; return l - Math.Floor(l / 86400.0) * 86400.0; } }
 
         /// <summary>The outpost the day's Special runs from (they take turns by the day), or null before it opens.</summary>
