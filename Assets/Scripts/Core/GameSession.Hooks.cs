@@ -267,9 +267,10 @@ namespace Ironhorse.Core
             if (c == null) return;
             c.express = false; c.rush = true;
             c.expiresAt = NextLocalMidnight;
-            // A day to fill it, not two hours: twice a telegram's goods, double pay for them (a telegram pays triple).
+            // A day to fill it, not two hours: half as much again as a telegram's goods, double pay for them (a telegram
+            // pays triple). At twice the goods the balance bot lost ground chasing it (Tools/BalanceSim, 2026-12-25).
             var r = c.requirements[0];
-            r = new ResourceAmount(r.id, Math.Max(r.amount + 1, Math.Min(r.amount * 2, WarehouseCapacity * 3 / 4)));
+            r = new ResourceAmount(r.id, Math.Max(r.amount + 1, Math.Min(r.amount * 3 / 2, WarehouseCapacity * 3 / 4)));
             c.requirements[0] = r;
             int value = GameDatabase.Resource(r.id).Value * r.amount;
             c.rewardCoins = (int)Math.Round((value * 1.8 + 40) * Hooks.RushPayMultiplier);

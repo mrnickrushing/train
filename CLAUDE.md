@@ -169,7 +169,9 @@ no longer started: it costs money per build minute. See README → "Building for
   and prints level, coins, nuggets and blueprints (and where each came from). `dotnet run --project Tools/BalanceSim/current
   -c Release -- 30 3` (days, seeds); `baseline` runs the same bot on the logic from before the daily hooks (extract it first,
   see `baseline/Baseline.csproj`). Rerun it after changing rewards. The bot is a very engaged player: compare runs, don't
-  read the numbers as typical.
+  read the numbers as typical. Add `-p:DefineConstants="HOOKS%3BPLATFORMS%3BHAULAGE%3BWAVES"` for a bot that also uses run kinds, the ledger,
+  feats, the race, the pledge and the wagon works. One seed swings by several levels: run 10 seeds and compare medians
+  (2026-12-25, day 30: level 32.5 before the three waves, 29.5 ignoring them, 30.5 using them).
 - **Audio**: recorded music, day/night ambience beds and effects (Higgsfield Sonilo, Mirelo, Seed Audio; raw takes in
   `art-src/audio`) are trimmed, levelled and looped by `Tools/art/audio.py` (free, ffmpeg) into `Resources/Audio/*.ogg`.
   `AudioManager` loads them and falls back to its synthesized sounds for any that are missing. Seed Audio's quoted
