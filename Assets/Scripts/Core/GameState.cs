@@ -114,6 +114,9 @@ namespace Ironhorse.Core
         public List<string> shelvesClaimed = new List<string>();
         // New territory charters: 1 for the first town, +1 for each charter
         public int territory = 1;
+        public List<string> featsClaimed = new List<string>();
+        /// <summary>The highest empire score reached: a new territory never takes a title away.</summary>
+        public int empireBest;
         // Motor Age (see GameSession.Trucks.cs)
         public List<TruckState> trucks = new List<TruckState>();
         public List<DeliveryState> deliveries = new List<DeliveryState>();
@@ -414,6 +417,8 @@ namespace Ironhorse.Core
         public int rentCollections;
         public int truckDeliveries;
         public int repairs;
+        // Feats of the line (Standing.Feats)
+        public int riskyClean, rushOrders, telegrams, specials, boomRuns, setRuns, expressRuns;
         public List<ResourceAmount> collected = new List<ResourceAmount>();
         public List<ResourceAmount> produced = new List<ResourceAmount>();
     }

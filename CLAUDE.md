@@ -128,6 +128,12 @@ no longer started: it costs money per build minute. See README → "Building for
   goods, not XP. **Rumours**: a gold strike or bandits are created `RumorMin`..`RumorMax` before they start (`startsAt` in the future,
   `Brewing`, `BrewLeft`, `RumorText`; nothing applies until then). **The rush order** (`PostRushOrder` with the daily board, level 5,
   `ContractState.rush`, `RushOrder`): one a day outside the slots, double pay and nuggets, gone at local midnight (`TickRush`).
+- **Standing** (`Core/GameSession.Standing.cs`, content `Standing` in `Core/Hooks.cs`): the **Six O'Clock Special** (level 4:
+  `SpecialToday`, the unlocked outposts take turns by the local day; 18:00-20:00 local a load from it is ×`SpecialLoad`,
+  `DispatchPreview.Special`; tag on the destination card), the **empire score** (`EmpireScore`, kept in `empireBest` so a new
+  territory never lowers it; `Standing.Titles`, `EmpireTitle`, on the Railroad Ledger) and **feats** (`Standing.Feats`, counted in
+  `Stats`, `ClaimFeat` pays nuggets once; board from the Ledger's Feats button). In-game only: no Game Center or Play Games
+  entries. Reminders also cover the peddler leaving, a rumour coming true and the Special starting.
 - **Frontier systems**: `Core/GameSession.Frontier.cs` (content and tuning in `Core/Frontier.cs`) adds the dispatcher's board
   (4 daily jobs, daily and weekly chests; the Tasks tab of the Daily board), engineers (level 4; shards from chests, crates and the
   peddler; one per locomotive; perks feed `PreviewDispatch`, `TripSeconds`, `FuelCost`, `FareFor`), the traveling peddler (level 5),

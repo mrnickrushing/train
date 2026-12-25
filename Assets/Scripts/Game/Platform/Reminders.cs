@@ -155,6 +155,19 @@ namespace Ironhorse.Game
             var rush = s.RushOrder;
             if (rush != null && s.TelegramLeft(rush) > 3 * 3600)
                 list.Add((s.TelegramLeft(rush) - 2 * 3600, "Rush order ends at midnight", GameSession.RushText(rush)));
+            // Things that run out or begin while the player is away.
+            if (s.PeddlerHere && s.PeddlerLeft > 45 * 60)
+                list.Add((s.PeddlerLeft - 30 * 60, "The peddler is packing up", "Half an hour left on the deals at the station."));
+            foreach (var e in s.State.events.Where(e => s.Brewing(e) && s.BrewLeft(e) > 300 && (e.kind == MapEventKind.GoldStrike || e.kind == MapEventKind.Bandits)).Take(2))
+            {
+                var d = GameDatabase.Destination(e.destinationId);
+                if (d == null) continue;
+                list.Add((s.BrewLeft(e), e.kind == MapEventKind.GoldStrike ? "Gold strike at " + d.Name + "!" : "Bandits on the " + d.Name + " line",
+                    e.kind == MapEventKind.GoldStrike ? "Every load from there is doubled while the rush lasts." : "Pay the posse or send your trains another way."));
+            }
+            var sp = s.SpecialToday;
+            if (sp != null && s.SpecialStartsIn > 600)
+                list.Add((s.SpecialStartsIn, "The Six O'Clock Special", "Loads from " + sp.Name + " are worth half as much again for the next two hours."));
             // Christmas: tomorrow's advent door, at 9 in the morning local time.
             if (s.ChristmasActive && s.ChristmasDay < Christmas.AdventDays)
             {
