@@ -101,26 +101,31 @@ namespace Ironhorse.Core
             State.raceSpan = Math.Max(1, RaceLeft);
             State.raceGoal = (int)Math.Ceiling(Standing.RaceTarget(State.level) * Math.Min(1, State.raceSpan / (7 * 86400.0)));
         }
-        public bool RacePrize { get { return State.racePrize; } }
+        public bool RacePrize { get { return State.racePrizes > 0; } }
 
-        void CountRace(int loads) { if (RaceOpen && State.raceWeek == LocalWeek) State.raceScore += loads; }
+        void CountRace(int loads)
+        {
+            if (!RaceOpen) return;
+            if (State.raceWeek != LocalWeek) TurnRace(); // unloaded before the week's first tick
+            State.raceScore += loads;
+        }
 
         /// <summary>Closes a finished week (called as the weekly board turns over).</summary>
         void TurnRace()
         {
-            if (RaceOpen && State.raceWeek > 0 && State.raceWeek < LocalWeek)
+            if (State.raceWeek > 0 && State.raceWeek < LocalWeek) // a won week is paid even after a charter
             {
                 bool won = State.raceScore >= State.raceGoal;
-                if (won) State.racePrize = true;
+                if (won) State.racePrizes++;
                 Notify?.Invoke(won ? "You out-hauled Blackwell this week! Your prize is in the Ledger." : "Blackwell's syndicate out-hauled you this week. A new race starts today.");
             }
-            if (RaceOpen) StartRace();
+            if (RaceOpen) StartRace(); else State.raceWeek = 0;
         }
 
         public ActionResult ClaimRace()
         {
-            if (!State.racePrize) return ActionResult.Fail("No prize waiting");
-            State.racePrize = false;
+            if (State.racePrizes <= 0) return ActionResult.Fail("No prize waiting");
+            State.racePrizes--;
             State.nuggets += Standing.RaceNuggets;
             EarnCoins(Standing.RaceCoins(State.level));
             RaiseChanged();
@@ -149,7 +154,7 @@ namespace Ironhorse.Core
         bool TickPledge()
         {
             if (!Pledged) return false;
-            if (PledgeDone >= Standing.PledgeOrders)
+            if (LocalDay <= State.pledgeDay && PledgeDone >= Standing.PledgeOrders) // orders are counted as they are delivered
             {
                 int back = State.pledgeStake * 2;
                 State.pledgeStake = 0;

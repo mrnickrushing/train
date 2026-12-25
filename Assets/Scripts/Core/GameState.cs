@@ -124,7 +124,7 @@ namespace Ironhorse.Core
         public int raceWeek, raceScore, raceGoal;
         /// <summary>Seconds the race runs for (a first race joined mid-week is shorter, and its goal smaller).</summary>
         public double raceSpan;
-        public bool racePrize;
+        public int racePrizes;
         // Founders' Day pledge: the day it was made, orders done before it, coins staked
         public int pledgeDay, pledgeFrom, pledgeStake;
         // Motor Age (see GameSession.Trucks.cs)

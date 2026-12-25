@@ -103,6 +103,7 @@ namespace Ironhorse.Core
             AddXp(c.rewardXp);
             State.contracts.Remove(c);
             State.stats.contractsCompleted++;
+            TickPledge();
             if (c.rush) State.stats.rushOrders++;
             if (c.express) State.stats.telegrams++;
             AddPassXp(Balance.PassXpContract);
