@@ -191,6 +191,40 @@ namespace Ironhorse.Core
         public bool HasAnything { get { return Trains > 0 || Rent > 0 || Goods.Count > 0 || Curios.Count > 0; } }
     }
 
+    /// <summary>Something done well on the line, counted in <see cref="Stats"/> and paid once in nuggets.</summary>
+    public sealed class FeatDef
+    {
+        public readonly string Id, Name, Text, Stat;
+        public readonly int Goal, Nuggets;
+        public FeatDef(string id, string name, string text, string stat, int goal, int nuggets) { Id = id; Name = name; Text = text; Stat = stat; Goal = goal; Nuggets = nuggets; }
+    }
+
+    /// <summary>Standing: the Six O'Clock Special, the empire score and its titles, feats of the line.</summary>
+    public static class Standing
+    {
+        public const int SpecialLevel = 4;
+        /// <summary>Local hour the day's Special starts, how long it runs and what a load from its outpost is worth.</summary>
+        public const int SpecialHour = 18, SpecialHours = 2;
+        public const float SpecialLoad = 1.5f;
+
+        public static readonly (int At, string Name)[] Titles =
+        {
+            (0, "Section Hand"), (1500, "Stationmaster"), (3500, "Division Boss"), (6000, "Line Superintendent"),
+            (9000, "Railroad Baron"), (13000, "Empire Builder"), (18000, "Legend of the Iron Horse"),
+        };
+
+        public static readonly FeatDef[] Feats =
+        {
+            new FeatDef("gauntlet", "Through the Gauntlet", "Bring 5 risky runs home with the triple load.", "riskyClean", 5, 10),
+            new FeatDef("midnight", "Before Midnight", "Deliver 5 rush orders before the day is out.", "rushOrders", 5, 10),
+            new FeatDef("wire", "Fast on the Wire", "Answer 10 express telegrams in time.", "telegrams", 10, 10),
+            new FeatDef("special", "Six O'Clock Regular", "Send a train on the Special on 7 runs.", "specials", 7, 10),
+            new FeatDef("strike", "Struck It Rich", "Send 10 trains into a gold strike.", "boomRuns", 10, 8),
+            new FeatDef("rake", "Train Master", "Send 50 trains made up as a set.", "setRuns", 50, 8),
+            new FeatDef("timetable", "Express Agent", "Make 25 express runs.", "expressRuns", 25, 5),
+        };
+    }
+
     /// <summary>A way of making up a train that an outpost run pays a little more for.</summary>
     public sealed class ConsistSet
     {

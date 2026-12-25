@@ -14,6 +14,8 @@ namespace Ironhorse.Core
         public int Fuel;
         /// <summary>A gold strike doubled the load.</summary>
         public bool Boom;
+        /// <summary>The day's Special is running from this outpost.</summary>
+        public bool Special;
         /// <summary>Bandits are on this line.</summary>
         public bool Bandits;
         /// <summary>Full Steam multiplier this dispatch would get (1 = none).</summary>
@@ -110,7 +112,8 @@ namespace Ironhorse.Core
                 // is for the timetable load (an express run carries less, and earns less).
                 p.Set = ConsistFor(t, res.Cargo);
                 float kind = run == RunKind.Scenic ? Hooks.ScenicLoad : run == RunKind.Express ? Hooks.ExpressLoad : 1;
-                p.Amount = (int)Math.Round(p.Amount * (1 + (p.Set != null ? p.Set.Bonus : 0)) * kind);
+                p.Special = SpecialAt(d.Id);
+                p.Amount = (int)Math.Round(p.Amount * (1 + (p.Set != null ? p.Set.Bonus : 0)) * kind * (p.Special ? Standing.SpecialLoad : 1));
                 if (run == RunKind.Express) p.BaseAmount = (int)Math.Round(p.BaseAmount * Hooks.ExpressLoad);
             }
             p.Bandits = BanditsOn(d.Id);
@@ -168,6 +171,10 @@ namespace Ironhorse.Core
             t.xpCargo = p.BaseAmount;
             _arrivalSeen.Remove(t.uid);
             State.stats.dispatches++;
+            if (p.Set != null) State.stats.setRuns++;
+            if (p.Run == RunKind.Express) State.stats.expressRuns++;
+            if (p.Boom) State.stats.boomRuns++;
+            if (p.Special) State.stats.specials++;
             RollTrip(t, p);
             ChainCombo(t);
             TrainDeparted?.Invoke(t);

@@ -248,6 +248,7 @@ namespace Ironhorse.Game
             string extra = p.Boom ? " (gold strike: double!)" : p.Bandits ? " · bandits on this line!" : "";
             if (p.Combo > 1.001f) extra += " · Full Steam ×" + p.Combo.ToString("0.0#");
             if (p.Set != null) extra += " · " + p.Set.Name + " +" + Mathf.RoundToInt(p.Set.Bonus * 100) + "%";
+            if (p.Special) extra += " · the Special +" + Mathf.RoundToInt((Standing.SpecialLoad - 1) * 100) + "%";
             if (p.Run == RunKind.Risky) extra = " or " + Mathf.RoundToInt(p.Amount * (1 - Hooks.RiskyLoss)) + " if held up" + extra;
             if (S.DispatchCanes > 0) extra += " · +" + S.DispatchCanes + " candy canes";
             T1(info.transform, p.Possible ? "Back in " + Fmt.Time(p.Seconds) + " with " + (p.Run == RunKind.Risky ? Mathf.RoundToInt(p.Amount * Hooks.RiskyLoad) : p.Amount) + " " + cargo + extra : p.Reason, 28, p.Possible ? (p.Bandits ? BBad : p.Boom ? BGold : xmas ? new Color(1, 0.9f, 0.88f) : BLabel) : BBad, TextAnchor.MiddleLeft, false, UIKit.Heading);
@@ -312,18 +313,28 @@ namespace Ironhorse.Game
             string cargo = dest.IsTown ? "Riders" : ResName(dest.ResourceId);
             var chip = Pill(ph.transform, Ico(resId, 44), cargo, 26, null, new Color(0.055f, 0.075f, 0.11f, 0.82f));
             Float(chip, new Vector2(0, 1), new Vector2(10, -10));
+            bool shown = false; // the Special takes the first line under the cargo chip
+            var special = locked ? null : S.SpecialToday;
+            if (special != null && special.Id == dest.Id && (S.SpecialLeft > 0 || S.SpecialStartsIn > 0))
+            {
+                bool on = S.SpecialLeft > 0;
+                var tag = Pill(ph.transform, null, on ? "SPECIAL +" + Mathf.RoundToInt((Standing.SpecialLoad - 1) * 100) + "% · " + Fmt.Time(S.SpecialLeft) : "SPECIAL IN " + Fmt.Time(S.SpecialStartsIn), 26,
+                    BGold, on ? new Color(0.24f, 0.16f, 0.02f, 0.92f) : new Color(0.1f, 0.1f, 0.14f, 0.92f));
+                Float(tag, new Vector2(0, 1), new Vector2(10, -64));
+                shown = true;
+            }
             var word = locked ? null : S.State.events.FirstOrDefault(e => e.destinationId == dest.Id && (e.kind == MapEventKind.GoldStrike || e.kind == MapEventKind.Bandits) && S.Brewing(e));
             if (word != null)
             {
                 bool strike = word.kind == MapEventKind.GoldStrike;
                 var tag = Pill(ph.transform, Ico(strike ? "gold_ore" : "bandit", 44), strike ? "STRIKE IN " + Fmt.Time(S.BrewLeft(word)) : "BANDITS IN " + Fmt.Time(S.BrewLeft(word)), 26, strike ? BGold : Color.white, new Color(0.1f, 0.1f, 0.14f, 0.92f));
-                Float(tag, new Vector2(0, 1), new Vector2(10, -64));
+                Float(tag, new Vector2(0, 1), new Vector2(10, shown ? -112 : -64));
             }
             if (!locked && (pv.Boom || pv.Bandits))
             {
                 var tag = Pill(ph.transform, Ico(pv.Boom ? "gold_ore" : "bandit", 44), pv.Boom ? "GOLD STRIKE ×2" : "BANDITS!", 26, pv.Boom ? BGold : Color.white,
                     pv.Boom ? new Color(0.24f, 0.16f, 0.02f, 0.92f) : new Color(0.5f, 0.1f, 0.06f, 0.92f));
-                Float(tag, new Vector2(0, 1), new Vector2(10, -64));
+                Float(tag, new Vector2(0, 1), new Vector2(10, shown ? -112 : -64));
             }
             if (sel && !locked) Float(CheckBadge(ph.transform, 54), new Vector2(1, 1), new Vector2(-10, -10));
             if (locked)

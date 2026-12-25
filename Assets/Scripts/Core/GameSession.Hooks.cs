@@ -180,7 +180,7 @@ namespace Ironhorse.Core
             if (p.Run == RunKind.Risky)
             {
                 // The preview shows the timetable load: clean, three of them come home; held up, most of one is gone.
-                if (rng.NextDouble() < Hooks.RiskyClean) { t.cargoAmount = (int)Math.Round(t.cargoAmount * Hooks.RiskyLoad); t.riskyClean = true; }
+                if (rng.NextDouble() < Hooks.RiskyClean) { t.cargoAmount = (int)Math.Round(t.cargoAmount * Hooks.RiskyLoad); t.riskyClean = true; State.stats.riskyClean++; }
                 else { int took = Math.Max(1, (int)Math.Round(t.cargoAmount * Hooks.RiskyLoss)); t.cargoAmount -= took; t.robbed = took; }
             }
             else

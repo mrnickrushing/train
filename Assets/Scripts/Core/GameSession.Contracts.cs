@@ -103,6 +103,8 @@ namespace Ironhorse.Core
             AddXp(c.rewardXp);
             State.contracts.Remove(c);
             State.stats.contractsCompleted++;
+            if (c.rush) State.stats.rushOrders++;
+            if (c.express) State.stats.telegrams++;
             AddPassXp(Balance.PassXpContract);
             // A fresh order arrives shortly after a delivery; the next telegram after a gap.
             if (c.express) State.nextExpressAt = Now + Hooks.ExpressGap;

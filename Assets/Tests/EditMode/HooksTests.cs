@@ -455,5 +455,49 @@ namespace Ironhorse.Tests
             Assert.AreEqual(coins + pay, _s.Coins);
             Assert.IsNull(_s.RushOrder);
         }
+
+        // ---------------------------------------------------------------- standing (wave 2)
+
+        [Test]
+        public void Special_RunsFromOneOutpostForTwoHoursAtSix_AndPaysHalfAgain()
+        {
+            SetLevel(Standing.SpecialLevel);
+            double local = _clock.Now + _s.UtcOffsetSeconds;
+            _clock.Advance(System.Math.Ceiling(local / 86400.0) * 86400.0 - local + 12 * 3600); // noon
+            var d = _s.SpecialToday;
+            Assert.IsNotNull(d); Assert.IsFalse(d.IsTown);
+            Assert.AreEqual(6 * 3600, _s.SpecialStartsIn, 1);
+            Assert.IsFalse(_s.SpecialAt(d.Id));
+            var t = _s.State.trains[0];
+            int plain = _s.PreviewDispatch(t, d).Amount;
+            _clock.Advance(6 * 3600 + 60);
+            Assert.IsTrue(_s.SpecialAt(d.Id));
+            var p = _s.PreviewDispatch(t, d);
+            Assert.IsTrue(p.Special);
+            if (plain > 0) Assert.AreEqual((int)System.Math.Round(plain * Standing.SpecialLoad), p.Amount, 1);
+            _clock.Advance(2 * 3600);
+            Assert.IsFalse(_s.SpecialAt(d.Id));
+            Assert.AreEqual(0, _s.SpecialLeft);
+        }
+
+        [Test]
+        public void Feats_ArePaidOnce_AndTheEmpireScoreNeverFalls()
+        {
+            var f = Standing.Feats.First(x => x.Id == "midnight");
+            Assert.IsFalse(_s.ClaimFeat(f.Id).Ok);
+            _s.State.stats.rushOrders = f.Goal;
+            Assert.AreEqual(1, _s.FeatsReady);
+            int nuggets = _s.State.nuggets, score = _s.EmpireScore;
+            Assert.IsTrue(_s.ClaimFeat(f.Id).Ok);
+            Assert.AreEqual(nuggets + f.Nuggets, _s.State.nuggets);
+            Assert.IsFalse(_s.ClaimFeat(f.Id).Ok);
+            Assert.AreEqual(score + 200, _s.EmpireScore);
+            _s.State.level = 1; _s.State.buildings.Clear();
+            Assert.AreEqual(score + 200, _s.EmpireScore, "a new territory keeps the standing");
+            Assert.AreEqual("Section Hand", Standing.Titles[0].Name);
+            Assert.IsNotNull(_s.EmpireTitle);
+            foreach (var x in Standing.Feats) { Assert.AreEqual(0, _s.FeatValue(new FeatDef("x", "x", "x", "none", 1, 1))); Assert.GreaterOrEqual(_s.FeatValue(x), 0); }
+            Assert.AreEqual(Standing.Feats.Length, Standing.Feats.Select(x => x.Stat).Distinct().Count());
+        }
     }
 }

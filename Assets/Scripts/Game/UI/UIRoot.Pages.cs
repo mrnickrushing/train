@@ -223,6 +223,8 @@ namespace Ironhorse.Game
         {
             var st = S.State.stats;
             _boardSub = S.State.townName;
+            int ready = S.FeatsReady;
+            Big(right, ready > 0 ? "Feats (" + ready + ")" : "Feats", ready > 0 ? UIKit.Green : BBlue, OpenFeats, 300, 72, true, 34);
             var row = UIKit.Node("Row", body);
             UIKit.Stretch(row);
             Row(row, 12, new RectOffset(0, 0, 0, 0)).childForceExpandHeight = true;
@@ -239,6 +241,9 @@ namespace Ironhorse.Game
             UIKit.SetBar(xp, S.LevelProgress);
             T1(lv.transform, Fmt.Num(S.State.xp) + " / " + Fmt.Num(Balance.XpForNextLevel(S.Level)) + " XP", 32, Color.white, TextAnchor.MiddleCenter, true);
             if (!S.IsGoldenAge) T(lv.transform, "The Golden Age begins at level " + Balance.GoldenAgeLevel + ".", 30, BLabel, TextAnchor.MiddleCenter, false, UIKit.Heading);
+            var next = S.NextTitle;
+            T1(lv.transform, S.EmpireTitle, 40, Color.white, TextAnchor.MiddleCenter, true);
+            T1(lv.transform, "Empire score " + Fmt.Num(S.EmpireScore) + (next.Name != null ? " · " + next.Name + " at " + Fmt.Num(next.At) : ""), 26, BLabel, TextAnchor.MiddleCenter, false, UIKit.Heading);
             Flex(lv.transform);
             T(lv.transform, "Civic bonuses", 30, BLabel, TextAnchor.MiddleCenter, false, UIKit.Heading);
             var bon = HBox(lv.transform, 8, 0, TextAnchor.MiddleCenter, -1, 50);
@@ -267,6 +272,39 @@ namespace Ironhorse.Game
                 var id = r.id;
                 var w = Well(grid.transform, 150, tr => UIKit.ResIcon(tr, id, 80), Fmt.Num(r.amount), BCardDeep);
                 w.name = id;
+            }
+        }
+
+        // ================================================================ Feats of the line
+
+        void OpenFeats() { ShowBoard("Feats of the Line", FeatsBoard, 1600, 860); }
+
+        void FeatsBoard(Transform body, Transform right)
+        {
+            _boardSub = S.EmpireTitle;
+            Pill(right, null, "Empire score " + Fmt.Num(S.EmpireScore), 30);
+            var panel = Box(body, BTile, -1, -1, "Panel");
+            UIKit.Stretch(panel.gameObject);
+            Stack(panel.gameObject, 0, new RectOffset(14, 14, 14, 14));
+            var list = Scroller(panel.transform, "feats", false, 10);
+            foreach (var f in Standing.Feats)
+            {
+                bool claimed = S.FeatClaimed(f);
+                int have = Mathf.Min(S.FeatValue(f), f.Goal);
+                bool done = have >= f.Goal;
+                var tr = Box(list, claimed ? Palette.Hex(0x3E5A33) : BCardDeep, -1, 104, f.Id);
+                Row(tr.gameObject, 16, new RectOffset(18, 16, 0, 0));
+                var words = VBox(tr.transform, 0, 0, TextAnchor.MiddleLeft, -1, -1, 1);
+                T1(words.transform, f.Name, 36, Color.white, TextAnchor.MiddleLeft, true);
+                T1(words.transform, f.Text, 26, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
+                var bar = Track(tr.transform, 40, done ? BGood : BGold, 260);
+                UIKit.SetBar(bar, have / (float)f.Goal);
+                var bt = T(bar.transform.parent, have + " / " + f.Goal, 28, Color.white, TextAnchor.MiddleCenter, true);
+                UIKit.Stretch(bt.gameObject);
+                Pill(tr.transform, t => UIKit.NuggetIcon(t, 42), f.Nuggets.ToString(), 30, null, BTile);
+                string id = f.Id;
+                if (claimed) T(tr.transform, "Done", 32, BGood, TextAnchor.MiddleCenter, true).gameObject.AddComponent<LayoutElement>().preferredWidth = 200;
+                else Big(tr.transform, "Claim", done ? UIKit.Green : UIKit.Disabled, () => Result(S.ClaimFeat(id), Sfx.LevelUp), 200, 72, done, 34);
             }
         }
 
