@@ -128,9 +128,12 @@ static class Program
         return report;
     }
 
+    static double _sessionEnd;
+
     static void Session(double seconds)
     {
         double end = _clock.Now + seconds;
+        _sessionEnd = end;
 #if HOOKS
         Src("payday", () => S.ClaimPayday());
         Src("collect", () => S.CollectAll());
@@ -199,6 +202,14 @@ static class Program
             if (stage != null && !Saved(stage.ResourceId) && S.Amount(stage.ResourceId) >= Math.Min(20, stage.Amount)) Src("project", () => S.DeliverToProject(p.Id));
 #endif
         }
+#if WAVES
+        Src("ledger", () => { while (S.LedgerReady > 0) S.ClaimLedger(); });
+        Src("feats", () => { foreach (var f in Standing.Feats) S.ClaimFeat(f.Id); });
+        Src("race", () => { while (S.RacePrize) S.ClaimRace(); });
+        if (S.FoundersDay && !S.Pledged && st.coins > Standing.PledgeStake(S.Level) * 4) Src("pledge", () => S.MakePledge());
+        foreach (var w in GameDatabase.Wagons)
+            if (S.WagonsOwned(w.Id) > 1 && S.WorksLevel(w.Id) < Standing.WorksMax && st.coins > Standing.WorksCost(w, S.WorksLevel(w.Id)) * 3) S.UpgradeWagons(w.Id);
+#endif
         Src("goals", () => { while (S.CurrentGoal != null && S.IsGoalComplete(S.CurrentGoal)) S.ClaimGoal(); });
         if (S.CanClaimTaskSet) Src("foreman", () => S.ClaimTaskSet());
         var ch = S.CurrentChapter;
@@ -315,17 +326,40 @@ static class Program
         {
             DestinationDef best = null;
             double bestScore = 0;
+#if WAVES
+            RunKind bestRun = RunKind.Standard;
+#endif
             foreach (var d in GameDatabase.Destinations)
             {
                 if (!S.IsDestinationUnlocked(d)) continue;
+#if WAVES
+                // An engaged player picks the run: express while playing, the long or the risky one when about to leave.
+                bool leaving = _sessionEnd - _clock.Now < 240;
+                foreach (RunKind k in Enum.GetValues(typeof(RunKind)))
+                {
+                    var p = S.PreviewDispatch(t, d, k);
+                    if (p.Run != k || !p.Possible || p.Amount <= 0) continue;
+                    var res = GameDatabase.Resource(d.ResourceId);
+                    double amount = k == RunKind.Risky ? p.Amount * (Hooks.RiskyClean * Hooks.RiskyLoad + (1 - Hooks.RiskyClean) * (1 - Hooks.RiskyLoss)) : p.Amount;
+                    double value = d.IsTown ? amount * Balance.FarePerPassenger : amount * res.Value * (need.Contains(d.ResourceId) ? 3 : 1);
+                    double score = leaving ? value : value / Math.Max(60, p.Seconds);
+                    if (score > bestScore) { bestScore = score; best = d; bestRun = k; }
+                }
+#else
                 var p = S.PreviewDispatch(t, d);
                 if (!p.Possible || p.Amount <= 0) continue;
                 var res = GameDatabase.Resource(d.ResourceId);
                 double value = d.IsTown ? p.Amount * Balance.FarePerPassenger : p.Amount * res.Value * (need.Contains(d.ResourceId) ? 3 : 1);
                 double score = value / Math.Max(60, p.Seconds);
                 if (score > bestScore) { bestScore = score; best = d; }
+#endif
             }
+#if WAVES
+            var run = bestRun;
+            if (best != null) Src("dispatch", () => S.Dispatch(t.uid, best.Id, run));
+#else
             if (best != null) Src("dispatch", () => S.Dispatch(t.uid, best.Id));
+#endif
         }
     }
 }
