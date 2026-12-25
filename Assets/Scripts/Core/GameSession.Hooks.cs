@@ -379,9 +379,15 @@ namespace Ironhorse.Core
         public bool Brewing(MapEventState e) { return Now < e.startsAt; }
         public double BrewLeft(MapEventState e) { return Math.Max(0, e.startsAt - Now); }
 
+        double _eventsSeenAt;
+
         bool TickEvents()
         {
             bool changed = State.events.RemoveAll(e => Now >= e.expiresAt) > 0;
+            // A rumour that has come true since the last look: the boards redraw and the player is told.
+            foreach (var e in State.events)
+                if (e.startsAt > _eventsSeenAt && e.startsAt <= Now && _eventsSeenAt > 0) { MapEventStarted?.Invoke(e); changed = true; }
+            _eventsSeenAt = Now;
             // Nothing pops up during Hank's first-launch tutorial.
             if (State.level < Hooks.EventLevel || (!State.settings.tutorialDone && State.level < 3)) return changed;
             if (State.nextEventAt <= 0) { State.nextEventAt = Now + Hooks.EventFirstDelay; return changed; }
@@ -501,6 +507,7 @@ namespace Ironhorse.Core
         {
             var e = MapEvent(uid);
             if (e == null || e.kind != MapEventKind.Bandits || Now >= e.expiresAt) return ActionResult.Fail("The bandits are gone");
+            if (Brewing(e)) return ActionResult.Fail("The gang isn't on the line yet");
             int cost = EscortCost;
             if (!CanAfford(cost, null)) return ActionResult.Fail(MissingText(cost, null));
             Pay(cost, null);

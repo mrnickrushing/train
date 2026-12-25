@@ -95,6 +95,7 @@ namespace Ironhorse.Core
             var c = State.contracts.FirstOrDefault(x => x.uid == uid);
             if (c == null) return ActionResult.Fail("Unknown contract");
             if (!CanDeliver(c)) return ActionResult.Fail(MissingText(0, c.requirements));
+            if ((c.express || c.rush) && Now >= c.expiresAt) return ActionResult.Fail("Too late: that order has run out");
             Pay(0, c.requirements);
             EarnCoins(c.rewardCoins);
             State.nuggets += c.rewardNuggets;

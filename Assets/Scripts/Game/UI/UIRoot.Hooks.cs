@@ -473,7 +473,7 @@ namespace Ironhorse.Game
             Flex(col.transform);
             var btns = HBox(col.transform, 16, 0, TextAnchor.MiddleLeft, -1, 104);
             string dest = d.Id;
-            if (gold) Big(btns.transform, "Send a train", UIKit.Green, () => OpenTrainTo(dest), 460, 100, true, 44);
+            if (gold || word) Big(btns.transform, word && !gold ? "Send a train first" : "Send a train", UIKit.Green, () => OpenTrainTo(dest), 460, 100, true, 44);
             else
             {
                 int cost = S.EscortCost;

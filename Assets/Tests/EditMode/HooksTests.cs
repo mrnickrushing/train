@@ -411,10 +411,18 @@ namespace Ironhorse.Tests
             e.startsAt = _clock.Now + 600; e.expiresAt = e.startsAt + 3600;
             Assert.IsTrue(_s.Brewing(e));
             Assert.IsFalse(_s.BoomAt("pinecrest"), "only a rumour yet");
+            var gang = Spawn(MapEventKind.Bandits, "blackhollow");
+            gang.startsAt = _clock.Now + 600; gang.expiresAt = gang.startsAt + 3600;
+            _s.State.coins = 100000;
+            Assert.IsFalse(_s.PayEscort(gang.uid).Ok, "no posse against a rumour");
+            int told = 0; _s.MapEventStarted += x => { if (x.uid == e.uid || x.uid == gang.uid) told++; };
+            _s.Tick();
             Assert.IsFalse(_s.PreviewDispatch(_s.State.trains[0], GameDatabase.Destination("pinecrest")).Boom);
             _clock.Advance(601);
             Assert.IsFalse(_s.Brewing(e));
             Assert.IsTrue(_s.BoomAt("pinecrest"));
+            _s.Tick();
+            Assert.AreEqual(2, told, "both are announced when they begin");
             StringAssert.Contains("Pinecrest", GameSession.RumorText(e));
         }
 
@@ -435,6 +443,11 @@ namespace Ironhorse.Tests
             _clock.Advance(120); _s.Tick();
             Assert.IsNull(_s.State.contracts.FirstOrDefault(x => x.uid == uid));
             Assert.IsNotNull(_s.RushOrder, "and the new day's is up");
+            var late = _s.RushOrder; var need = late.requirements[0];
+            _s.State.warehouseLevel = 10; _s.State.inventory.Change(need.id, need.amount);
+            double due = late.expiresAt; late.expiresAt = _clock.Now - 1;
+            Assert.IsFalse(_s.DeliverContract(late.uid).Ok, "not after it has run out");
+            late.expiresAt = due; _s.State.inventory.Change(need.id, -need.amount);
             var r = _s.RushOrder.requirements[0];
             _s.State.warehouseLevel = 10; _s.State.inventory.Change(r.id, r.amount);
             int coins = _s.Coins, pay = _s.RushOrder.rewardCoins;
