@@ -20,6 +20,10 @@ namespace Ironhorse.Core
         public float Combo;
         /// <summary>The load without Full Steam, engineer and gold-strike extras (what earns XP).</summary>
         public int BaseAmount;
+        /// <summary>How the run is made.</summary>
+        public RunKind Run;
+        /// <summary>The consist set the wagons make for this run (null: none).</summary>
+        public ConsistSet Set;
     }
 
     public sealed partial class GameSession
@@ -69,12 +73,26 @@ namespace Ironhorse.Core
 
         public bool IsDestinationUnlocked(DestinationDef d) { return State.level >= d.UnlockLevel; }
 
-        public DispatchPreview PreviewDispatch(TrainState t, DestinationDef d)
+        /// <summary>The other ways to make a run open at this level, and only to outposts.</summary>
+        public bool RunKindsOpen { get { return State.level >= Hooks.RunKindLevel; } }
+
+        /// <summary>The best consist set these wagons make for a run of this cargo (null: none).</summary>
+        public ConsistSet ConsistFor(TrainState t, CargoClass cargo)
+        {
+            var defs = WagonsOf(t).Select(w => GameDatabase.Wagon(w.defId)).Where(w => w != null).ToList();
+            ConsistSet best = null;
+            foreach (var s in Hooks.ConsistSets) if (s.Made(defs, cargo) && (best == null || s.Bonus > best.Bonus)) best = s;
+            return best;
+        }
+
+        public DispatchPreview PreviewDispatch(TrainState t, DestinationDef d, RunKind run = RunKind.Standard)
         {
             var p = new DispatchPreview();
+            if (d.IsTown || !RunKindsOpen) run = RunKind.Standard;
+            p.Run = run;
             var loco = GameDatabase.Locomotive(t.defId);
             var res = GameDatabase.Resource(d.ResourceId);
-            p.Seconds = TripSeconds(t, d);
+            p.Seconds = TripSeconds(t, d) * (run == RunKind.Scenic ? Hooks.ScenicTime : run == RunKind.Express ? Hooks.ExpressTime : 1);
             int capacity = 0;
             foreach (var w in WagonsOf(t))
             {
@@ -85,7 +103,16 @@ namespace Ironhorse.Core
             p.BaseAmount = (int)Math.Round(capacity * Balance.LocoCapacityMultiplier(t.level) * d.Yield * (1 + CivicBonus(CivicEffect.Yield)));
             p.Amount = (int)Math.Round(capacity * Balance.LocoCapacityMultiplier(t.level) * d.Yield * (1 + CivicBonus(CivicEffect.Yield) + EngineerValue(t, EngineerPerk.Cargo, res.Cargo)) * p.Combo);
             if (d.IsTown) p.Amount = Math.Min((int)Math.Round(capacity * Balance.LocoCapacityMultiplier(t.level)), Balance.PassengerDemand(Population));
-            else if (BoomAt(d.Id)) { p.Amount *= 2; p.Boom = true; }
+            else
+            {
+                if (BoomAt(d.Id)) { p.Amount *= 2; p.Boom = true; }
+                // The make-up of the train and the way the run is made pay in goods, like every other extra: the XP
+                // is for the timetable load (an express run carries less, and earns less).
+                p.Set = ConsistFor(t, res.Cargo);
+                float kind = run == RunKind.Scenic ? Hooks.ScenicLoad : run == RunKind.Express ? Hooks.ExpressLoad : 1;
+                p.Amount = (int)Math.Round(p.Amount * (1 + (p.Set != null ? p.Set.Bonus : 0)) * kind);
+                if (run == RunKind.Express) p.BaseAmount = (int)Math.Round(p.BaseAmount * Hooks.ExpressLoad);
+            }
             p.Bandits = BanditsOn(d.Id);
             if (d.IsTown) p.BaseAmount = p.Amount;
             p.Xp = Balance.XpForCargo(res, Math.Min(p.Amount, p.BaseAmount));
@@ -121,12 +148,12 @@ namespace Ironhorse.Core
             return Math.Max(10, d.BaseSeconds * Balance.ReferenceSpeed / speed);
         }
 
-        public ActionResult Dispatch(int trainUid, string destinationId)
+        public ActionResult Dispatch(int trainUid, string destinationId, RunKind run = RunKind.Standard)
         {
             var t = Train(trainUid);
             var d = GameDatabase.Destination(destinationId);
             if (t == null || d == null) return ActionResult.Fail("Unknown train or destination");
-            var p = PreviewDispatch(t, d);
+            var p = PreviewDispatch(t, d, run);
             if (!p.Possible) return ActionResult.Fail(p.Reason);
             if (!TrySpendFuel(p.Fuel)) return ActionResult.Fail("Not enough fuel");
             AddPassXp(Balance.PassXpDispatch);

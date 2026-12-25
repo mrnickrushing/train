@@ -97,6 +97,7 @@ namespace Ironhorse.Game
             S.LocomotiveAdded += t => Celebrations.Instance.Play("newloco", "New Locomotive!", GameDatabase.Locomotive(t.defId).Name + " joins your fleet.", force: true);
             S.TaskSetCompleted += ts => Celebrations.Instance.Confetti();
             S.TelegramArrived += OnTelegram;
+            S.RushPosted += OnRush;
             S.MapEventStarted += OnMapEvent;
             S.AlbumSetCompleted += a => AudioManager.Play(Sfx.LevelUp);
             S.CurioFound += OnCurioFound;

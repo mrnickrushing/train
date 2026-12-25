@@ -152,6 +152,9 @@ namespace Ironhorse.Game
             var tg = s.Telegram;
             if (tg != null && s.TelegramLeft(tg) > 45 * 60)
                 list.Add((s.TelegramLeft(tg) - 30 * 60, "Telegram expiring!", GameSession.TelegramText(tg).Replace("in 2 hours", "in 30 minutes")));
+            var rush = s.RushOrder;
+            if (rush != null && s.TelegramLeft(rush) > 3 * 3600)
+                list.Add((s.TelegramLeft(rush) - 2 * 3600, "Rush order ends at midnight", GameSession.RushText(rush)));
             // Christmas: tomorrow's advent door, at 9 in the morning local time.
             if (s.ChristmasActive && s.ChristmasDay < Christmas.AdventDays)
             {

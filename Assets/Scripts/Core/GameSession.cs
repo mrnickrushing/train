@@ -177,7 +177,8 @@ namespace Ironhorse.Core
                     var d = GameDatabase.Destination(t.destinationId);
                     var res = GameDatabase.Resource(t.cargoId);
                     CollectCurio(t, true);
-                    if (t.robbed > 0 && res != null) Notify?.Invoke("Bandits held up " + Name(t) + " and made off with " + t.robbed + " " + res.Name + "!");
+                    if (t.riskyClean && res != null) Notify?.Invoke(Name(t) + " ran the gauntlet and got through: " + t.cargoAmount + " " + res.Name + " aboard!");
+                    else if (t.robbed > 0 && res != null) Notify?.Invoke("Bandits held up " + Name(t) + " and made off with " + t.robbed + " " + res.Name + "!");
                     else Notify?.Invoke(Name(t) + " is back from " + (d != null ? d.Name : "the line") + (t.crate ? " with a mystery crate!" : "!"));
                     TrainArrived?.Invoke(t);
                     changed = true;

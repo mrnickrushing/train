@@ -205,6 +205,9 @@ namespace Ironhorse.Core
         public bool sold;
     }
 
+    /// <summary>How a run is made: the timetable, the long way round, full throttle, or through bandit country.</summary>
+    public enum RunKind { Standard, Scenic, Express, Risky }
+
     public enum MapEventKind { Traveler, GoldStrike, Tumbleweed, Bandits, Windfall, Present }
 
     /// <summary>Something happening on the map for a while: a traveler, a gold strike, tumbleweeds, bandits.</summary>
@@ -254,6 +257,9 @@ namespace Ironhorse.Core
         /// <summary>Cargo on this trip that earns XP: the normal load, without Full Steam, engineer or gold-strike
         /// extras (those pay in goods, not levels). -1 for trips from older saves: all of it counts.</summary>
         public int xpCargo = -1;
+        /// <summary>How this trip was run, and whether a risky one got through (told when it arrives).</summary>
+        public RunKind run;
+        public bool riskyClean;
 
         public bool IsIdle { get { return string.IsNullOrEmpty(destinationId); } }
     }
@@ -377,6 +383,8 @@ namespace Ironhorse.Core
         public List<ResourceAmount> rewardParts = new List<ResourceAmount>();
         /// <summary>Express telegram: a rush order that pays triple and disappears at <see cref="expiresAt"/>.</summary>
         public bool express;
+        /// <summary>The day's rush order: double pay and nuggets, gone at local midnight (also outside the slots).</summary>
+        public bool rush;
         public double expiresAt;
     }
 
