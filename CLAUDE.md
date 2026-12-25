@@ -133,7 +133,13 @@ no longer started: it costs money per build minute. See README → "Building for
   `DispatchPreview.Special`; tag on the destination card), the **empire score** (`EmpireScore`, kept in `empireBest` so a new
   territory never lowers it; `Standing.Titles`, `EmpireTitle`, on the Railroad Ledger) and **feats** (`Standing.Feats`, counted in
   `Stats`, `ClaimFeat` pays nuggets once; board from the Ledger's Feats button). In-game only: no Game Center or Play Games
-  entries. Reminders also cover the peddler leaving, a rumour coming true and the Special starting.
+  entries. Reminders also cover the peddler leaving, a rumour coming true and the Special starting. Also there (rows at the top
+  of the Feats board): the **Empire Ledger** (`ClaimLedger`: a page every `LedgerEvery` score, for ever), **Blackwell's freight
+  race** (level 6: `RaceScore` loads unloaded this week against `RivalScore`, which climbs to `RaceTarget`; `TurnRace` with the
+  weekly board, `ClaimRace`) and the **Founders' Day pledge** (Saturdays, level 5: `MakePledge` stakes coins on three orders by
+  midnight, `TickPledge` pays double or keeps it). The **wagon works** (`UpgradeWagons`, `WagonCapacity`, `State.wagonWorks`):
+  three steps of +15% for every wagon of a kind, bought on the depot's wagon cards. Album sets six and seven are added in
+  `Hooks`' static constructor.
 - **Frontier systems**: `Core/GameSession.Frontier.cs` (content and tuning in `Core/Frontier.cs`) adds the dispatcher's board
   (4 daily jobs, daily and weekly chests; the Tasks tab of the Daily board), engineers (level 4; shards from chests, crates and the
   peddler; one per locomotive; perks feed `PreviewDispatch`, `TripSeconds`, `FuelCost`, `FareFor`), the traveling peddler (level 5),

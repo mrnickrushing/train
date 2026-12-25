@@ -412,7 +412,7 @@ namespace Ironhorse.Game
             foreach (var r in goods.Take(4)) { var id = r.IsPassenger ? "people" : r.Id; Ico(id, 40)(icons.transform); }
             T1(card.transform, string.Join(", ", goods.Take(3).Select(r => r.Name)), 22, BLabel, TextAnchor.MiddleCenter, false, UIKit.Heading);
             var stats = HBox(card.transform, 8, 0, TextAnchor.MiddleCenter, -1, 44);
-            Pill(stats.transform, null, "Holds " + wd.Capacity, 24);
+            Pill(stats.transform, null, "Holds " + S.WagonCapacity(wd), 24);
             int own = S.WagonsOwned(wd.Id);
             if (own > 0) Pill(stats.transform, null, "Own " + own, 24, BGood);
             if (inDepot.Count > 0) Pill(stats.transform, null, inDepot.Count + " spare", 24, BGood);
@@ -1158,12 +1158,14 @@ namespace Ironhorse.Game
                 var card = Box(cards, BCardDeep, 380, -1, "Wagon " + d.Id);
                 Stack(card.gameObject, 12, new RectOffset(18, 18, 16, 18), TextAnchor.UpperLeft);
                 T1(card.transform, d.Name, 38, BGold, TextAnchor.MiddleLeft, true);
-                var hero = Box(card.transform, BTile, -1, 170, "Hero");
+                var hero = Box(card.transform, BTile, -1, 128, "Hero");
                 UIKit.HStack(hero.gameObject, 0, 0, TextAnchor.MiddleCenter);
-                var art = WagonArt(hero.transform, d, 300, 150);
+                var art = WagonArt(hero.transform, d, 300, 116);
                 if (locked) art.color = new Color(0.3f, 0.3f, 0.33f);
                 var cap = HBox(card.transform, 8, 0, TextAnchor.MiddleLeft, -1, 50);
-                Pill(cap.transform, null, "Carries " + d.Capacity, 28);
+                int works = S.WorksLevel(d.Id);
+                Pill(cap.transform, null, "Carries " + S.WagonCapacity(d), 28);
+                if (works > 0) Pill(cap.transform, null, Standing.WorksNames[works], 28, BGold);
                 // What you own: total, spare in the depot, and coupled to trains.
                 int own = S.WagonsOwned(d.Id), spare = S.WagonsInDepot(d.Id);
                 var owned = Box(card.transform, own > 0 ? Palette.Hex(0x2E4A2A) : BChip, -1, 56, "Owned");
@@ -1171,9 +1173,16 @@ namespace Ironhorse.Game
                     26, own > 0 ? BGood : BLabel, TextAnchor.MiddleCenter, own > 0, UIKit.Heading);
                 UIKit.Stretch(ot.gameObject, 8);
                 var hauls = GameDatabase.Resources.Where(r => r.Cargo == d.Cargo && !r.Manufactured && !r.IsPart).ToList();
-                var hr = HBox(card.transform, 6, 0, TextAnchor.MiddleLeft, -1, 70);
-                foreach (var r in hauls.Take(5)) { if (r.IsPassenger) UIKit.Icon(hr.transform, "people", 60); else UIKit.ResIcon(hr.transform, r.Id, 56); }
+                var hr = HBox(card.transform, 6, 0, TextAnchor.MiddleLeft, -1, 58);
+                foreach (var r in hauls.Take(5)) { if (r.IsPassenger) UIKit.Icon(hr.transform, "people", 54); else UIKit.ResIcon(hr.transform, r.Id, 50); }
                 Flex(card.transform);
+                if (!locked && own > 0 && works < Standing.WorksMax)
+                {
+                    string wid = d.Id;
+                    int cost = Standing.WorksCost(d, works);
+                    Tag(PriceBtn(card.transform, Standing.WorksNames[works + 1] + " +" + Mathf.RoundToInt(Standing.WorksStep * 100) + "%", S.Coins >= cost ? BBlue : UIKit.Disabled, tr => UIKit.CoinIcon(tr, 36),
+                        Fmt.Num(cost), () => Result(S.UpgradeWagons(wid), Sfx.Build), 344, 70, true, 26), "wagon.works." + d.Id);
+                }
                 if (locked) { Big(card.transform, "Unlocks at level " + d.UnlockLevel, UIKit.Disabled, null, -1, 86, false, 32); continue; }
                 string id = d.Id;
                 // Buy and, for spare wagons in the depot, sell back for half price (coupled ones must be uncoupled first).

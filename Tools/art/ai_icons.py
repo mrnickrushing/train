@@ -82,6 +82,9 @@ I = {
     "eng_rosa": "a friendly portrait of a sharp-eyed Mexican-American woman locomotive engineer with dark curly hair, goggles pushed up on a striped cap and a denim jacket, head and shoulders",
     "eng_doc": "a friendly portrait of an elderly railroad conductor with white whiskers, round spectacles, a navy conductor's cap and a gold pocket watch chain, head and shoulders",
     "eng_smitty": "a friendly portrait of a wiry red-haired Irish locomotive fireman with freckles, a flat cap and rolled-up sleeves, holding a coal shovel over his shoulder, head and shoulders",
+    "eng_nell": "a friendly portrait of a sturdy frontier woman oil-field hand with a blonde braid, a grease-smudged cheek, a wide-brim tan hat and a navy work shirt with a red bandana, head and shoulders",
+    "eng_gus": "a friendly portrait of a tall weathered Swedish-American railroad track foreman with a grey-blond moustache, a brown bowler hat, a tan canvas vest and a surveyor's rolled map under his arm, head and shoulders",
+    "eng_meilin": "a friendly portrait of a poised Chinese-American woman railroad purser with black hair in a neat bun, a burgundy uniform jacket with brass buttons and a small brass ticket punch, head and shoulders",
     # Frontier curios (museum)
     "curio_eagle": "a small hand-carved wooden eagle statuette made of pale pine wood",
     "curio_fossil": "a spiral ammonite fossil in grey stone",
