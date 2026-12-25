@@ -67,6 +67,7 @@ namespace Ironhorse.Core
         void NewDailyBoard()
         {
             State.dailyDay = LocalDay;
+            PostRushOrder();
             State.dailyPoints = 0;
             State.dailyChests.Clear();
             State.dailyTasks.Clear();

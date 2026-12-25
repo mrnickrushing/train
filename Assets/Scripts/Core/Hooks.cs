@@ -40,6 +40,48 @@ namespace Ironhorse.Core
         /// <summary>At most this many crates a day, however many trains run (keeps crates a treat, not a farm).</summary>
         public const int CratesPerDay = 4;
 
+        // How a run is made (chosen at dispatch, outposts only)
+        public const int RunKindLevel = 3;
+        public const double ScenicTime = 1.5; public const float ScenicLoad = 1.25f;
+        public const double ExpressTime = 0.5; public const float ExpressLoad = 0.8f;
+        /// <summary>A risky run through bandit country: clean, it brings three loads home; held up, a third of one.</summary>
+        public const float RiskyLoad = 3f, RiskyLoss = 0.65f;
+        public const double RiskyClean = 0.35;
+
+        public static string RunName(RunKind k)
+        {
+            switch (k) { case RunKind.Scenic: return "Scenic"; case RunKind.Express: return "Express"; case RunKind.Risky: return "Risky"; default: return "Standard"; }
+        }
+
+        public static string RunBlurb(RunKind k)
+        {
+            switch (k)
+            {
+                case RunKind.Scenic: return "The long way round: half as long again, a quarter more aboard";
+                case RunKind.Express: return "Full throttle: back in half the time with a fifth less aboard";
+                case RunKind.Risky: return "Through bandit country: three loads if she gets through, a third of one if she's held up";
+                default: return "The timetable run";
+            }
+        }
+
+        // Consist sets: how the wagons are made up earns a little more from an outpost run. The best one counts.
+        public static readonly ConsistSet[] ConsistSets =
+        {
+            new ConsistSet("unit", "Unit Train", "Three or more wagons, every one for this cargo", 0.12f,
+                (w, cargo) => w.Count >= 3 && w.All(x => x.Cargo == cargo)),
+            new ConsistSet("cattle", "Cattle and Crates", "A stock car and a boxcar on a livestock or goods run", 0.10f,
+                (w, cargo) => (cargo == CargoClass.Livestock || cargo == CargoClass.Box) && w.Any(x => x.Cargo == CargoClass.Livestock) && w.Any(x => x.Cargo == CargoClass.Box)),
+            new ConsistSet("rake", "Mixed Rake", "Two different wagons for this cargo, an old one and a new one", 0.08f,
+                (w, cargo) => w.Where(x => x.Cargo == cargo).Select(x => x.Id).Distinct().Count() >= 2),
+        };
+
+        // Rumours: a gold strike or bandits are heard of this long before they start
+        public const double RumorMin = 15 * 60, RumorMax = 45 * 60;
+
+        // The day's rush order: posted at local midnight, gone at the next
+        public const int RushLevel = 5;
+        public const int RushPayMultiplier = 2;
+
         // Express telegrams
         public const int ExpressLevel = 3;
         public const double ExpressSeconds = 2 * 3600;
@@ -147,5 +189,14 @@ namespace Ironhorse.Core
         public List<CurioDef> Curios = new List<CurioDef>();
 
         public bool HasAnything { get { return Trains > 0 || Rent > 0 || Goods.Count > 0 || Curios.Count > 0; } }
+    }
+
+    /// <summary>A way of making up a train that an outpost run pays a little more for.</summary>
+    public sealed class ConsistSet
+    {
+        public readonly string Id, Name, Blurb;
+        public readonly float Bonus;
+        public readonly Func<List<WagonDef>, CargoClass, bool> Made;
+        public ConsistSet(string id, string name, string blurb, float bonus, Func<List<WagonDef>, CargoClass, bool> made) { Id = id; Name = name; Blurb = blurb; Bonus = bonus; Made = made; }
     }
 }

@@ -33,7 +33,7 @@ namespace Ironhorse.Core
         }
 
         /// <summary>Ordinary orders on the board (the express telegram doesn't take a slot).</summary>
-        public int RegularContracts { get { return State.contracts.Count(c => !c.express); } }
+        public int RegularContracts { get { return State.contracts.Count(c => !c.express && !c.rush); } }
 
         bool FillContracts(bool force)
         {
@@ -105,7 +105,7 @@ namespace Ironhorse.Core
             AddPassXp(Balance.PassXpContract);
             // A fresh order arrives shortly after a delivery; the next telegram after a gap.
             if (c.express) State.nextExpressAt = Now + Hooks.ExpressGap;
-            else State.nextContractAt = Math.Min(State.nextContractAt, Now + 10);
+            else if (!c.rush) State.nextContractAt = Math.Min(State.nextContractAt, Now + 10);
             ContractCompleted?.Invoke(c);
             RaiseChanged();
             return ActionResult.Success(c.client + " pays " + c.rewardCoins + " coins");
@@ -134,6 +134,7 @@ namespace Ironhorse.Core
             var c = State.contracts.FirstOrDefault(x => x.uid == uid);
             if (c == null) return ActionResult.Fail("Unknown contract");
             State.contracts.Remove(c);
+            if (c.rush) { RaiseChanged(); return ActionResult.Success("Rush order turned down"); }
             if (c.express)
             {
                 State.nextExpressAt = Now + Hooks.ExpressGap;

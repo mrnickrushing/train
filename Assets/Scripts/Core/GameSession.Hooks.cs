@@ -9,6 +9,7 @@ namespace Ironhorse.Core
     public sealed partial class GameSession
     {
         public event Action<ContractState> TelegramArrived;
+        public event Action<ContractState> RushPosted;
         public event Action<MapEventState> MapEventStarted;
         public event Action<AlbumSetDef> AlbumSetCompleted;
 
@@ -43,6 +44,7 @@ namespace Ironhorse.Core
         bool TickHooks()
         {
             bool changed = TickExpress();
+            changed |= TickRush();
             if (TickEvents()) changed = true;
             if (RecordAlbum(true)) changed = true;
             return changed;
@@ -172,7 +174,16 @@ namespace Ironhorse.Core
         {
             t.robbed = 0;
             t.boom = p.Boom;
+            t.run = p.Run;
+            t.riskyClean = false;
             var rng = NextRng();
+            if (p.Run == RunKind.Risky)
+            {
+                // The preview shows the timetable load: clean, three of them come home; held up, most of one is gone.
+                if (rng.NextDouble() < Hooks.RiskyClean) { t.cargoAmount = (int)Math.Round(t.cargoAmount * Hooks.RiskyLoad); t.riskyClean = true; }
+                else { int took = Math.Max(1, (int)Math.Round(t.cargoAmount * Hooks.RiskyLoss)); t.cargoAmount -= took; t.robbed = took; }
+            }
+            else
             if (p.Bandits && rng.NextDouble() < Hooks.BanditChance)
             {
                 int lost = Math.Max(1, (int)Math.Round(t.cargoAmount * Hooks.BanditLoss));
@@ -241,10 +252,52 @@ namespace Ironhorse.Core
             return "sundown";
         }
 
+        // ================================================================ The day's rush order
+
+        /// <summary>Today's rush order, if it is still on the board.</summary>
+        public ContractState RushOrder { get { return State.contracts.FirstOrDefault(c => c.rush); } }
+        double NextLocalMidnight { get { return (LocalDay + 1) * 86400.0 - UtcOffsetSeconds; } }
+
+        /// <summary>One a day, with the dispatcher's board: a big order due by midnight, double pay and nuggets.</summary>
+        void PostRushOrder()
+        {
+            State.contracts.RemoveAll(c => c.rush);
+            if (State.level < Hooks.RushLevel) return;
+            var c = GenerateTelegram();
+            if (c == null) return;
+            c.express = false; c.rush = true;
+            c.expiresAt = NextLocalMidnight;
+            // A day to fill it, not two hours: twice a telegram's goods, double pay for them (a telegram pays triple).
+            var r = c.requirements[0];
+            r = new ResourceAmount(r.id, Math.Max(r.amount + 1, Math.Min(r.amount * 2, WarehouseCapacity * 3 / 4)));
+            c.requirements[0] = r;
+            int value = GameDatabase.Resource(r.id).Value * r.amount;
+            c.rewardCoins = (int)Math.Round((value * 1.8 + 40) * Hooks.RushPayMultiplier);
+            c.rewardXp = Math.Max(10, (int)Math.Round(value * 0.9));
+            c.rewardNuggets += 3;
+            State.contracts.Add(c);
+            RushPosted?.Invoke(c);
+        }
+
+        bool TickRush()
+        {
+            var c = RushOrder;
+            if (c == null || Now < c.expiresAt) return false;
+            State.contracts.Remove(c);
+            Notify?.Invoke("The rush order from " + c.client + " ran out at midnight.");
+            return true;
+        }
+
+        public static string RushText(ContractState c)
+        {
+            var r = c.requirements[0];
+            return c.client + " needs " + r.amount + " " + GameDatabase.Resource(r.id).Name + " by midnight: double pay and " + c.rewardNuggets + " nuggets.";
+        }
+
         // ================================================================ Express telegrams
 
         /// <summary>The active express telegram, if any (it also sits in the contracts list).</summary>
-        public ContractState Telegram { get { return State.contracts.FirstOrDefault(c => c.express); } }
+        public ContractState Telegram { get { return State.contracts.FirstOrDefault(c => c.express && !c.rush); } }
 
         public double TelegramLeft(ContractState c) { return Math.Max(0, c.expiresAt - Now); }
 
@@ -312,7 +365,7 @@ namespace Ironhorse.Core
 
         bool ActiveAt(MapEventKind k, string destId)
         {
-            foreach (var e in State.events) if (e.kind == k && e.destinationId == destId && Now < e.expiresAt) return true;
+            foreach (var e in State.events) if (e.kind == k && e.destinationId == destId && Now >= e.startsAt && Now < e.expiresAt) return true;
             return false;
         }
 
@@ -321,6 +374,10 @@ namespace Ironhorse.Core
 
         /// <summary>Bandits on this line may rob trains that run it.</summary>
         public bool BanditsOn(string destId) { return ActiveAt(MapEventKind.Bandits, destId); }
+
+        /// <summary>Heard of, not yet begun: a gold strike or bandits are told of a while before they start.</summary>
+        public bool Brewing(MapEventState e) { return Now < e.startsAt; }
+        public double BrewLeft(MapEventState e) { return Math.Max(0, e.startsAt - Now); }
 
         bool TickEvents()
         {
@@ -358,7 +415,22 @@ namespace Ironhorse.Core
             foreach (var o in options) { if (roll < o.Item2) { kind = o.Item1; break; } roll -= o.Item2; }
             var ev = new MapEventState { uid = NewUid(), kind = kind, spot = rng.Next(1000), startsAt = Now, expiresAt = Now + (kind == MapEventKind.Present ? Christmas.PresentSeconds : Hooks.EventSeconds(kind)) };
             if (kind == MapEventKind.GoldStrike || kind == MapEventKind.Bandits || kind == MapEventKind.Windfall) ev.destinationId = free[rng.Next(free.Count)].Id;
+            if (kind == MapEventKind.GoldStrike || kind == MapEventKind.Bandits)
+            {
+                // Word gets round first: time to hold a train back for the strike, or get one through before the gang.
+                double wait = Hooks.RumorMin + rng.NextDouble() * (Hooks.RumorMax - Hooks.RumorMin);
+                ev.startsAt += wait; ev.expiresAt += wait;
+            }
             return ev;
+        }
+
+        /// <summary>What is said of a strike or a gang before it begins.</summary>
+        public static string RumorText(MapEventState e)
+        {
+            var d = GameDatabase.Destination(e.destinationId);
+            return e.kind == MapEventKind.GoldStrike
+                ? "Word is they've struck it rich at " + d.Name + ". When the rush starts, every load from there is doubled: have a train ready."
+                : "A gang has been seen riding for the " + d.Name + " line. Get your trains through before they dig in.";
         }
 
         public static string EventText(MapEventState e)
@@ -370,7 +442,7 @@ namespace Ironhorse.Core
                 case MapEventKind.Present: return "Someone left a Christmas present in town. Tap it before it's gone!";
                 case MapEventKind.Tumbleweed: return "Tumbleweeds are blowing through the yard. Some have coins caught in them!";
                 case MapEventKind.Windfall: return "A windfall of " + GameDatabase.Resource(d.ResourceId).Name + " is waiting at " + d.Name + ". Tap it to haul it in!";
-                case MapEventKind.GoldStrike: return "Rumor of a strike at " + d.Name + ": every load hauled from there is doubled.";
+                case MapEventKind.GoldStrike: return "A strike at " + d.Name + ": every load hauled from there is doubled.";
                 default: return "Bandits are watching the " + d.Name + " line. Trains that run it may lose cargo.";
             }
         }

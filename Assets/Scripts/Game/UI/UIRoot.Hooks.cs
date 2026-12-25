@@ -68,7 +68,7 @@ namespace Ironhorse.Game
             var tg = S.Telegram;
             var events = S.State.events.Where(e => (e.kind == MapEventKind.GoldStrike || e.kind == MapEventKind.Bandits) && S.EventLeft(e) > 0).ToList();
             bool peddler = S.PeddlerHere;
-            string key = (peddler ? "P" : "") + (tg != null ? tg.uid.ToString() : "-") + ":" + string.Join(",", events.Select(e => e.uid));
+            string key = (peddler ? "P" : "") + (tg != null ? tg.uid.ToString() : "-") + ":" + string.Join(",", events.Select(e => e.uid + (S.Brewing(e) ? "r" : "")));
             if (key != _railKey)
             {
                 _railKey = key;
@@ -127,11 +127,12 @@ namespace Ironhorse.Game
             var d = GameDatabase.Destination(e.destinationId);
             bool gold = e.kind == MapEventKind.GoldStrike;
             int uid = e.uid;
-            var timer = RailStrip(p, gold ? "gold_ore" : "bandit", gold ? "GOLD STRIKE · ×2 CARGO" : "BANDITS ON THE LINE", gold ? BGold : BBad, d.Name, () => OpenEvent(uid));
+            bool word = S.Brewing(e);
+            var timer = RailStrip(p, gold ? "gold_ore" : "bandit", word ? (gold ? "WORD OF A GOLD STRIKE" : "WORD OF BANDITS") : gold ? "GOLD STRIKE · ×2 CARGO" : "BANDITS ON THE LINE", word ? Color.white : gold ? BGold : BBad, d.Name, () => OpenEvent(uid));
             _railLive.Add(() =>
             {
                 var x = S.MapEvent(uid);
-                if (x != null) timer.text = Fmt.Time(S.EventLeft(x)) + " left";
+                if (x != null) timer.text = S.Brewing(x) ? "starts in " + Fmt.Time(S.BrewLeft(x)) : Fmt.Time(S.EventLeft(x) ) + " left";
             });
         }
 
@@ -370,6 +371,11 @@ namespace Ironhorse.Game
 
         // ================================================================ Express telegrams
 
+        void OnRush(ContractState c)
+        {
+            Toast("Rush order! " + GameSession.RushText(c), true);
+        }
+
         void OnTelegram(ContractState c)
         {
             AudioManager.Play(Sfx.Bell);
@@ -381,7 +387,7 @@ namespace Ironhorse.Game
         {
             var head = Photo(card, BackdropFor(c.requirements[0].id), -1, 140, new Color(0.75f, 0.6f, 0.5f));
             Overlay(head.transform, Fade(false), new Color(0.32f, 0.09f, 0.06f, 0.97f));
-            var kind = T(head.transform, "Express telegram · triple pay", 26, BGold, TextAnchor.UpperLeft, true, UIKit.Heading);
+            var kind = T(head.transform, c.rush ? "Rush order · double pay · due by midnight" : "Express telegram · triple pay", 26, BGold, TextAnchor.UpperLeft, true, UIKit.Heading);
             UIKit.Anchor(kind.gameObject, new Vector2(0, 1), new Vector2(1, 1), new Vector2(20, -46), new Vector2(-150, -12));
             var who = T1(head.transform, c.client, 40, Color.white, TextAnchor.UpperLeft, true);
             UIKit.Anchor(who.gameObject, new Vector2(0, 0), new Vector2(1, 1), new Vector2(20, 50), new Vector2(-150, -50));
@@ -405,8 +411,8 @@ namespace Ironhorse.Game
             var d = GameDatabase.Destination(e.destinationId);
             switch (e.kind)
             {
-                case MapEventKind.GoldStrike: AudioManager.Play(Sfx.Bell); Toast("Gold strike rumor at " + d.Name + "! Double cargo from there for an hour.", true); break;
-                case MapEventKind.Bandits: Toast("Bandits spotted on the " + d.Name + " line!", false); break;
+                case MapEventKind.GoldStrike: AudioManager.Play(Sfx.Bell); Toast(S.Brewing(e) ? "Word of a gold strike at " + d.Name + ": it starts in " + Fmt.Time(S.BrewLeft(e)) + "." : "Gold strike at " + d.Name + "! Double cargo from there.", true); break;
+                case MapEventKind.Bandits: Toast(S.Brewing(e) ? "A gang is riding for the " + d.Name + " line: there in " + Fmt.Time(S.BrewLeft(e)) + "." : "Bandits spotted on the " + d.Name + " line!", false); break;
                 case MapEventKind.Traveler: Toast("A stranded traveler is waiting at the station.", true); break;
                 case MapEventKind.Present: AudioManager.Play(Sfx.Bell); Toast("Someone left a Christmas present in town. Find it!", true); break;
                 case MapEventKind.Windfall: AudioManager.Play(Sfx.Bell); Toast("A windfall of " + GameDatabase.Resource(d.ResourceId).Name + " is waiting at " + d.Name + "!", true); break;
@@ -432,7 +438,14 @@ namespace Ironhorse.Game
             var pill = Pill(right, tr => ClockIcon(tr, 40), "", 30);
             var pt = pill.GetComponentInChildren<Text>();
             int uid = e.uid;
-            Action live = () => { var x = S.MapEvent(uid); if (x != null) pt.text = "Ends in " + Fmt.Time(S.EventLeft(x)); };
+            bool word = S.Brewing(e);
+            Action live = () =>
+            {
+                var x = S.MapEvent(uid);
+                if (x == null) return;
+                if (word && !S.Brewing(x)) { RebuildWindow(); return; }      // it has begun: the board says so
+                pt.text = S.Brewing(x) ? "Starts in " + Fmt.Time(S.BrewLeft(x)) : "Ends in " + Fmt.Time(S.EventLeft(x));
+            };
             live(); Live(live);
 
             var panel = Box(body, BDeep, -1, -1, "Panel");
@@ -445,11 +458,14 @@ namespace Ironhorse.Game
 
             var col = VBox(panel.transform, 18, 0, TextAnchor.UpperLeft, -1, -1, 1);
             col.GetComponent<VerticalLayoutGroup>().childForceExpandHeight = false;
-            var head = T(col.transform, gold ? "Strike it rich!" : "Trouble on the line", 52, gold ? BGold : BBad, TextAnchor.MiddleLeft, true);
+            var head = T(col.transform, word ? "Word on the wire" : gold ? "Strike it rich!" : "Trouble on the line", 52, gold ? BGold : BBad, TextAnchor.MiddleLeft, true);
             UIKit.Size(head.gameObject, -1, 70);
-            var txt = T(col.transform, GameSession.EventText(e), 34, Color.white, TextAnchor.UpperLeft, false, UIKit.Heading);
+            var txt = T(col.transform, word ? GameSession.RumorText(e) : GameSession.EventText(e), 34, Color.white, TextAnchor.UpperLeft, false, UIKit.Heading);
             UIKit.Size(txt.gameObject, -1, 130);
-            string more = gold
+            string more = word ? (gold
+                ? "It lasts " + Fmt.Time(Hooks.EventSeconds(e.kind)) + " once it starts. Keep a train at the platform, or clear the warehouse to make room."
+                : "Trains that leave before the gang arrives get through untouched. After that each one risks its cargo, unless the marshal's posse is hired.")
+                : gold
                 ? "Send every train you can spare to " + d.Name + " before the rush is over."
                 : "Each train that runs it has a " + Mathf.RoundToInt((float)Hooks.BanditChance * 100) + "% chance of losing " + Mathf.RoundToInt(Hooks.BanditLoss * 100) + "% of its cargo. Hire the marshal's posse to clear them out.";
             var mt = T(col.transform, more, 30, BLabel, TextAnchor.UpperLeft, false, UIKit.Heading);

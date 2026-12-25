@@ -337,5 +337,110 @@ namespace Ironhorse.Tests
                 foreach (var id in s.Wagons) Assert.IsNotNull(GameDatabase.Wagon(id), id);
             }
         }
+    
+        // ---------------------------------------------------------------- run kinds, consist sets, rumours, the rush order
+
+        [Test]
+        public void RunKinds_TradeTimeForLoad_AndOnlyToOutposts()
+        {
+            SetLevel(10);
+            var t = _s.State.trains[0];
+            var d = GameDatabase.Destination("pinecrest");
+            var std = _s.PreviewDispatch(t, d);
+            var scenic = _s.PreviewDispatch(t, d, RunKind.Scenic);
+            var express = _s.PreviewDispatch(t, d, RunKind.Express);
+            Assert.AreEqual(std.Seconds * Hooks.ScenicTime, scenic.Seconds, 1e-6);
+            Assert.Greater(scenic.Amount, std.Amount);
+            Assert.AreEqual(std.Xp, scenic.Xp, "the extra pays in goods, not levels");
+            Assert.AreEqual(std.Seconds * Hooks.ExpressTime, express.Seconds, 1e-6);
+            Assert.Less(express.Amount, std.Amount);
+            Assert.LessOrEqual(express.Xp, std.Xp);
+            SetLevel(Hooks.RunKindLevel - 1);
+            Assert.AreEqual(RunKind.Standard, _s.PreviewDispatch(t, d, RunKind.Scenic).Run, "not before its level");
+        }
+
+        [Test]
+        public void RiskyRun_ComesHomeWithThreeLoadsOrMostOfOneGone()
+        {
+            SetLevel(10);
+            var t = _s.State.trains[0];
+            int clean = 0, held = 0;
+            for (int i = 0; i < 40; i++)
+            {
+                _s.State.fuel = 999; t.wear = 0; _s.State.warehouseLevel = 10;
+                int load = _s.PreviewDispatch(t, GameDatabase.Destination("pinecrest"), RunKind.Risky).Amount;
+                Assert.IsTrue(_s.Dispatch(t.uid, "pinecrest", RunKind.Risky).Ok);
+                Assert.AreEqual(RunKind.Risky, t.run);
+                if (t.riskyClean) { clean++; Assert.AreEqual((int)System.Math.Round(load * Hooks.RiskyLoad), t.cargoAmount); Assert.AreEqual(0, t.robbed); }
+                else { held++; Assert.Greater(t.robbed, 0); Assert.AreEqual(load, t.cargoAmount + t.robbed); }
+                _clock.Advance(100000);
+                while (!t.IsIdle) { _s.State.inventory.Change("timber", -_s.Amount("timber")); Assert.IsTrue(_s.Unload(t.uid).Ok); }
+            }
+            Assert.That(clean, Is.InRange(3, 30));
+            Assert.Greater(held, 0);
+        }
+
+        [Test]
+        public void ConsistSets_PayForHowTheTrainIsMadeUp()
+        {
+            SetLevel(10);
+            var t = _s.State.trains[0];
+            var defs = new System.Collections.Generic.List<WagonDef> { GameDatabase.Wagon("flatcar"), GameDatabase.Wagon("flatcar"), GameDatabase.Wagon("flatcar") };
+            var unit = Hooks.ConsistSets.First(x => x.Id == "unit");
+            Assert.IsTrue(unit.Made(defs, CargoClass.Flat));
+            Assert.IsFalse(unit.Made(defs, CargoClass.Bulk));
+            defs.Add(GameDatabase.Wagon("hopper"));
+            Assert.IsFalse(unit.Made(defs, CargoClass.Flat), "one stray wagon breaks it");
+            var pair = new System.Collections.Generic.List<WagonDef> { GameDatabase.Wagon("stockcar"), GameDatabase.Wagon("boxcar") };
+            Assert.IsTrue(Hooks.ConsistSets.First(x => x.Id == "cattle").Made(pair, CargoClass.Livestock));
+            var rake = new System.Collections.Generic.List<WagonDef> { GameDatabase.Wagon("flatcar"), GameDatabase.Wagon("longflat") };
+            Assert.IsTrue(Hooks.ConsistSets.First(x => x.Id == "rake").Made(rake, CargoClass.Flat));
+            // On a real train: the set shows in the preview and raises the load, not the XP.
+            var d = GameDatabase.Destination("pinecrest");
+            var before = _s.PreviewDispatch(t, d);
+            var set = _s.ConsistFor(t, CargoClass.Flat);
+            Assert.AreEqual(set, before.Set);
+            if (set != null) Assert.Greater(before.Amount, before.BaseAmount);
+        }
+
+        [Test]
+        public void StrikesAndBandits_AreHeardOfBeforeTheyStart()
+        {
+            SetLevel(10);
+            var e = Spawn(MapEventKind.GoldStrike, "pinecrest");
+            e.startsAt = _clock.Now + 600; e.expiresAt = e.startsAt + 3600;
+            Assert.IsTrue(_s.Brewing(e));
+            Assert.IsFalse(_s.BoomAt("pinecrest"), "only a rumour yet");
+            Assert.IsFalse(_s.PreviewDispatch(_s.State.trains[0], GameDatabase.Destination("pinecrest")).Boom);
+            _clock.Advance(601);
+            Assert.IsFalse(_s.Brewing(e));
+            Assert.IsTrue(_s.BoomAt("pinecrest"));
+            StringAssert.Contains("Pinecrest", GameSession.RumorText(e));
+        }
+
+        [Test]
+        public void RushOrder_IsPostedEachDay_PaysDouble_AndIsGoneAtMidnight()
+        {
+            SetLevel(Hooks.RushLevel);
+            Day();
+            var c = _s.RushOrder;
+            Assert.IsNotNull(c);
+            Assert.IsTrue(c.rush); Assert.IsFalse(c.express);
+            Assert.IsNull(_s.Telegram, "it is not the telegram");
+            Assert.GreaterOrEqual(c.rewardNuggets, 3);
+            Assert.AreEqual(0, _s.RegularContracts - _s.State.contracts.Count(x => !x.express && !x.rush));
+            int uid = c.uid;
+            _clock.Advance(86400 - 60); _s.Tick();
+            Assert.IsNotNull(_s.State.contracts.FirstOrDefault(x => x.uid == uid), "still there a minute before midnight");
+            _clock.Advance(120); _s.Tick();
+            Assert.IsNull(_s.State.contracts.FirstOrDefault(x => x.uid == uid));
+            Assert.IsNotNull(_s.RushOrder, "and the new day's is up");
+            var r = _s.RushOrder.requirements[0];
+            _s.State.warehouseLevel = 10; _s.State.inventory.Change(r.id, r.amount);
+            int coins = _s.Coins, pay = _s.RushOrder.rewardCoins;
+            Assert.IsTrue(_s.DeliverContract(_s.RushOrder.uid).Ok);
+            Assert.AreEqual(coins + pay, _s.Coins);
+            Assert.IsNull(_s.RushOrder);
+        }
     }
 }

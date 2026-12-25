@@ -12,6 +12,7 @@ namespace Ironhorse.Game
     {
         string _selDest, _depotLoco, _whTab = "raw", _whSel;
         bool _selByUser;
+        RunKind _runKind;      // how the next run is made: kept while the board is in use
         int _wagonPick; // train whose wagon picker is open on the dispatch board (0 = none)
         int _openBuilding;
 
@@ -230,6 +231,7 @@ namespace Ironhorse.Game
             grid.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = true;
             var strip = Scroller(grid.transform, "dests", true, DestGap);
             foreach (var dd in dests) DestCard(strip, t, dd);
+            if (S.RunKindsOpen && sel != null && !sel.IsTown) RunKindRow(col);
             Flex(col);
 
             bool xmas = S.ChristmasSeason;
@@ -240,19 +242,21 @@ namespace Ironhorse.Game
             T(bar.transform, "»", 64, BGold, TextAnchor.MiddleCenter, true);
             var info = VBox(bar.transform, 2, 0, TextAnchor.MiddleLeft, -1, -1, 1);
             if (sel == null) { T1(info.transform, "No destination open yet", 36, Color.white, TextAnchor.MiddleLeft, true); return; }
-            var p = S.PreviewDispatch(t, sel);
-            T1(info.transform, sel.Name, 38, Color.white, TextAnchor.MiddleLeft, true);
+            var p = S.PreviewDispatch(t, sel, _runKind);
+            T1(info.transform, sel.Name + (p.Run != RunKind.Standard ? "  ·  " + Hooks.RunName(p.Run) + " run" : ""), 38, Color.white, TextAnchor.MiddleLeft, true);
             string cargo = sel.IsTown ? "riders" : ResName(sel.ResourceId);
             string extra = p.Boom ? " (gold strike: double!)" : p.Bandits ? " · bandits on this line!" : "";
             if (p.Combo > 1.001f) extra += " · Full Steam ×" + p.Combo.ToString("0.0#");
+            if (p.Set != null) extra += " · " + p.Set.Name + " +" + Mathf.RoundToInt(p.Set.Bonus * 100) + "%";
+            if (p.Run == RunKind.Risky) extra = " or " + Mathf.RoundToInt(p.Amount * (1 - Hooks.RiskyLoss)) + " if held up" + extra;
             if (S.DispatchCanes > 0) extra += " · +" + S.DispatchCanes + " candy canes";
-            T1(info.transform, p.Possible ? "Back in " + Fmt.Time(p.Seconds) + " with " + p.Amount + " " + cargo + extra : p.Reason, 28, p.Possible ? (p.Bandits ? BBad : p.Boom ? BGold : xmas ? new Color(1, 0.9f, 0.88f) : BLabel) : BBad, TextAnchor.MiddleLeft, false, UIKit.Heading);
+            T1(info.transform, p.Possible ? "Back in " + Fmt.Time(p.Seconds) + " with " + (p.Run == RunKind.Risky ? Mathf.RoundToInt(p.Amount * Hooks.RiskyLoad) : p.Amount) + " " + cargo + extra : p.Reason, 28, p.Possible ? (p.Bandits ? BBad : p.Boom ? BGold : xmas ? new Color(1, 0.9f, 0.88f) : BLabel) : BBad, TextAnchor.MiddleLeft, false, UIKit.Heading);
             string id = sel.Id;
             int uid = t.uid;
             if (p.Possible)
                 Tag(Big(bar.transform, "Send Train", UIKit.Green, () =>
                 {
-                    var r = S.Dispatch(uid, id);
+                    var r = S.Dispatch(uid, id, _runKind);
                     if (!r.Ok) { Result(r, Sfx.Click); return; }
                     AudioManager.Play(Sfx.Click);
                     var sent = S.Train(uid);
@@ -269,6 +273,21 @@ namespace Ironhorse.Game
                 }, 380, 100, true, 46), "dispatch.send");
             else if (p.Reason != null && p.Reason.Contains("fuel")) Big(bar.transform, "Get fuel", FuelOrange, () => OpenFuel(), 380, 100, true, 44);
             else Big(bar.transform, "Get wagons", UIKit.WoodLight, () => OpenDepot("wagons"), 380, 100, true, 44);
+        }
+
+        /// <summary>How to make the run: the timetable, the long way round, full throttle or through bandit country.</summary>
+        void RunKindRow(Transform col)
+        {
+            var row = HBox(col, 10, 0, TextAnchor.MiddleLeft, -1, 66);
+            T(row.transform, "Run it", 30, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
+            string[] labels = { "Standard", "Scenic  +25%", "Express  ½ time", "Risky  ×3 or bust" };
+            for (int i = 0; i < labels.Length; i++)
+            {
+                var k = (RunKind)i;
+                Tag(Big(row.transform, labels[i], k == _runKind ? UIKit.Green : UIKit.WoodLight, () => { _runKind = k; AudioManager.Play(Sfx.Click); RebuildWindow(); }, i == 0 ? 220 : 300, 62, true, 28), "dispatch.run." + i);
+            }
+            var note = T1(row.transform, Hooks.RunBlurb(_runKind), 24, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
+            UIKit.Size(note.gameObject, -1, -1, 1);
         }
 
         void DestCard(Transform p, TrainState t, DestinationDef dest)
@@ -295,6 +314,13 @@ namespace Ironhorse.Game
             string cargo = dest.IsTown ? "Riders" : ResName(dest.ResourceId);
             var chip = Pill(ph.transform, Ico(resId, 44), cargo, 26, null, new Color(0.055f, 0.075f, 0.11f, 0.82f));
             Float(chip, new Vector2(0, 1), new Vector2(10, -10));
+            var word = locked ? null : S.State.events.FirstOrDefault(e => e.destinationId == dest.Id && (e.kind == MapEventKind.GoldStrike || e.kind == MapEventKind.Bandits) && S.Brewing(e));
+            if (word != null)
+            {
+                bool strike = word.kind == MapEventKind.GoldStrike;
+                var tag = Pill(ph.transform, Ico(strike ? "gold_ore" : "bandit", 44), strike ? "STRIKE IN " + Fmt.Time(S.BrewLeft(word)) : "BANDITS IN " + Fmt.Time(S.BrewLeft(word)), 26, strike ? BGold : Color.white, new Color(0.1f, 0.1f, 0.14f, 0.92f));
+                Float(tag, new Vector2(0, 1), new Vector2(10, -64));
+            }
             if (!locked && (pv.Boom || pv.Bandits))
             {
                 var tag = Pill(ph.transform, Ico(pv.Boom ? "gold_ore" : "bandit", 44), pv.Boom ? "GOLD STRIKE ×2" : "BANDITS!", 26, pv.Boom ? BGold : Color.white,
@@ -664,7 +690,7 @@ namespace Ironhorse.Game
                 live(); Live(live);
             }
             var cards = Scroller(panel.transform, "orders", true, 16);
-            foreach (var c in S.State.contracts.OrderBy(x => x.express ? 0 : 1).ToList()) OrderCard(cards, c);
+            foreach (var c in S.State.contracts.OrderBy(x => x.express ? 0 : x.rush ? 1 : 2).ToList()) OrderCard(cards, c);
             for (int i = S.RegularContracts; i < S.ContractSlots; i++) EmptyOrder(cards);
             if (S.CountBuilt("telegraph") == 0) TelegraphHint(cards);
         }
@@ -673,9 +699,9 @@ namespace Ironhorse.Game
         {
             bool can = S.CanDeliver(c);
             int uid = c.uid;
-            var card = Box(p, c.express ? Palette.Hex(0x2E2420) : BCardDeep, 540, -1, "Order");
+            var card = Box(p, c.express || c.rush ? Palette.Hex(0x2E2420) : BCardDeep, 540, -1, "Order");
             Stack(card.gameObject, 10, new RectOffset(16, 16, 16, 16), TextAnchor.UpperLeft);
-            if (c.express)
+            if (c.express || c.rush)
             {
                 var ring = card.gameObject.AddComponent<Outline>();
                 ring.effectColor = BGold;
@@ -713,7 +739,7 @@ namespace Ironhorse.Game
                 string mid = c.requirements.Where(r => S.Amount(r.id) < r.amount).Select(r => r.id).FirstOrDefault() ?? c.requirements[0].id;
                 Big(btns.transform, "Go", BBlue, () => GoGet(mid), 340, 82, true, 44);
             }
-            Big(btns.transform, c.express ? "Pass" : "Skip", UIKit.WoodLight, () => Result(S.DiscardContract(uid), Sfx.Click), 146, 82, true, 32);
+            Big(btns.transform, c.express || c.rush ? "Pass" : "Skip", UIKit.WoodLight, () => Result(S.DiscardContract(uid), Sfx.Click), 146, 82, true, 32);
         }
 
         void ReqRow(Transform p, ResourceAmount r, float h)

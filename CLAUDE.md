@@ -121,6 +121,13 @@ no longer started: it costs money per build minute. See README → "Building for
   pay, two hours, outside the contract slots), map events (traveler, tumbleweed, gold strike, bandits; none during the
   tutorial) and the Roundhouse album (sets of owned stock give permanent perks through `CivicBonus`). Screens are in
   `UI/UIRoot.Hooks.cs`; launch queues the away card, then payday, then any featured offer (`QueueWelcome`).
+- **Decisions at dispatch** (tuning and content in `Core/Hooks.cs`): `RunKind` (level 3, outposts only; `PreviewDispatch`/`Dispatch`
+  take one; the "Run it" row on the dispatch board): Scenic (half as long again, +25% load), Express (half the time, a fifth less),
+  Risky (`RollTrip`: `RiskyClean` chance of three loads, else `RiskyLoss` of one is taken; `TrainState.run`/`riskyClean`). `ConsistSets`
+  (`ConsistFor`, `DispatchPreview.Set`): Unit Train, Cattle and Crates, Mixed Rake; the best one adds to the load. All of it pays in
+  goods, not XP. **Rumours**: a gold strike or bandits are created `RumorMin`..`RumorMax` before they start (`startsAt` in the future,
+  `Brewing`, `BrewLeft`, `RumorText`; nothing applies until then). **The rush order** (`PostRushOrder` with the daily board, level 5,
+  `ContractState.rush`, `RushOrder`): one a day outside the slots, double pay and nuggets, gone at local midnight (`TickRush`).
 - **Frontier systems**: `Core/GameSession.Frontier.cs` (content and tuning in `Core/Frontier.cs`) adds the dispatcher's board
   (4 daily jobs, daily and weekly chests; the Tasks tab of the Daily board), engineers (level 4; shards from chests, crates and the
   peddler; one per locomotive; perks feed `PreviewDispatch`, `TripSeconds`, `FuelCost`, `FareFor`), the traveling peddler (level 5),
