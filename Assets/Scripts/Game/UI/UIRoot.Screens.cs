@@ -42,7 +42,7 @@ namespace Ironhorse.Game
         /// <summary>Opens the dispatch board for an idle train with a destination preselected.</summary>
         void OpenTrainTo(string destId)
         {
-            var idle = S.State.trains.Where(t => t.IsIdle && !S.HasArrived(t)).OrderBy(t => t.platform).FirstOrDefault();
+            var idle = S.State.trains.Where(t => t.IsIdle && !S.HasArrived(t)).OrderBy(t => S.PreviewDispatch(t, GameDatabase.Destination(destId)).Possible ? 0 : 1).ThenBy(t => t.platform).FirstOrDefault();
             if (idle == null) { Toast("Every train is out on the line. Wait for one to come home.", false); OpenFleet(); return; }
             OpenTrain(idle.uid);
             _selDest = destId;
@@ -260,7 +260,7 @@ namespace Ironhorse.Game
             int raw = S.StoryRawFor(p);
             if (raw > 0) extra += " · +" + raw + " " + GameDatabase.Resource(S.StorySeason.RawId).Name;
             if (S.DispatchCanes > 0) extra += " · +" + S.DispatchCanes + " candy canes";
-            T1(info.transform, p.Possible ? "Back in " + Fmt.Time(p.Seconds) + " with " + (p.Run == RunKind.Risky ? Mathf.RoundToInt(p.Amount * Hooks.RiskyLoad) : p.Amount) + " " + cargo + extra : p.Reason, 28, p.Possible ? (p.Bandits ? BBad : p.Boom ? BGold : xmas ? new Color(1, 0.9f, 0.88f) : BLabel) : BBad, TextAnchor.MiddleLeft, false, UIKit.Heading);
+            T1(info.transform, p.Possible ? "Back in " + Fmt.Time(p.Seconds) + " with " + (p.Run == RunKind.Risky ? Mathf.RoundToInt(p.Amount * Hooks.RiskyLoad) : p.Amount) + " " + cargo + extra : S.TripsLeft(t) <= 0 ? "Worn down: repair it first" : p.Reason, 28, p.Possible ? (p.Bandits ? BBad : p.Boom ? BGold : xmas ? new Color(1, 0.9f, 0.88f) : BLabel) : BBad, TextAnchor.MiddleLeft, false, UIKit.Heading);
             string id = sel.Id;
             int uid = t.uid;
             if (p.Possible)
@@ -274,13 +274,14 @@ namespace Ironhorse.Game
                     DepartureBanner(GameSession.ShortName(sent) + " departs!", (dest != null ? "for " + dest.Name + " · " : "") + "back in " + Fmt.Time(sent.arrivesAt - S.Now));
                     int dot = r.Message.IndexOf(". ", System.StringComparison.Ordinal);
                     if (dot > 0) Toast(r.Message.Substring(dot + 2), true); // a mystery crate rode along
-                    var next = S.State.trains.Where(x => x.IsIdle && !S.HasArrived(x) && S.WagonsOf(x).Count > 0).OrderBy(x => x.platform).FirstOrDefault();
+                    var next = S.State.trains.Where(x => x.IsIdle && !S.HasArrived(x) && S.WagonsOf(x).Count > 0 && S.TripsLeft(x) > 0).OrderBy(x => x.platform).FirstOrDefault();
                     if (next == null) { CloseWindow(); return; }
                     _selectedTrain = next.uid;
                     _selDest = null;
                     _selByUser = false;
                     RebuildWindow();
                 }, 380, 100, true, 46), "dispatch.send");
+            else if (S.TripsLeft(t) <= 0) Big(bar.transform, "Repair", UIKit.Gold, () => OpenVehicle(VehicleKind.Train, uid), 380, 100, true, 44);
             else if (p.Reason != null && p.Reason.Contains("fuel")) Big(bar.transform, "Get fuel", FuelOrange, () => OpenFuel(), 380, 100, true, 44);
             else Big(bar.transform, "Get wagons", UIKit.WoodLight, () => OpenDepot("wagons"), 380, 100, true, 44);
         }
@@ -711,7 +712,8 @@ namespace Ironhorse.Game
                 live(); Live(live);
             }
             var cards = Scroller(panel.transform, "orders", true, 16);
-            foreach (var c in S.State.contracts.OrderBy(x => x.express ? 0 : x.rush ? 1 : 2).ToList()) OrderCard(cards, c);
+            // While the guide points at Deliver, the order that can be filled comes first: further along it may be off the screen.
+            foreach (var c in S.State.contracts.OrderBy(x => !S.State.settings.tutorialDone && S.CanDeliver(x) ? 0 : 1).ThenBy(x => x.express ? 0 : x.rush ? 1 : 2).ToList()) OrderCard(cards, c);
             for (int i = S.RegularContracts; i < S.ContractSlots; i++) EmptyOrder(cards);
             if (S.CountBuilt("telegraph") == 0) TelegraphHint(cards);
         }
@@ -1217,7 +1219,12 @@ namespace Ironhorse.Game
             var ct = T(fill.transform.parent, S.WarehouseUsed + " / " + S.WarehouseCapacity, 36, Color.white, TextAnchor.MiddleCenter, true);
             UIKit.Stretch(ct.gameObject);
             if (S.State.warehouseLevel < Balance.MaxWarehouseLevel)
-                PriceBtn(right, "Expand", UIKit.Green, tr => UIKit.CoinIcon(tr, 42), Fmt.Num(Balance.WarehouseUpgradeCoins(S.State.warehouseLevel)), () => Result(S.UpgradeWarehouse(), Sfx.Build), 330, 80, true, 34);
+            {
+                int coins = Balance.WarehouseUpgradeCoins(S.State.warehouseLevel);
+                var goods = Balance.WarehouseUpgradeResources(S.State.warehouseLevel);
+                foreach (var r in goods) Pill(right, Ico(r.id, 40), S.Amount(r.id) + " / " + r.amount, 28, S.Amount(r.id) >= r.amount ? Color.white : BBad);
+                PriceBtn(right, "Expand", S.Coins >= coins && goods.All(r => S.Amount(r.id) >= r.amount) ? UIKit.Green : UIKit.Disabled, tr => UIKit.CoinIcon(tr, 42), Fmt.Num(coins), () => Result(S.UpgradeWarehouse(), Sfx.Build), 330, 80, true, 34);
+            }
 
             var row = UIKit.Node("Row", body);
             UIKit.Stretch(row);

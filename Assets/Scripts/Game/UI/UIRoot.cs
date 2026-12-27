@@ -337,7 +337,7 @@ namespace Ironhorse.Game
             var b = go.GetComponent<Button>();
             if (b == null) b = go.AddComponent<Button>();
             b.transition = Selectable.Transition.None;
-            b.onClick.AddListener(() => { AudioManager.Play(Sfx.Click); onClick(); });
+            b.onClick.AddListener(() => { AudioManager.Play(Sfx.Click); _pressedAt = Time.unscaledTime; onClick(); });
             if (go.GetComponent<ButtonFx>() == null) go.AddComponent<ButtonFx>();
         }
 
@@ -675,6 +675,7 @@ namespace Ironhorse.Game
         /// it), else of the open window. Popups without a way out (the coach, a celebration playing) stay.</summary>
         public void Back()
         {
+            if (Celebrations.Instance != null && Celebrations.Instance.Busy) return; // a full-screen scene covers whatever would close
             for (int i = _popupLayer.childCount - 1; i >= 0; i--)
             {
                 var top = _popupLayer.GetChild(i);

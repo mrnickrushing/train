@@ -120,12 +120,13 @@ namespace Ironhorse.Core
             if (index < _handmade.Count) return _handmade[index];
             int cycle = index - _handmade.Count;
             int k = cycle + 3;
+            // What the railroad must own has a ceiling (six platforms, thirty-six lots); what it must do can grow for ever.
             var rotation = new[]
             {
                 new[] { T(TaskKind.Dispatch, 10 + 2 * k), T(TaskKind.Contracts, 3 + k / 2), T(TaskKind.ProduceAny, 20 + 6 * k) },
                 new[] { T(TaskKind.CollectAny, 300 + 80 * k), T(TaskKind.Passengers, 100 + 40 * k), T(TaskKind.ProjectDeliveries, 60 + 25 * k) },
-                new[] { T(TaskKind.TotalPower, 12 + 2 * k), T(TaskKind.OwnWagons, 10 + 2 * k), T(TaskKind.EarnCoins, 5000 + 2500 * k) },
-                new[] { T(TaskKind.LocoLevels, 6 + 2 * k), T(TaskKind.Dispatch, 12 + 2 * k), T(TaskKind.Population, 100 + 40 * k) },
+                new[] { T(TaskKind.TotalPower, Math.Min(40, 12 + 2 * k)), T(TaskKind.OwnWagons, Math.Min(60, 10 + 2 * k)), T(TaskKind.EarnCoins, 5000 + 2500 * k) },
+                new[] { T(TaskKind.LocoLevels, Math.Min(50, 6 + 2 * k)), T(TaskKind.Dispatch, 12 + 2 * k), T(TaskKind.Population, Math.Min(900, 100 + 40 * k)) },
             };
             var tasks = rotation[cycle % rotation.Length];
             return new TaskSetDef

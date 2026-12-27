@@ -305,7 +305,7 @@ namespace Ironhorse.Core
             {
                 if (!IsReady(b)) continue;
                 var d = GameDatabase.Building(b.defId);
-                if (d.Effect == fx) total += d.EffectValue * (fx == CivicEffect.ContractSlot || fx == CivicEffect.CoinCap ? 1 : Balance.BuildingLevelMultiplier(b.level));
+                if (d.Effect == fx) total += d.EffectValue * (fx == CivicEffect.ContractSlot ? Math.Min(b.level, Balance.MaxTelegraphLevel) : Balance.BuildingLevelMultiplier(b.level));
             }
             return total + ProjectPerk(fx) + AlbumPerk(fx) + ShelfPerk(fx) + CharterPerk(fx);
         }

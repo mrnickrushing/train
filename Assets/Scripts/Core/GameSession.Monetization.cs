@@ -229,34 +229,78 @@ namespace Ironhorse.Core
         /// Grants a verified store purchase. Idempotent per transaction id, so a purchase replayed by
         /// the store (restore, crash mid-flow) is never granted twice.
         /// </summary>
-        public ActionResult GrantPurchase(string productId, string transactionId)
+        /// <param name="marker">What <see cref="BeginPurchase"/> gave for this purchase; without it, the newest one of the product.</param>
+        public ActionResult GrantPurchase(string productId, string transactionId, PendingPurchase marker = null)
+        {
+            // RevenueCat may report the purchase to its listener before it answers the buyer, under an id of its own: it was
+            // delivered then, and the store's id must not deliver it again. A marker still standing is settled by the next
+            // ReconcilePurchases, which counts.
+            if (marker != null && marker.settled > marker.before) return ActionResult.Success("Thank you! Your purchase has arrived.");
+            return Grant(productId, transactionId, marker ?? State.pendingPurchases.LastOrDefault(m => m.productId == productId), Now);
+        }
+
+        ActionResult Grant(string productId, string transactionId, PendingPurchase marker, double paidAt)
         {
             var p = Catalog.Product(productId);
             if (p == null) return ActionResult.Fail("Unknown product " + productId);
-            State.pendingPurchases.RemoveAll(m => m.productId == p.Id); // the store answered for this purchase
             if (!string.IsNullOrEmpty(transactionId) && State.transactions.Contains(transactionId)) return ActionResult.Fail("Already delivered");
+            // Only this purchase is answered: an earlier try at the same product may still be owed.
+            State.pendingPurchases.Remove(marker);
+            foreach (var m in State.pendingPurchases) if (m.productId == p.Id && paidAt >= m.startedAt - PurchaseClockSlack) m.settled++;
+            if (marker != null) marker.settled++;
+            _paid.Add(new KeyValuePair<string, double>(p.Id, paidAt));
             if (p.Kind == ProductKind.NonConsumable && Owns(p.Id)) return ActionResult.Fail("Already owned");
-            if (p.Id == Catalog.SeasonPass && State.passPremium) return ActionResult.Fail("Premium Pass already active this season");
-            if (p.Id == Catalog.XmasPass) { RollChristmas(); if (State.christmas.premium) return ActionResult.Fail("The Christmas premium track is already yours"); }
+            var grant = PaidGrant(p);
 
             if (!string.IsNullOrEmpty(transactionId)) State.transactions.Add(transactionId); // kept for good: a few bytes a purchase
             if (p.Kind == ProductKind.NonConsumable) State.ownedProducts.Add(p.Id);
             var weekly = Catalog.Offers.FirstOrDefault(o => o.ProductId == p.Id && o.Schedule == OfferSchedule.Weekly);
             if (weekly != null) State.offerPurchases.Add(weekly.Id + "@" + WeekIndex);
-            string text = Apply(p.Grant);
+            string text = Apply(grant);
             PurchaseGranted?.Invoke(p.Id);
             RaiseChanged();
             return ActionResult.Success("Thank you! " + text);
         }
 
-        /// <summary>Re-grants non-consumables reported by the store's restore flow.</summary>
+        /// <summary>What the money buys at this moment. A pass already unlocked (with nuggets, while the payment was still being
+        /// approved) or a Christmas purchase that arrives after the event pays nuggets instead: nobody pays for nothing.</summary>
+        Grant PaidGrant(ProductDef p)
+        {
+            int instead = 0;
+            if (p.Grant.PassPremium) { RollSeason(); if (State.passPremium) instead = SeasonPassNuggets; }
+            else if (p.Grant.XmasPremium)
+            {
+                RollChristmas();
+                if (State.christmas.premium || !ChristmasSeason) instead = Christmas.PremiumNuggets;
+            }
+            else if (p.Grant.Canes > 0 && !ChristmasSeason) instead = p.Grant.Canes * 2 / 3; // what the same money buys in nuggets, about
+            return instead > 0 ? new Grant { Nuggets = instead } : p.Grant;
+        }
+
+        /// <summary>About what $7.99 buys in nuggets.</summary>
+        const int SeasonPassNuggets = 900;
+
+        /// <summary>Whether the shop may take money for this product now (a board left open past the end of an event).</summary>
+        public ActionResult CanBuy(string productId)
+        {
+            var p = Catalog.Product(productId);
+            if (p == null) return ActionResult.Fail("Unknown product " + productId);
+            if ((p.Grant.XmasPremium || p.Grant.Canes > 0) && !ChristmasActive) return ActionResult.Fail("Christmas on the Frontier is over for this year");
+            if (p.Grant.XmasPremium && State.christmas.year == LocalDate.Year && State.christmas.premium) return ActionResult.Fail("The Christmas premium track is already yours");
+            if (p.Grant.PassPremium && State.passPremium) return ActionResult.Fail("Premium Pass already active this season");
+            if (p.Kind == ProductKind.NonConsumable && Owns(p.Id)) return ActionResult.Fail("Already owned");
+            return ActionResult.Success();
+        }
+
         // ---------------------------------------------------------------- crash-proof delivery
         //
         // The store finishes (charges) a purchase before the game hears about it. If the app dies in
         // between, or the reward isn't saved yet, the player has paid for nothing. So a marker is saved
-        // before the purchase sheet opens; while it stands, the newest store transaction for that product
-        // made after it is delivered. Only purchases this device started are recovered: a signed-in
-        // player's purchases from another device stay with that device's railroad.
+        // before the purchase sheet opens; while it stands, a store transaction for that product made after
+        // it is delivered. Only purchases this device started are recovered: a signed-in player's purchases
+        // from another device stay with that device's railroad.
+        // RevenueCat's list names a transaction by its own id, the purchase answer by the store's, so ids alone
+        // can't tell what was delivered: each marker also counts the deliveries since it was set (settled).
 
         /// <summary>How long an unanswered purchase is watched for (covers Ask to Buy approvals).</summary>
         public const double PendingPurchaseSeconds = 3 * 86400;
@@ -266,10 +310,15 @@ namespace Ironhorse.Core
         public bool HasPendingPurchases { get { return State.pendingPurchases.Count > 0; } }
 
         /// <summary>Records that a purchase is about to start. Save the game before opening the store.</summary>
-        public void BeginPurchase(string productId)
+        readonly List<KeyValuePair<string, double>> _paid = new List<KeyValuePair<string, double>>();
+
+        public PendingPurchase BeginPurchase(string productId)
         {
             // An earlier unanswered try at the same product keeps its own marker: it may still have been charged.
-            State.pendingPurchases.Add(new PendingPurchase { productId = productId, startedAt = Now });
+            var m = new PendingPurchase { productId = productId, startedAt = Now };
+            m.settled = m.before = _paid.Count(x => x.Key == productId && x.Value >= Now - PurchaseClockSlack); // the slack reaches back over these
+            State.pendingPurchases.Add(m);
+            return m;
         }
 
         /// <summary>The player cancelled: nothing was charged, nothing to recover.</summary>
@@ -288,15 +337,13 @@ namespace Ironhorse.Core
             var delivered = new List<string>();
             if (State.pendingPurchases.Count == 0 || receipts == null) return delivered;   // no answer from the store: nothing expires unseen
             var list = receipts.Where(r => !string.IsNullOrEmpty(r.ProductId)).ToList();
-            foreach (var m in State.pendingPurchases.ToList())
+            foreach (var m in State.pendingPurchases.OrderByDescending(x => x.startedAt).ToList()) // the newest try takes the newest payment
             {
-                var hit = list.Where(r => r.ProductId == m.productId && r.PurchasedAt >= m.startedAt - PurchaseClockSlack
-                                          && (string.IsNullOrEmpty(r.TransactionId) || !State.transactions.Contains(r.TransactionId)))
+                var paid = list.Where(r => r.ProductId == m.productId && r.PurchasedAt >= m.startedAt - PurchaseClockSlack).ToList();
+                var hit = paid.Where(r => string.IsNullOrEmpty(r.TransactionId) || !State.transactions.Contains(r.TransactionId))
                               .OrderByDescending(r => r.PurchasedAt).FirstOrDefault();
-                if (hit.ProductId == null) continue; // not charged (yet): keep watching
-                if (string.IsNullOrEmpty(hit.TransactionId) && !State.pendingPurchases.Contains(m)) continue; // the receipt just delivered, seen again
-                var r2 = GrantPurchase(m.productId, string.IsNullOrEmpty(hit.TransactionId) ? null : hit.TransactionId);
-                State.pendingPurchases.RemoveAll(x => x.productId == m.productId);
+                if (hit.ProductId == null || paid.Count <= m.settled) continue; // not charged (yet), or all of it delivered: keep watching
+                var r2 = Grant(m.productId, string.IsNullOrEmpty(hit.TransactionId) ? null : hit.TransactionId, m, hit.PurchasedAt);
                 if (r2.Ok) delivered.Add(r2.Message);
             }
             // Only now, with the receipts looked at, do old unanswered markers lapse: a purchase approved late
@@ -305,6 +352,7 @@ namespace Ironhorse.Core
             return delivered;
         }
 
+        /// <summary>Re-grants non-consumables reported by the store's restore flow.</summary>
         public int RestoreNonConsumables(IEnumerable<string> ownedProductIds)
         {
             int n = 0;
@@ -366,7 +414,14 @@ namespace Ironhorse.Core
                     break;
                 default:
                     var t = Train(trainUid);
-                    if (t == null || !IsEnRoute(t)) return ActionResult.Fail("That train isn't on a trip");
+                    if (t == null) return ActionResult.Fail("That train isn't on a trip");
+                    if (!IsEnRoute(t))
+                    {
+                        // It came home while the advert played: the time was watched, so it pays the fuel advert's reward.
+                        AddFuel(Balance.AdFuel);
+                        msg = Name(t) + " is already home: +" + Balance.AdFuel + " fuel instead";
+                        break;
+                    }
                     double cut = Math.Min(Balance.AdRushSeconds, t.arrivesAt - Now);
                     t.arrivesAt -= cut;
                     t.departedAt -= cut;
@@ -402,7 +457,12 @@ namespace Ironhorse.Core
                 // A bought engine never waits for track: if every platform is taken, the crew lays the next one now.
                 if (State.trains.Count >= FleetCapacity && State.platforms < Balance.Platforms)
                 {
+                    bool laying = LayingPlatform;
+                    int coins = NextPlatformCoins;
+                    var goods = NextPlatformResources;
                     OpenPlatform();
+                    // A platform the player was already paying for: that comes back.
+                    if (laying) { State.coins += coins; foreach (var r in goods) State.inventory.Change(r.id, r.amount); }
                     extra = " (and platform " + State.platforms + " was laid for it)";
                 }
                 if (State.trains.Count < FleetCapacity)

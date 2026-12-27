@@ -177,7 +177,7 @@ namespace Ironhorse.Game
             rt.Release();
             Destroy(rt);
             Destroy(root.gameObject);
-            if (UIRoot.Instance != null) UIRoot.Instance.SetHudVisible(!UIRoot.Instance.WindowOpen);
+            if (UIRoot.Instance != null) UIRoot.Instance.SetHudVisible(!UIRoot.Instance.WindowOpen && !UIRoot.Instance.SiteOpen);
         }
 
         // ------------------------------------------------------------------ everyday flourishes

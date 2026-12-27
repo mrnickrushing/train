@@ -230,8 +230,22 @@ namespace Ironhorse.Tests
             Assert.IsTrue(_s.GrantPurchase(Catalog.XmasPass, "t1").Ok);
             Assert.IsTrue(_s.State.christmas.premium);
             Assert.IsFalse(_s.GrantPurchase(Catalog.XmasPass, "t1").Ok, "same transaction");
-            Assert.IsFalse(_s.GrantPurchase(Catalog.XmasPass, "t2").Ok, "already premium");
+            Assert.IsFalse(_s.CanBuy(Catalog.XmasPass).Ok, "already premium");
+            int n = _s.Nuggets;
+            Assert.IsTrue(_s.GrantPurchase(Catalog.XmasPass, "t2").Ok, "paid for all the same: nuggets instead");
+            Assert.AreEqual(n + Christmas.PremiumNuggets, _s.Nuggets);
             Assert.IsFalse(_s.BuyXmasPremium().Ok);
+        }
+
+        [Test]
+        public void AfterChristmas_NothingIsSold_AndALatePurchasePaysNuggets()
+        {
+            Go(2026, 12, 28);
+            Assert.IsFalse(_s.CanBuy(Catalog.CanesSmall).Ok);
+            int n = _s.Nuggets, canes = _s.Canes;
+            Assert.IsTrue(_s.GrantPurchase(Catalog.CanesSmall, "late").Ok);
+            Assert.Greater(_s.Nuggets, n);
+            Assert.AreEqual(canes, _s.Canes);
         }
 
         [Test]

@@ -68,7 +68,7 @@ namespace Ironhorse.Core
             if (CanLayPlatform().Ok)
                 return new Advice { Kind = AdviceKind.LayPlatform, Text = "Lay platform " + (PlatformsBuilt + 1), Detail = "Room for one more engine" };
 
-            var idle = State.trains.Where(t => t.IsIdle && WagonsOf(t).Count > 0).OrderBy(t => t.platform).FirstOrDefault();
+            var idle = State.trains.Where(t => t.IsIdle && WagonsOf(t).Count > 0 && TripsLeft(t) > 0).OrderBy(t => t.platform).FirstOrDefault();
             if (idle != null) return new Advice { Kind = AdviceKind.Dispatch, Uid = idle.uid, Text = "Send " + ShortName(idle) + " out", Detail = "Idle at platform " + (idle.platform + 1) };
 
             TruckState truck;

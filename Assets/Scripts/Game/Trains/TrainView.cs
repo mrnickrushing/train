@@ -197,6 +197,7 @@ namespace Ironhorse.Game
             _park = WorldLayout.ParkDistance(_platform);
             var wagons = s.WagonsOf(t).Select(w => GameDatabase.Wagon(w.defId)).ToList();
             BuildConsist(GameDatabase.Locomotive(t.defId), t.level, wagons);
+            _visible = true; // the new cars are: upgraded while away, Update hides them again
             _cargoShown = false;
             _cargoRes = null;
             ResetMotion();

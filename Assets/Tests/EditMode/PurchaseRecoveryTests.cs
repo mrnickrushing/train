@@ -114,6 +114,88 @@ namespace Ironhorse.Tests
         }
 
         [Test]
+        public void TwoPaidTries_AreBothDelivered()
+        {
+            _s.BeginPurchase(Nuggets);          // charged, and the app dies
+            _clock.Advance(600);
+            _s = Relaunch();
+            var second = _s.BeginPurchase(Nuggets);
+            _clock.Advance(10);
+            int n = _s.Nuggets, one = Catalog.Product(Nuggets).Grant.Nuggets;
+            Assert.IsTrue(_s.GrantPurchase(Nuggets, "store-2", second).Ok);
+            Assert.IsTrue(_s.HasPendingPurchases, "the first is still owed");
+            // The store's list names both by its own ids.
+            var list = new[] { Receipt("rc-1", -605), Receipt("rc-2", -2) };
+            Assert.AreEqual(1, _s.ReconcilePurchases(list).Count);
+            Assert.AreEqual(n + 2 * one, _s.Nuggets);
+            Assert.IsEmpty(_s.ReconcilePurchases(list));
+            Assert.AreEqual(n + 2 * one, _s.Nuggets);
+        }
+
+        [Test]
+        public void AnUnpaidTry_ThenAPaidOne_DeliversOnce()
+        {
+            _s.BeginPurchase(Nuggets);          // failed, never charged: its marker stays
+            _clock.Advance(600);
+            var second = _s.BeginPurchase(Nuggets);
+            int n = _s.Nuggets;
+            Assert.IsTrue(_s.GrantPurchase(Nuggets, "store-1", second).Ok);
+            Assert.IsEmpty(_s.ReconcilePurchases(new[] { Receipt("rc-1", 0) }), "the same purchase under the list's id");
+            Assert.AreEqual(n + Catalog.Product(Nuggets).Grant.Nuggets, _s.Nuggets);
+        }
+
+        [Test]
+        public void ReportedByTheListenerFirst_IsNotDeliveredAgainByTheAnswer()
+        {
+            var m = _s.BeginPurchase(Nuggets);
+            _clock.Advance(10);
+            int n = _s.Nuggets;
+            Assert.AreEqual(1, _s.ReconcilePurchases(new[] { Receipt("rc-1", -2) }).Count);
+            Assert.IsTrue(_s.GrantPurchase(Nuggets, "store-1", m).Ok);
+            Assert.AreEqual(n + Catalog.Product(Nuggets).Grant.Nuggets, _s.Nuggets);
+        }
+
+        [Test]
+        public void TwoPaidTries_ReportedTogetherByTheListener_AreBothDelivered()
+        {
+            _s.BeginPurchase(Nuggets);
+            _clock.Advance(600);
+            var second = _s.BeginPurchase(Nuggets);
+            _clock.Advance(5);
+            int n = _s.Nuggets, one = Catalog.Product(Nuggets).Grant.Nuggets;
+            var list = new[] { Receipt("rc-1", -600), Receipt("rc-2", -2) };
+            Assert.AreEqual(2, _s.ReconcilePurchases(list).Count);
+            Assert.IsTrue(_s.GrantPurchase(Nuggets, "store-2", second).Ok);
+            Assert.AreEqual(n + 2 * one, _s.Nuggets);
+        }
+
+        [Test]
+        public void BoughtTwiceWithinAMinute_EachIsDeliveredOnce()
+        {
+            int n = _s.Nuggets, one = Catalog.Product(Nuggets).Grant.Nuggets;
+            Assert.IsTrue(_s.GrantPurchase(Nuggets, "store-1", _s.BeginPurchase(Nuggets)).Ok);
+            _clock.Advance(20);
+            var second = _s.BeginPurchase(Nuggets);
+            Assert.IsEmpty(_s.ReconcilePurchases(new[] { Receipt("rc-1", -20) }), "the first, under the list's id");
+            Assert.AreEqual(n + one, _s.Nuggets);
+            Assert.IsTrue(_s.GrantPurchase(Nuggets, "store-2", second).Ok);
+            Assert.AreEqual(n + 2 * one, _s.Nuggets);
+            Assert.IsEmpty(_s.ReconcilePurchases(new[] { Receipt("rc-1", -20), Receipt("rc-2", 0) }));
+            Assert.AreEqual(n + 2 * one, _s.Nuggets);
+        }
+
+        [Test]
+        public void PaidForSomethingAlreadyUnlocked_PaysNuggets()
+        {
+            _s.State.passPremium = true;
+            _s.State.passSeason = _s.CurrentSeason;
+            int n = _s.Nuggets;
+            Assert.IsFalse(_s.CanBuy(Catalog.SeasonPass).Ok);
+            Assert.IsTrue(_s.GrantPurchase(Catalog.SeasonPass, "late").Ok);
+            Assert.Greater(_s.Nuggets, n);
+        }
+
+        [Test]
         public void AlreadyDeliveredTransaction_IsSkipped()
         {
             Assert.IsTrue(_s.GrantPurchase(Nuggets, "tx-1").Ok);

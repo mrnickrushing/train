@@ -23,6 +23,8 @@ namespace Ironhorse.Core
         public const int MaxLocoLevel = 10;
         public const int MaxWarehouseLevel = 20;
         public const int MaxBuildingLevel = 5;
+        /// <summary>The Telegraph Office: a contract slot a level.</summary>
+        public const int MaxTelegraphLevel = 2;
         public const int GoldenAgeLevel = 15;
 
         public static int XpForNextLevel(int level)

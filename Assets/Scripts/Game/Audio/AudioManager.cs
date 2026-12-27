@@ -57,15 +57,12 @@ namespace Ironhorse.Game
             _wind = MakeLoop("wind", 8f, t => Noise() * (0.5f + 0.5f * Mathf.Sin(t * 0.8f) * Mathf.Sin(t * 0.33f + 1)) * 0.25f, lowpass: 0.03f);
             _bird = Make("bird", 0.5f, t => Mathf.Sin(2 * Mathf.PI * (2600 + 1600 * Mathf.Sin(t * 40)) * t) * Env(t % 0.12f, 0.005f, 0.08f) * (t < 0.36f ? 1 : 0) * 0.12f);
             _cricket = Make("cricket", 0.6f, t => Mathf.Sin(2 * Mathf.PI * 4600 * t) * (Mathf.Sin(2 * Mathf.PI * 30 * t) > 0 ? 1 : 0) * Env(t, 0.01f, 0.55f) * 0.06f);
-            _music = Music();
 
             // Recorded audio (Resources/Audio, Tools/art/audio.py) replaces the synthesized sounds where present.
             Recorded(Sfx.Click, "click"); Recorded(Sfx.Open, "click"); Recorded(Sfx.Coin, "coin"); Recorded(Sfx.Error, "error");
             Recorded(Sfx.Build, "build"); Recorded(Sfx.Bell, "bell"); Recorded(Sfx.LevelUp, "levelup"); Recorded(Sfx.Deliver, "deliver");
             _chuff = Load("chuff") ?? _chuff;
             _whistle = Load("whistle") ?? _whistle;
-            // December 1 to 26: the Christmas tune (Christmas on the Frontier) in place of the usual one.
-            var music = (G.Session != null && G.Session.ChristmasSeason ? Load("music_christmas") : null) ?? Load("music");
             _ambDay = Load("amb_day");
             _ambNight = Load("amb_night");
             _recordedBeds = _ambDay != null && _ambNight != null;
@@ -76,7 +73,20 @@ namespace Ironhorse.Game
                 _ambientNight.clip = _ambNight; _ambientNight.volume = 0; _ambientNight.Play();
             }
             else { _ambient.clip = _wind; _ambient.loop = true; _ambient.volume = 0.25f; _ambient.Play(); }
-            _musicSrc.clip = music ?? _music; _musicSrc.loop = true; _musicSrc.volume = music != null ? 0.32f : 0.22f; _musicSrc.Play();
+            _musicSrc.loop = true;
+            PickMusic();
+        }
+
+        bool _christmas;
+        float _listenTimer = 5;
+
+        /// <summary>December 1 to 26: the Christmas tune (Christmas on the Frontier) in place of the usual one.</summary>
+        void PickMusic()
+        {
+            _christmas = G.Session != null && G.Session.ChristmasSeason;
+            var music = (_christmas ? Load("music_christmas") : null) ?? Load("music");
+            if (music == null && _music == null) _music = Music();
+            _musicSrc.clip = music ?? _music; _musicSrc.volume = music != null ? 0.32f : 0.22f; _musicSrc.Play();
         }
 
         AudioSource Src(bool loop)
@@ -91,6 +101,14 @@ namespace Ironhorse.Game
         void Update()
         {
             _musicSrc.mute = !MusicOn;
+            _listenTimer -= Time.unscaledDeltaTime;
+            if (_listenTimer <= 0)
+            {
+                _listenTimer = 5;
+                if (G.Session != null && G.Session.ChristmasSeason != _christmas) PickMusic();
+                // Headphones coming or going stop every loop on some phones.
+                foreach (var src in new[] { _musicSrc, _ambient, _ambientNight }) if (src != null && !src.isPlaying) src.Play();
+            }
             _ambient.mute = !SfxOn;
             if (_recordedBeds)
             {

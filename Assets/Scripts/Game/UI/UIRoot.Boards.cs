@@ -474,10 +474,27 @@ namespace Ironhorse.Game
             return content.transform;
         }
 
-        /// <summary>Kit button whose caption sits beside the price (icon + amount).</summary>
+        static float _pressedAt = -1;
+
+        /// <summary>Boards rebuild after a press, and what comes up under the finger may cost something: the second tap of a double
+        /// tap is ignored on a button with a price.</summary>
+        static Action Pressed(Action onClick, bool priced)
+        {
+            if (onClick == null) return null;
+            return () =>
+            {
+                if (priced && Time.unscaledTime - _pressedAt < 0.35f) return;
+                _pressedAt = Time.unscaledTime;
+                onClick();
+            };
+        }
+
+        /// <summary>Kit button whose caption sits beside the price (icon + amount). Not enabled it looks grey but still answers:
+        /// the game says what is missing, and a price that falls while the board is open can be paid.</summary>
         static Button PriceBtn(Transform p, string label, Color c, Action<Transform> icon, string amount, Action onClick, float w, float h, bool enabled = true, int px = 40)
         {
-            var b = UIKit.Btn(p, "", c, onClick, 26, w, h, enabled);
+            var b = UIKit.Btn(p, "", c, Pressed(onClick, true), 26, w, h, enabled);
+            b.interactable = true;
             var face = b.transform.Find("Face") ?? b.transform;
             var row = UIKit.Node("Price", face);
             UIKit.Anchor(row, Vector2.zero, Vector2.one, new Vector2(8, 14), new Vector2(-8, -4));
@@ -499,7 +516,7 @@ namespace Ironhorse.Game
         /// <summary>A big kit button with an exact caption size.</summary>
         static Button Big(Transform p, string text, Color c, Action onClick, float w, float h, bool enabled = true, int px = 42)
         {
-            var b = UIKit.Btn(p, text, c, onClick, 26, w, h, enabled);
+            var b = UIKit.Btn(p, text, c, Pressed(onClick, false), 26, w, h, enabled);
             var t = b.GetComponentInChildren<Text>();
             t.fontSize = px;
             t.resizeTextMaxSize = px;

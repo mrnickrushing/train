@@ -157,6 +157,28 @@ namespace Ironhorse.Tests
         }
 
         [Test]
+        public void ABoughtEngine_DoesNotUseUpThePlatformBeingLaid()
+        {
+            _s.State.level = 14;
+            _s.State.coins = 100000;
+            while (_s.State.trains.Count < _s.FleetCapacity) AddTrain("lark");
+            Stock(_s.NextPlatformResources);
+            int coins = _s.Coins;
+            Assert.IsTrue(_s.LayPlatform().Ok);
+            _s.Apply(new Grant { LocomotiveId = "ironbison" });
+            Assert.AreEqual(4, _s.PlatformsBuilt);
+            Assert.IsFalse(_s.LayingPlatform);
+            Assert.AreEqual(coins, _s.Coins, "what was paid for it comes back");
+        }
+
+        [Test]
+        public void EnginesThatArentSold_CantBeBought()
+        {
+            Assert.IsFalse(_s.BuyLocomotive("dusty").Ok);
+            Assert.IsFalse(_s.BuyLocomotive(Christmas.Loco).Ok);
+        }
+
+        [Test]
         public void SellLocomotive_RefundsSomeOverhaulsAndValuesNuggetEngines()
         {
             var lark = new TrainState { defId = "lark", level = 3 };

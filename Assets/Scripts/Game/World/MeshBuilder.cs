@@ -303,11 +303,20 @@ namespace Ironhorse.Game
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
-            go.AddComponent<MeshFilter>().sharedMesh = ToMesh(name);
+            var mesh = ToMesh(name);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshOwner>().Mesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = Materials.World;
             mr.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
             return go;
+        }
+
+        /// <summary>A mesh made in code isn't freed with its object: this one takes it along.</summary>
+        sealed class MeshOwner : MonoBehaviour
+        {
+            [System.NonSerialized] public Mesh Mesh; // a copy of the object doesn't own it
+            void OnDestroy() { if (Mesh != null) Destroy(Mesh); }
         }
 
         public static Color Darken(Color c, float f) { return new Color(c.r * f, c.g * f, c.b * f, c.a); }

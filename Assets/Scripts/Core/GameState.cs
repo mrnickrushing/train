@@ -474,6 +474,10 @@ namespace Ironhorse.Core
     {
         public string productId;
         public double startedAt;
+        /// <summary>Purchases of this product paid since then that have been delivered.</summary>
+        public int settled;
+        /// <summary>Those already delivered when it began (bought twice within a minute).</summary>
+        [NonSerialized] public int before;
     }
 
     [Serializable]
