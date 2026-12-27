@@ -7,13 +7,24 @@ namespace Ironhorse.Core
     /// <summary>One thing the season's works makes from its raw material and a common good.</summary>
     public sealed class WorksProduct
     {
-        /// <summary>The recipe; its output is the batch at <see cref="WorksLevel"/>, the works level that can first make it.</summary>
+        /// <summary>The recipe; its output is the batch before any upgrade.</summary>
         public Recipe Recipe;
+        /// <summary>The works level that can first make it.</summary>
         public int WorksLevel;
-        /// <summary>How much every further works level adds to a batch.</summary>
+        /// <summary>How much every batch upgrade adds.</summary>
         public int Step;
-        public int Batch(int worksLevel) { return Recipe.Output.amount + Step * Math.Max(0, worksLevel - WorksLevel); }
+        public int Batch(int upgrades) { return Recipe.Output.amount + Step * upgrades; }
         public string Id { get { return Recipe.Output.id; } }
+    }
+
+    /// <summary>One line of the works' upgrades as it stands: what the next step changes, and what it takes.</summary>
+    public sealed class WorksUpgrade
+    {
+        /// <summary><see cref="Stories.Durability"/>, <see cref="Stories.Mend"/> or a product's id (its batch size).</summary>
+        public string Id;
+        public int Steps, Max, From, To, Coins, Raw;
+        public double Seconds;
+        public bool Full { get { return Steps >= Max; } }
     }
 
     /// <summary>A story chapter: a contract of a few stages, delivered by haulers like a territory project.</summary>
@@ -78,14 +89,31 @@ namespace Ironhorse.Core
         /// <summary>Renown for a trip goes by its load, so short empty runs can't climb the board.</summary>
         public static int TripRenown(int load) { return Math.Min(4, load / 12); }
 
-        // ---- the works: a new one every season, starting at level 1. Orders grow with the level the story expects by then, so a works
-        // that isn't enlarged needs a second batch, and the later goods can't be made at all.
-        public const int MaxWorksLevel = 10, BaseSlots = 3, SlotNuggets = 50;
-        public const int Uses = 8, PremiumUses = 4;
-        public const double UseMendSeconds = 15 * 60;
-        public static int WorksUpgradeCoins(int level) { return (int)(Math.Round(8 * Math.Pow(level, 1.6)) * 100); }
-        public static int WorksUpgradeRaw(int level) { return 10 + 20 * level; }
-        public static float WorksTime(int level) { return 1 - 0.05f * (level - 1); }
+        // ---- the works: a new one every season, starting at level 1; each upgrade fitted (durability, repair time, a product's batch)
+        // is a level. Orders grow with the batches the story expects by then, so a works that isn't upgraded needs a second batch, and
+        // the later goods can't be made at all.
+        public const string Durability = "durability", Mend = "mend";
+        public const int BaseSlots = 3, SlotNuggets = 50, SlotLevelA = 4, SlotLevelB = 8;
+        /// <summary>Upgrades that can be fitted at the same time.</summary>
+        public const int WorksCrews = 2;
+        public const int UpgradeSteps = 6;
+        /// <summary>Batches before the works needs repair, and how long one takes to mend by itself.</summary>
+        public const int Uses = 4, PremiumUses = 2, MendMinutes = 60, MendStepMinutes = 5;
+        static int UpgradeCoins(int first, int steps) { return (int)Math.Round(first * Math.Pow(steps + 1, 1.4) / 100) * 100; }
+        /// <summary>A little quicker with every works level.</summary>
+        public static float WorksTime(int level) { return Math.Max(0.5f, 1 - 0.02f * (level - 1)); }
+
+        /// <summary>The next step of an upgrade that has had this many.</summary>
+        public static WorksUpgrade Upgrade(StorySeasonDef season, string id, int steps)
+        {
+            if (id == Durability)
+                return new WorksUpgrade { Id = id, Steps = steps, Max = UpgradeSteps, From = Uses + steps, To = Uses + steps + 1, Coins = UpgradeCoins(1500, steps), Raw = 15 + 10 * steps, Seconds = 1800 * (steps + 1) };
+            if (id == Mend)
+                return new WorksUpgrade { Id = id, Steps = steps, Max = UpgradeSteps, From = MendMinutes - MendStepMinutes * steps, To = MendMinutes - MendStepMinutes * (steps + 1), Coins = UpgradeCoins(1000, steps), Raw = 10 + 10 * steps, Seconds = 1200 * (steps + 1) };
+            int tier = Array.FindIndex(season.Products, x => x.Id == id);
+            var p = season.Products[tier];
+            return new WorksUpgrade { Id = id, Steps = steps, Max = UpgradeSteps, From = p.Batch(steps), To = p.Batch(steps + 1), Coins = UpgradeCoins(800 + 400 * tier, steps), Raw = 20 + 10 * steps, Seconds = 300 * (steps + 1) * (tier + 1) };
+        }
 
         // ---- the pass
         public const int Tiers = 20, RenownPerTier = 100, PremiumNuggets = 300;
@@ -143,18 +171,18 @@ namespace Ironhorse.Core
             string good1, string good2, string good3, (int site, string who, string whoName, string name, string desc, string a, string b)[] c)
         {
             var d = new StorySeasonDef { Id = id, Name = name, Tagline = tagline, WorksName = works, RawId = raw, Accent = accent };
-            WorksProduct a = Make(raw, 20, good1, 10, p1, 50, 10, 120, 1), b = Make(raw, 30, good2, 15, p2, 30, 5, 210, 3), e = Make(raw, 45, good3, 12, p3, 20, 4, 390, 5);
+            WorksProduct a = Make(raw, 20, good1, 10, p1, 50, 10, 120, 1), b = Make(raw, 30, good2, 15, p2, 30, 6, 210, 3), e = Make(raw, 45, good3, 12, p3, 20, 5, 390, 6);
             d.Products = new[] { a, b, e };
-            // One batch at the works level the story has got to: the third order of the season is the first that needs an upgrade.
-            Func<WorksProduct, int, ProjectStage> one = (p, level) => S(p.Id, p.Batch(level));
+            // One batch with the upgrades the story has got to: the third order of the season is the first that needs one.
+            Func<WorksProduct, int, ProjectStage> one = (p, upgrades) => S(p.Id, p.Batch(upgrades));
             Func<int, ProjectStage[], ChapterStory> ch = (i, st) => Ch(id, i, c[i].site, c[i].who, c[i].whoName, c[i].name, c[i].desc, st);
             d.Chapters = new[]
             {
-                ch(0, new[] { S(raw, 30), one(a, 1), Choice(c[0].a, one(a, 1), c[0].b, good1, 40), one(a, 2) }),
-                ch(1, new[] { one(a, 2), S(raw, 60), Choice(c[1].a, one(a, 3), c[1].b, good2, 60), one(b, 3) }),
-                ch(2, new[] { one(a, 4), one(b, 4), Choice(c[2].a, one(b, 4), c[2].b, good3, 80), one(b, 5) }),
-                ch(3, new[] { S(raw, 120), one(b, 6), Choice(c[3].a, one(e, 6), c[3].b, good1, 100), one(e, 7) }),
-                ch(4, new[] { one(a, 8), one(b, 8), Choice(c[4].a, one(b, 9), c[4].b, good2, 120), S(raw, 90), one(e, 9) }),
+                ch(0, new[] { S(raw, 30), one(a, 0), Choice(c[0].a, one(a, 0), c[0].b, good1, 40), one(a, 1) }),
+                ch(1, new[] { one(a, 1), S(raw, 60), Choice(c[1].a, one(a, 2), c[1].b, good2, 60), one(b, 0) }),
+                ch(2, new[] { one(a, 3), one(b, 0), Choice(c[2].a, one(b, 1), c[2].b, good3, 80), one(b, 2) }),
+                ch(3, new[] { S(raw, 120), one(b, 2), Choice(c[3].a, one(e, 0), c[3].b, good1, 100), one(e, 1) }),
+                ch(4, new[] { one(a, 4), one(b, 3), Choice(c[4].a, one(b, 4), c[4].b, good2, 120), S(raw, 90), one(e, 2) }),
             };
             return d;
         }
@@ -229,7 +257,7 @@ namespace Ironhorse.Core
             switch (i % 4)
             {
                 case 1: free.Coins = 400 + i * 100; prem.Medals = 40 + i * 2; break;
-                case 2: free.Fuel = 30; prem.Coins = 1200 + i * 200; break;
+                case 2: free.Resources = new[] { new ResourceAmount(Balance.Springs, 6) }; prem.Coins = 1200 + i * 200; break;
                 case 3: free.Medals = 30; prem.Nuggets = 15; prem.Fuel = 40; break;
                 default: free.Wrenches = 1; prem.Wrenches = 2; prem.Nuggets = 10; break;
             }
@@ -244,6 +272,7 @@ namespace Ironhorse.Core
             new StoryShopItem { Id = "wrench", Name = "Two wrenches", Icon = "tools", Medals = 40, Stock = 5, Grant = s => new Grant { Wrenches = 2 } },
             new StoryShopItem { Id = "nuggets", Name = "Ten nuggets", Icon = "shop_nuggets_1", Medals = 90, Stock = 4, Grant = s => new Grant { Nuggets = 10 } },
             new StoryShopItem { Id = "fuel", Name = "A tender of coal", Icon = "shop_fuel", Medals = 35, Stock = 5, Grant = s => new Grant { Fuel = 80 } },
+            new StoryShopItem { Id = "springs", Name = "Axle springs", Icon = "springs", Medals = 50, Stock = 5, Grant = s => new Grant { Resources = new[] { new ResourceAmount(Balance.Springs, 10) } } },
             new StoryShopItem { Id = "parts", Name = "Workshop parts", Icon = "bearings", Medals = 60, Stock = 4, Grant = s => new Grant { Resources = new[] { new ResourceAmount("rivets", 15), new ResourceAmount("bearings", 8) } } },
         };
 

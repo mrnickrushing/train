@@ -91,7 +91,7 @@ namespace Ironhorse.Game
             if (g.Nuggets > 0) Pill(p, t => UIKit.NuggetIcon(t, 42), Fmt.Num(g.Nuggets), 30, null, BTile);
             if (g.Fuel > 0) Pill(p, Ico("fuel", 42), Fmt.Num(g.Fuel), 30, null, BTile);
             if (g.Medals > 0) Pill(p, Ico("medallion", 42), Fmt.Num(g.Medals), 30, null, BTile);
-            if (g.Wrenches > 0) Pill(p, Ico("tools", 42), Fmt.Num(g.Wrenches), 30, null, BTile);
+            if (g.Wrenches > 0) Pill(p, Ico("wrench", 42), Fmt.Num(g.Wrenches), 30, null, BTile);
             foreach (var r in g.Resources) Pill(p, Ico(r.id, 42), Fmt.Num(r.amount), 30, null, BTile);
             if (g.Blueprints > 0 && g.BlueprintLoco != null)
             {
@@ -354,13 +354,14 @@ namespace Ironhorse.Game
             UIKit.Stretch(row);
             Row(row, 12, new RectOffset(0, 0, 0, 0)).childForceExpandHeight = true;
 
-            var left = Box(row.transform, BTile, 760, -1, "Sound");
-            Stack(left.gameObject, 14, new RectOffset(22, 22, 20, 20));
+            var sound = Box(row.transform, BTile, 760, -1, "Sound");
+            Stack(sound.gameObject, 0, new RectOffset(10, 10, 10, 10));
+            var left = Scroller(sound.transform, "sound", false, 14, new RectOffset(12, 12, 10, 16));
             T(left.transform, "Sound and alerts", 34, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
             Toggle(left.transform, "Music", null, set.music, () => { set.music = !set.music; AudioManager.MusicOn = set.music; Ridership.Lever("music", set.music); });
             Toggle(left.transform, "Sound effects", null, set.sfx, () => { set.sfx = !set.sfx; AudioManager.SfxOn = set.sfx; Ridership.Lever("sfx", set.sfx); });
             Toggle(left.transform, "Vibration", null, set.haptics, () => { set.haptics = !set.haptics; Haptics.On = set.haptics; if (set.haptics) Haptics.Play(Haptic.Medium); Ridership.Lever("vibration", set.haptics); });
-            Toggle(left.transform, "Reminders", "When trains return, fuel is full or goods are ready", set.notifications, () => { set.notifications = !set.notifications; if (set.notifications) Reminders.AskOnce(); Ridership.Lever("reminders", set.notifications); });
+            Toggle(left.transform, "Reminders", "Trains back, fuel full, goods ready", set.notifications, () => { set.notifications = !set.notifications; if (set.notifications) Reminders.AskOnce(); Ridership.Lever("reminders", set.notifications); });
             Toggle(left.transform, "Battery saver", null, QualitySetup.Lite, () => { bool lite = !QualitySetup.Lite; set.graphics = lite ? 2 : 1; QualitySetup.SetLite(lite); Ridership.Lever("batterysaver", lite); });
             if (Application.platform != RuntimePlatform.Android) // Game Center is Apple's; Android gets Google Play Games
             {

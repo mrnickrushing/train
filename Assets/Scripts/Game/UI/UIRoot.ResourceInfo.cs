@@ -110,6 +110,12 @@ namespace Ironhorse.Game
                     !S.StoryActive ? null : made ? "Open" : "Send a train", () => { CloseResourceInfo(); GoGet(res.Id); });
                 sources++;
             }
+            else if (res.Id == Balance.Springs)
+            {
+                Source(how.transform, "FOUND IN", "Mystery crates", "Crates, new levels and story rewards bring them. The repair shop sells packs",
+                    "Repair shop", () => { CloseResourceInfo(); OpenRepairShop(); });
+                sources++;
+            }
             else if (res.IsPart)
             {
                 Source(how.transform, "EARNED FROM", "Contracts & Projects", "Workshop parts come as contract rewards and from territory projects",

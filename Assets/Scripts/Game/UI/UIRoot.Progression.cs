@@ -121,8 +121,9 @@ namespace Ironhorse.Game
             }
 
             T1(card.transform, "Levels " + c.StartLevel + "–" + c.EndLevel, 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
-            var blurb = T(card.transform, c.Blurb, 28, Color.white, TextAnchor.UpperLeft, false, UIKit.Heading);
-            UIKit.Size(blurb.gameObject, -1, 64);
+            var blurb = T(card.transform, c.Blurb, 26, Color.white, TextAnchor.UpperLeft, false, UIKit.Heading);
+            blurb.lineSpacing = 0.9f;
+            UIKit.Size(blurb.gameObject, -1, 74);
             Requirement(card.transform, "Reach level " + c.EndLevel, S.State.level >= c.EndLevel, Mathf.Min(S.State.level, c.EndLevel) + " / " + c.EndLevel);
             if (c.ProjectId != null)
             {
@@ -162,7 +163,9 @@ namespace Ironhorse.Game
             if (done) CheckBadge(row.transform, 40);
             else { var ring = Box(row.transform, BTile, 40, 40, "Open"); ring.sprite = UIKit.Circle; }
             UIKit.Size(T1(row.transform, text, 30, Color.white, TextAnchor.MiddleLeft, true).gameObject, -1, -1, 1);
-            T(row.transform, progress, 28, done ? BGood : BLabel, TextAnchor.MiddleRight, true).horizontalOverflow = HorizontalWrapMode.Overflow;
+            var at = T(row.transform, progress, 28, done ? BGood : BLabel, TextAnchor.MiddleRight, true);
+            at.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UIKit.Size(at.gameObject, at.preferredWidth + 4, -1, 0);
         }
 
         static Texture2D LoadArt(string id)

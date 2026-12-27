@@ -33,6 +33,7 @@ namespace Ironhorse.Game
     public static class Store
     {
         static IStore _store;
+        static float _openUntil;
         public static IStore Current
         {
             get
@@ -63,6 +64,8 @@ namespace Ironhorse.Game
         /// </summary>
         public static void Buy(string productId, Action<ActionResult> done = null)
         {
+            // One at a time: RevenueCat keeps a single callback, so a second tap would take over the first purchase's answer.
+            if (Time.realtimeSinceStartup < _openUntil) { if (done != null) done(ActionResult.Fail("The store is still answering. Try again in a moment.")); return; }
             var markers = G.Session.State.pendingPurchases;
             var before = new System.Collections.Generic.List<PendingPurchase>(markers);
             G.Session.BeginPurchase(productId);
@@ -76,8 +79,10 @@ namespace Ironhorse.Game
                 return;
             }
             Ridership.Clip("buy.start", productId);
+            _openUntil = Time.realtimeSinceStartup + 120; // shortcut: an answer that never comes frees the shop after two minutes
             Current.Purchase(productId, (outcome, txOrMessage) =>
             {
+                _openUntil = 0;
                 ActionResult r;
                 switch (outcome)
                 {

@@ -224,6 +224,7 @@ namespace Ironhorse.Core
                 LastCrateShards = shards.TrimStart(',', ' ');
                 return "Mystery crate: " + LastCrateShards;
             }
+            if (WearOn) LastCrate.Resources = LastCrate.Resources.Append(new ResourceAmount(Balance.Springs, Balance.CrateSprings)).ToArray();
             LastCrateShards = null;
             return "Mystery crate: " + Apply(LastCrate);
         }

@@ -140,11 +140,15 @@ namespace Ironhorse.Game
         // ================================================================ widgets
 
         /// <summary>Display-face label at an exact canvas pixel size, optionally with the thick game outline.</summary>
+        /// <summary>Small lettering is drawn larger than its nominal size, the smallest the most: a canvas unit is about a third of a point on a phone.</summary>
+        static float Legible(float px) { return px >= 42 ? px : px + (42 - px) * 0.4f; }
+
         static Text T(Transform p, string s, float px, Color c, TextAnchor a = TextAnchor.MiddleLeft, bool outline = false, Font font = null)
         {
             var t = UIKit.Label(p, s, 20, c, a);
             t.font = font ?? UIKit.Display;
             t.fontStyle = FontStyle.Normal; // the faces are already bold
+            px = Legible(px);
             t.fontSize = Mathf.RoundToInt(px);
             if (outline) UIKit.Stroke(t, BOutline, Mathf.Max(1.5f, px / 20f));
             return t;
@@ -154,7 +158,7 @@ namespace Ironhorse.Game
         static Text T1(Transform p, string s, float px, Color c, TextAnchor a = TextAnchor.MiddleLeft, bool outline = false, Font font = null)
         {
             var t = T(p, s, px, c, a, outline, font);
-            UIKit.OneLine(t, Mathf.RoundToInt(px * 0.55f));
+            UIKit.OneLine(t, Mathf.RoundToInt(px * 0.6f));
             return t;
         }
 
@@ -345,7 +349,7 @@ namespace Ironhorse.Game
         /// <summary>Dark chip with an optional icon and outlined text ("1m 30s", "+20").</summary>
         static GameObject Pill(Transform p, Action<Transform> icon, string text, float px = 30, Color? textColor = null, Color? bg = null)
         {
-            var b = Box(p, bg ?? BChip, -1, px * 1.5f, "Pill");
+            var b = Box(p, bg ?? BChip, -1, Legible(px) * 1.4f, "Pill");
             Row(b.gameObject, 6, new RectOffset(icon != null ? 6 : 14, 14, 3, 3), TextAnchor.MiddleCenter);
             if (icon != null) icon(b.transform);
             var t = T(b.transform, text, px, textColor ?? Color.white, TextAnchor.MiddleCenter, true);

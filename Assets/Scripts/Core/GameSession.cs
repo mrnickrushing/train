@@ -283,6 +283,7 @@ namespace Ironhorse.Core
                 if (State.fuel < MaxFuel) { State.fuel = MaxFuel; State.fuelAt = Now; }
                 State.nuggets += Balance.LevelUpNuggets(State.level);
                 AddWrenches(Balance.LevelUpWrenches);
+                if (WearOn) State.inventory.Change(Balance.Springs, Balance.LevelUpSprings);
                 EarnCoins(Balance.LevelUpCoins(State.level));
                 LeveledUp?.Invoke(State.level);
             }

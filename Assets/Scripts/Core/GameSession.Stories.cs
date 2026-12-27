@@ -26,11 +26,14 @@ namespace Ironhorse.Core
             if (x.shop == null) x.shop = new List<ResourceAmount>();
             if (x.jobs == null) x.jobs = new List<WorksJob>();
             if (x.report == null) x.report = "";
-            x.worksLevel = Math.Max(1, Math.Min(Stories.MaxWorksLevel, x.worksLevel));
+            if (x.upgrades == null) x.upgrades = new List<ResourceAmount>();
+            if (x.fitting == null) x.fitting = new List<WorksJob>();
             x.medals = Math.Max(0, x.medals);
             x.used = Math.Max(0, x.used);
             if (x.run < 0) return;
             x.jobs.RemoveAll(j => j == null || StorySeason.Products.All(p => p.Id != j.productId));
+            foreach (var j in x.jobs) if (j.amount <= 0) j.amount = StorySeason.Products.First(p => p.Id == j.productId).Recipe.Output.amount;
+            x.fitting.RemoveAll(j => j == null || !WorksUpgradeIds.Contains(j.productId));
             x.chapters.RemoveAll(p => p == null || StorySeason.Chapters.All(c => c.Def.Id != p.id));
             foreach (var c in StorySeason.Chapters)
                 if (x.chapters.All(p => p.id != c.Def.Id)) x.chapters.Add(new ProjectProgress { id = c.Def.Id });
@@ -91,13 +94,14 @@ namespace Ironhorse.Core
         /// <summary>The next chapter that hasn't opened yet, or null.</summary>
         public ChapterStory NextStoryChapter { get { return StoryActive ? StorySeason.Chapters.FirstOrDefault(c => ChapterOpensIn(c) > 0) : null; } }
 
-        int _worksReady;
+        int _worksReady, _worksFitted;
 
         bool TickStory()
         {
             if (!StoryUnlocked) return false;
-            bool finished = WorksReady > _worksReady; // a batch came off a bench: the open board shows Collect
-            _worksReady = WorksReady;
+            int ready = WorksReady, fitted = WorksFitted;
+            bool finished = ready > _worksReady || fitted > _worksFitted; // a batch came off a bench or an upgrade is done: the open board shows it
+            _worksReady = ready; _worksFitted = fitted;
             if (AwaitingServerTime) return finished;
             int today = StoryRunToday, run = State.story.run;
             // Up to a day early is a phone whose clock runs ahead at the season's last midnight.
@@ -157,11 +161,16 @@ namespace Ironhorse.Core
                 foreach (bool premium in new[] { false, true })
                     if (CanClaimStory(t, premium)) { TakeStoryTier(t, premium); tiers++; }
             if (tiers > 0) lines.Add(tiers + " pass reward" + (tiers > 1 ? "s" : "") + " you hadn't collected");
+            // An upgrade nobody can claim any more: its coins come back.
+            int refund = x.fitting.Sum(j => Stories.Upgrade(season, j.productId, WorksSteps(j.productId)).Coins);
+            if (refund > 0) { State.coins += refund; lines.Add(refund.ToString("#,0") + " coins back for upgrades not claimed in time"); }
+            x.fitting.Clear();
             string rank = SettleStoryRound();
             if (rank != null) lines.Add(rank);
             // Capped: the works must not become the best coin mill in the valley.
             int sold = Math.Min(Stories.MaxLeftoverCoins, State.inventory.Where(r => GameDatabase.Resource(r.id)?.Season != null).Sum(r => r.amount * GameDatabase.Resource(r.id).Value));
             if (sold > 0) { EarnCoins(sold); lines.Add("Leftover goods sold for " + sold.ToString("#,0") + " coins" + (sold == Stories.MaxLeftoverCoins ? " (the most a season pays)" : "")); }
+            if (lines.Count > 0 && x.upgrades.Count > 0) lines.Add(season.WorksName + " has closed. The new season's works starts at level 1");
             x.report = lines.Count == 0 ? "" : "Season over\n" + season.Name + "\n" + string.Join("\n", lines);
         }
 
@@ -244,10 +253,12 @@ namespace Ironhorse.Core
 
         // ================================================================ The works
 
-        public int WorksSlots { get { int l = State.story.worksLevel; return Stories.BaseSlots + (l >= 3 ? 1 : 0) + (l >= 6 ? 1 : 0) + State.story.extraSlots; } }
-        public int WorksUses { get { return Stories.Uses + (State.story.premium ? Stories.PremiumUses : 0); } }
+        public int WorksSlots { get { int l = StoryWorksLevel; return Stories.BaseSlots + (l >= Stories.SlotLevelA ? 1 : 0) + (l >= Stories.SlotLevelB ? 1 : 0) + State.story.extraSlots; } }
+        public int WorksUses { get { return Stories.Uses + WorksSteps(Stories.Durability) + (State.story.premium ? Stories.PremiumUses : 0); } }
 
-        int WorksMended { get { return (int)Math.Max(0, Math.Floor((Now - State.story.usedAt) / Stories.UseMendSeconds)); } }
+        int WorksMended { get { return (int)Math.Max(0, Math.Floor((Now - State.story.usedAt) / WorksMendSeconds)); } }
+        /// <summary>How long the works takes to recover one batch by itself.</summary>
+        public double WorksMendSeconds { get { return 60.0 * (Stories.MendMinutes - Stories.MendStepMinutes * WorksSteps(Stories.Mend)); } }
         public int WorksUsesLeft { get { return Math.Max(0, WorksUses - Math.Max(0, State.story.used - WorksMended)); } }
         /// <summary>Seconds until the works recovers one more batch (0 = in full repair).</summary>
         public double WorksMendsIn
@@ -255,19 +266,19 @@ namespace Ironhorse.Core
             get
             {
                 if (State.story.used - WorksMended <= 0) return 0;
-                return Stories.UseMendSeconds - (Now - State.story.usedAt) % Stories.UseMendSeconds;
+                return WorksMendSeconds - (Now - State.story.usedAt) % WorksMendSeconds;
             }
         }
 
-        /// <summary>Goods a batch comes out as, at the works' level when it is collected.</summary>
-        public int WorksBatch(WorksProduct p) { return p.Batch(State.story.worksLevel); }
-        public double WorksSeconds(WorksProduct p) { return p.Recipe.Seconds * Stories.WorksTime(State.story.worksLevel); }
+        /// <summary>Goods a batch started now comes out as.</summary>
+        public int WorksBatch(WorksProduct p) { return p.Batch(WorksSteps(p.Id)); }
+        public double WorksSeconds(WorksProduct p) { return p.Recipe.Seconds * Stories.WorksTime(StoryWorksLevel); }
         public int WorksReady { get { return State.story.jobs.Count(j => Now >= j.endsAt); } }
 
         public string CantProduceStory(WorksProduct p)
         {
             if (!StoryActive) return "The works opens at level " + Stories.UnlockLevel;
-            if (State.story.worksLevel < p.WorksLevel) return "Needs works level " + p.WorksLevel;
+            if (StoryWorksLevel < p.WorksLevel) return "Needs works level " + p.WorksLevel;
             if (State.story.jobs.Count >= WorksSlots) return WorksReady > 0 ? "Collect the finished goods first" : "Every slot is busy";
             if (WorksUsesLeft <= 0) return "The works needs repair";
             return CanAfford(0, p.Recipe.Inputs) ? null : MissingText(0, p.Recipe.Inputs);
@@ -281,12 +292,10 @@ namespace Ironhorse.Core
             if (why != null) return ActionResult.Fail(why);
             Pay(0, p.Recipe.Inputs);
             var s = State.story;
-            int mended = WorksMended;
-            if (s.used - mended <= 0) { s.used = 0; s.usedAt = Now; }
-            else { s.used -= mended; s.usedAt += mended * Stories.UseMendSeconds; }
+            BookMending();
             s.used++;
             double start = s.jobs.Count == 0 ? Now : Math.Max(Now, s.jobs[s.jobs.Count - 1].endsAt);
-            s.jobs.Add(new WorksJob { productId = productId, startsAt = start, endsAt = start + WorksSeconds(p) });
+            s.jobs.Add(new WorksJob { productId = productId, amount = WorksBatch(p), startsAt = start, endsAt = start + WorksSeconds(p) });
             RaiseChanged();
             return ActionResult.Success(WorksBatch(p) + " " + GameDatabase.Resource(productId).Name + " on the bench");
         }
@@ -297,10 +306,9 @@ namespace Ironhorse.Core
             foreach (var j in State.story.jobs.Where(j => all || Now >= j.endsAt).ToList())
             {
                 var p = StorySeason.Products.First(x => x.Id == j.productId);
-                int made = WorksBatch(p);
-                State.inventory.Change(p.Id, made);
-                State.stats.produced.Change(p.Id, made);
-                got.Change(p.Id, made);
+                State.inventory.Change(p.Id, j.amount);
+                State.stats.produced.Change(p.Id, j.amount);
+                got.Change(p.Id, j.amount);
                 EarnRenown(Stories.RenownPerBatch);
                 State.story.jobs.Remove(j);
             }
@@ -330,30 +338,84 @@ namespace Ironhorse.Core
 
         public ActionResult RepairWorks()
         {
-            if (WorksUsesLeft >= WorksUses) return ActionResult.Fail("The works is in fine shape");
+            BookMending();
+            if (State.story.used <= 0) return ActionResult.Fail("The works is in fine shape");
             if (State.wrenches <= 0) return ActionResult.Fail("No wrench in the toolbox");
             State.wrenches--;
-            State.story.used = 0;
+            State.story.used--;
             State.stats.repairs++;
             RaiseChanged();
-            return ActionResult.Success(StorySeason.WorksName + " is good as new");
+            return ActionResult.Success("Durability " + WorksUsesLeft + " / " + WorksUses);
         }
 
-        /// <summary>Raw material the next works level takes, beside the coins.</summary>
-        public ResourceAmount[] WorksUpgradeGoods { get { return new[] { new ResourceAmount(StorySeason.RawId, Stories.WorksUpgradeRaw(State.story.worksLevel)) }; } }
-
-        public ActionResult UpgradeWorks()
+        /// <summary>Takes the repair so far off the count, before the next batch or a quicker repair time.</summary>
+        void BookMending()
         {
             var s = State.story;
-            if (!StoryActive) return ActionResult.Fail("The works opens at level " + Stories.UnlockLevel);
-            if (s.worksLevel >= Stories.MaxWorksLevel) return ActionResult.Fail("Fully upgraded");
-            int coins = Stories.WorksUpgradeCoins(s.worksLevel);
-            var raw = WorksUpgradeGoods;
-            if (!CanAfford(coins, raw)) return ActionResult.Fail(MissingText(coins, raw));
-            Pay(coins, raw);
-            s.worksLevel++;
+            int mended = WorksMended;
+            if (s.used - mended <= 0) { s.used = 0; s.usedAt = Now; }
+            else { s.used -= mended; s.usedAt += mended * WorksMendSeconds; }
+        }
+
+        // ---- upgrades: paid for, fitted by one of the crews over time, then claimed
+
+        public IEnumerable<string> WorksUpgradeIds { get { return new[] { Stories.Durability, Stories.Mend }.Concat(StorySeason.Products.Select(p => p.Id)); } }
+        int WorksSteps(string id) { return State.story.upgrades.Get(id); }
+        /// <summary>One, and one more for every upgrade fitted.</summary>
+        public int StoryWorksLevel { get { return 1 + State.story.upgrades.Sum(u => u.amount); } }
+        public WorksUpgrade WorksUpgradeOf(string id) { return Stories.Upgrade(StorySeason, id, WorksSteps(id)); }
+        /// <summary>The upgrade being fitted (or waiting to be claimed), or null.</summary>
+        public WorksJob Fitting(string id) { return State.story.fitting.FirstOrDefault(j => j.productId == id); }
+        /// <summary>Upgrades finished and waiting to be claimed.</summary>
+        public int WorksFitted { get { return State.story.fitting.Count(j => Now >= j.endsAt); } }
+
+        public string CantUpgradeWorks(string id)
+        {
+            if (!StoryActive) return "The works opens at level " + Stories.UnlockLevel;
+            if (!WorksUpgradeIds.Contains(id)) return "Unknown upgrade";
+            var p = StorySeason.Products.FirstOrDefault(x => x.Id == id);
+            if (p != null && StoryWorksLevel < p.WorksLevel) return "Needs works level " + p.WorksLevel;
+            var u = WorksUpgradeOf(id);
+            if (u.Full) return "Fully upgraded";
+            if (Fitting(id) != null) return "Already being fitted";
+            if (State.story.fitting.Count >= Stories.WorksCrews) return WorksFitted > 0 ? "Claim the finished upgrade first" : "Both crews are busy";
+            var raw = new[] { new ResourceAmount(StorySeason.RawId, u.Raw) };
+            return CanAfford(u.Coins, raw) ? null : MissingText(u.Coins, raw);
+        }
+
+        public ActionResult UpgradeWorks(string id)
+        {
+            string why = CantUpgradeWorks(id);
+            if (why != null) return ActionResult.Fail(why);
+            var u = WorksUpgradeOf(id);
+            Pay(u.Coins, new[] { new ResourceAmount(StorySeason.RawId, u.Raw) });
+            State.story.fitting.Add(new WorksJob { productId = id, startsAt = Now, endsAt = Now + u.Seconds });
             RaiseChanged();
-            return ActionResult.Success(StorySeason.WorksName + " is now level " + s.worksLevel);
+            return ActionResult.Success("A crew is on it");
+        }
+
+        public int FittingRushCost(string id) { var j = Fitting(id); return j == null ? 0 : Balance.RushCost(Math.Max(0, j.endsAt - Now)); }
+
+        public ActionResult RushWorksUpgrade(string id)
+        {
+            var j = Fitting(id);
+            if (j == null || Now >= j.endsAt) return ActionResult.Fail("Nothing is being fitted");
+            var r = SpendNuggets(FittingRushCost(id));
+            if (!r) return r;
+            j.endsAt = Now;
+            RaiseChanged();
+            return ActionResult.Success();
+        }
+
+        public ActionResult ClaimWorksUpgrade(string id)
+        {
+            var j = Fitting(id);
+            if (j == null || Now < j.endsAt) return ActionResult.Fail("Not finished yet");
+            BookMending();
+            State.story.fitting.Remove(j);
+            State.story.upgrades.Change(id, 1);
+            RaiseChanged();
+            return ActionResult.Success(StorySeason.WorksName + " is now level " + StoryWorksLevel);
         }
 
         public ActionResult BuyWorksSlot()

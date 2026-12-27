@@ -597,7 +597,7 @@ namespace Ironhorse.Game
             T(prog.transform, have + " / " + s.Count, 30, Color.white, TextAnchor.MiddleRight, true);
 
             var perk = HBox(card.transform, 10, 0, TextAnchor.MiddleLeft, -1, 54);
-            Pill(perk.transform, Ico("xp", 40), s.PerkText + " forever", 28, BGold, BChip);
+            Pill(perk.transform, Ico("xp", 40), s.PerkText, 28, BGold, BChip);
             Pill(perk.transform, tr2 => UIKit.NuggetIcon(tr2, 40), "+" + s.Nuggets, 28, null, BChip);
 
             var btn = HBox(card.transform, 0, 0, TextAnchor.MiddleCenter, -1, 90);

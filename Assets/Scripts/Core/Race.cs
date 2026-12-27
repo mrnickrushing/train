@@ -101,7 +101,7 @@ namespace Ironhorse.Core
             _raceOthers = all.Where(r => !r.Me).ToList();
             _raceRun = run; _raceRound = round;
             _raceBest = me != null ? me.Score : 0;
-            if (me != null) { State.story.filed = true; State.story.seen = StoryPlaceNow; }
+            if (me != null) { State.story.filed = true; State.story.seen = Math.Max(StoryPlaceNow, all.IndexOf(me) + 1); } // a tie goes the server's way
             RaiseChanged();
         }
 

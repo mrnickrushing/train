@@ -146,7 +146,7 @@ namespace Ironhorse.Game
             Row(gold.gameObject, 10, new RectOffset(20, 20, 8, 8), TextAnchor.MiddleCenter).childForceExpandWidth = true;
             Prize(gold.transform, "Sundown Express plans", t => LocoArt(t, GameDatabase.Locomotive("sundown"), 230, 104));
             Prize(gold.transform, "Silver Arrow plans", t => LocoArt(t, GameDatabase.Locomotive("silverarrow"), 230, 104));
-            Prize(gold.transform, "Wrenches", t => UIKit.Icon(t, "tools", 104));
+            Prize(gold.transform, "Wrenches", t => UIKit.Icon(t, "wrench", 104));
             Prize(gold.transform, "Nuggets and coins", t => UIKit.Icon(t, "shop_nuggets_1", 112));
 
             // Where to go next.
@@ -194,7 +194,9 @@ namespace Ironhorse.Game
             var col = VBox(b.transform, 2, 0, TextAnchor.MiddleCenter, -1, -1, 1);
             var a = iconRight ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
             T1(col.transform, title, 34, BGold, a, true);
-            UIKit.Size(T(col.transform, text, 25, Color.white, iconRight ? TextAnchor.UpperRight : TextAnchor.UpperLeft, false, UIKit.Heading).gameObject, -1, 62);
+            var tx = T(col.transform, text, 25, Color.white, iconRight ? TextAnchor.UpperRight : TextAnchor.UpperLeft, false, UIKit.Heading);
+            tx.lineSpacing = 0.85f;
+            UIKit.Size(tx.gameObject, -1, 66);
             if (iconRight) icon(b.transform);
         }
 

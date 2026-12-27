@@ -163,6 +163,8 @@ static class Program
         if (S.StoryTier == Stories.Tiers && _tier < Stories.Tiers) _tale.Add(string.Format("   pass complete on day {0:0.0}", (S.StoryNow / 86400 - Stories.FirstDay - x.run * 14)));
         _tier = S.StoryTier; _medals = x.medals; _bestRound = Math.Max(_bestRound, x.roundRenown);
         if (S.WorksReady > 0) S.CollectWorks();
+        foreach (var id in S.WorksUpgradeIds) S.ClaimWorksUpgrade(id);
+        if (S.WorksUsesLeft == 0 && st.wrenches > 3) S.RepairWorks();
         for (int t = 1; t <= S.StoryTier; t++) if (S.CanClaimStory(t, false)) Src("story pass", () => S.ClaimStory(t, false));
         string raw = S.StorySeason.RawId;
         foreach (var c in S.OpenChapters)
@@ -173,8 +175,8 @@ static class Program
             if (now != was && (was != null || now != "done"))
             {
                 _seenStage[x.run + c.Def.Id] = now;
-                if (pr.done) _tale.Add(string.Format("   chapter {0}: finished {1:0} h after opening, works level {2}, batches so far {3}, raw left {4}, player level {5}, coins {6:#,0}",
-                    c.Index + 1, (S.StoryNow - (Stories.FirstDay + x.run * 14 + c.Index * 3) * 86400.0) / 3600, x.worksLevel, _batches, S.Amount(raw), S.Level, st.coins));
+                if (pr.done) _tale.Add(string.Format("   chapter {0}: finished {1:0} h after opening, works level {2} (durability " + S.WorksUses + "), batches so far {3}, raw left {4}, player level {5}, coins {6:#,0}",
+                    c.Index + 1, (S.StoryNow - (Stories.FirstDay + x.run * 14 + c.Index * 3) * 86400.0) / 3600, S.StoryWorksLevel, _batches, S.Amount(raw), S.Level, st.coins));
             }
         }
         var ch = S.CurrentStoryChapter;
@@ -182,7 +184,7 @@ static class Program
         var p = S.Progress(ch.Def.Id);
         if (S.MustChoose(ch.Def, p)) S.ChooseStage(ch.Def.Id, 1 + (ch.Index + x.run) % 2);
         var stage = S.StageOf(ch.Def, p);
-        _last = "chapter " + (ch.Index + 1) + " stage " + (p.stage + 1) + " " + p.delivered + "/" + stage.Amount + " " + stage.ResourceId + ", have " + S.Amount(stage.ResourceId) + ", works " + x.worksLevel + ", raw " + S.Amount(raw) + ", cannot: " + (S.StorySeason.Products.Where(q => q.Id == stage.ResourceId).Select(q => S.CantProduceStory(q)).FirstOrDefault() ?? "-") + ", " + string.Join(" ", S.StorySeason.Products.Select(q => q.Recipe.Inputs[1].id + " " + S.Amount(q.Recipe.Inputs[1].id))) + ", idle haulers " + st.haulers.Count(h => h.IsIdle) + ", wear " + string.Join("/", st.haulers.Select(h => S.WearOf(h).ToString("0.0")));
+        _last = "chapter " + (ch.Index + 1) + " stage " + (p.stage + 1) + " " + p.delivered + "/" + stage.Amount + " " + stage.ResourceId + ", have " + S.Amount(stage.ResourceId) + ", works " + S.StoryWorksLevel + ", raw " + S.Amount(raw) + ", cannot: " + (S.StorySeason.Products.Where(q => q.Id == stage.ResourceId).Select(q => S.CantProduceStory(q)).FirstOrDefault() ?? "-") + ", " + string.Join(" ", S.StorySeason.Products.Select(q => q.Recipe.Inputs[1].id + " " + S.Amount(q.Recipe.Inputs[1].id))) + ", idle haulers " + st.haulers.Count(h => h.IsIdle) + ", wear " + string.Join("/", st.haulers.Select(h => S.WearOf(h).ToString("0.0")));
         foreach (var h in st.haulers.Where(h => h.IsIdle).ToList())
         {
             if (st.wrenches > 2 && S.StillToSend(ch.Def.Id) > 0 && S.Amount(stage.ResourceId) > 0 && S.WearOf(h) > 0.76f) S.RepairHauler(h.uid);
@@ -193,18 +195,23 @@ static class Program
         int order = S.StillToSend(ch.Def.Id) - S.Amount(made.Id);
         Upgrade(made, stage.Amount);
         foreach (var j in x.jobs.Where(j => j.productId == made.Id)) order -= Batch(made);
+        var fit = S.Fitting(made.Id); // a bigger batch is minutes away: wait for it
+        if (order > Batch(made) && fit != null && fit.endsAt < _sessionEnd) return;
         while (order > 0 && S.ProduceStory(made.Id).Ok) { order -= Batch(made); _batches++; }
         if (order > 0 && S.Amount(raw) < made.Recipe.Inputs[0].amount) S.BuyStoryItem("raw");
     }
 
     static int Batch(WorksProduct p) { return S.WorksBatch(p); }
 
+    /// <summary>What a player would fit: the batch the order needs, whatever opens a product still shut, then durability and repair time from spare coins.</summary>
     static void Upgrade(WorksProduct p, int order)
     {
-        var x = S.State.story;
-        if (x.worksLevel >= Stories.MaxWorksLevel) return;
         int before = S.State.coins;
-        if (x.worksLevel < p.WorksLevel || order > Batch(p)) S.UpgradeWorks();
+        if (order > Batch(p)) S.UpgradeWorks(p.Id);
+        if (S.StoryWorksLevel + S.State.story.fitting.Count < p.WorksLevel)
+            foreach (var id in S.WorksUpgradeIds.OrderBy(u => S.WorksUpgradeOf(u).Coins)) if (S.UpgradeWorks(id).Ok) break;
+        foreach (var id in new[] { Stories.Durability, Stories.Mend })
+            if (S.State.coins > S.WorksUpgradeOf(id).Coins * 3 && S.Amount(S.StorySeason.RawId) > S.WorksUpgradeOf(id).Raw + p.Recipe.Inputs[0].amount * 2) S.UpgradeWorks(id);
         _worksCoins += before - S.State.coins;
     }
 #endif

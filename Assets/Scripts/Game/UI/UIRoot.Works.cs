@@ -27,17 +27,10 @@ namespace Ironhorse.Game
             if (!S.StoryActive) { CloseWindow(); return; }
             var season = S.StorySeason;
             var x = S.State.story;
-            _boardSub = "Level " + x.worksLevel;
+            _boardSub = "Level " + S.StoryWorksLevel;
             var sel = season.Products.FirstOrDefault(p => p.Id == _worksSel) ?? season.Products[0];
-            Pill(right, t => UIKit.Icon(t, "tools", 46), S.Wrenches.ToString(), 34);
-            if (x.worksLevel < Stories.MaxWorksLevel)
-            {
-                int coins = Stories.WorksUpgradeCoins(x.worksLevel);
-                var goods = S.WorksUpgradeGoods[0];
-                bool enough = S.Amount(goods.id) >= goods.amount;
-                Pill(right, t => UIKit.ResIcon(t, goods.id, 46), S.Amount(goods.id) + " / " + goods.amount, 34);
-                PriceBtn(right, "Upgrade", BBlue, t => UIKit.CoinIcon(t, 42), Fmt.Num(coins), () => Result(S.UpgradeWorks(), Sfx.Build), 380, 80, S.Coins >= coins && enough, 36);
-            }
+            PriceBtn(right, "+", BBlue, t => UIKit.Icon(t, "wrench", 46), S.Wrenches.ToString(), OpenRepairShop, 190, 80, true, 40);
+            Big(right, S.WorksFitted > 0 ? "Claim upgrade" : "Upgrades", S.WorksFitted > 0 ? UIKit.Green : BBlue, OpenWorksUpgrades, 330, 80, true, 38);
 
             var row = UIKit.Node("Row", body);
             UIKit.Stretch(row);
@@ -48,7 +41,7 @@ namespace Ironhorse.Game
             Stack(pick.gameObject, 10, new RectOffset(10, 10, 10, 10), TextAnchor.UpperCenter);
             foreach (var p in season.Products)
             {
-                bool locked = x.worksLevel < p.WorksLevel, on = p == sel;
+                bool locked = S.StoryWorksLevel < p.WorksLevel, on = p == sel;
                 var tile = Box(pick.transform, on ? BGold : BCard, 150, 150, "Product " + p.Id);
                 tile.raycastTarget = true;
                 Stack(tile.gameObject, 0, new RectOffset(4, 4, 6, 6), TextAnchor.MiddleCenter);
@@ -68,9 +61,9 @@ namespace Ironhorse.Game
         {
             var res = GameDatabase.Resource(sel.Id);
             var card = Box(p, BCardDeep, 460, -1, "Recipe");
-            Stack(card.gameObject, 12, new RectOffset(20, 20, 16, 18), TextAnchor.UpperLeft);
+            Stack(card.gameObject, 8, new RectOffset(20, 20, 12, 14), TextAnchor.UpperLeft);
             T1(card.transform, res.Name, 44, BGold, TextAnchor.MiddleCenter, true);
-            var made = Box(card.transform, BTile, -1, 146, "Made");
+            var made = Box(card.transform, BTile, -1, 134, "Made");
             Row(made.gameObject, 10, new RectOffset(16, 20, 8, 8), TextAnchor.MiddleLeft);
             UIKit.ResIcon(made.transform, sel.Id, 120);
             Flex(made.transform);
@@ -82,10 +75,9 @@ namespace Ironhorse.Game
             // What the story asks for against what a batch makes: the reason to enlarge the works.
             var ch = S.CurrentStoryChapter;
             var stage = ch != null ? S.StageOf(ch.Def, S.Progress(ch.Def.Id)) : null;
-            int level = S.State.story.worksLevel;
             bool ordered = stage != null && stage.ResourceId == sel.Id, small = ordered && stage.Amount > S.WorksBatch(sel);
-            string next = level >= Stories.MaxWorksLevel || level < sel.WorksLevel ? "" : "Level " + (level + 1) + " makes ×" + sel.Batch(level + 1);
-            string line = ordered ? "Order: " + stage.Amount + (next == "" ? "" : ".  " + next) : next;
+            var up = S.WorksUpgradeOf(sel.Id);
+            string line = (ordered ? "Order: " + stage.Amount + ".  " : "") + (up.Full || S.StoryWorksLevel < sel.WorksLevel ? "" : "Upgrade makes ×" + up.To);
             if (line != "") T1(card.transform, line, 28, small ? BGold : BLabel, TextAnchor.MiddleCenter);
 
             T(card.transform, "Requirements", 30, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
@@ -166,7 +158,7 @@ namespace Ironhorse.Game
                 else if (shut)
                 {
                     UIKit.Icon(box.transform, "lock", 64);
-                    label.text = i == most - 1 ? "Level 6" : "Level 3";
+                    label.text = "Level " + (i == most - 1 ? Stories.SlotLevelB : Stories.SlotLevelA);
                 }
             }
 
@@ -189,8 +181,93 @@ namespace Ironhorse.Game
                 PriceBtn(foot.transform, "Speed up", BBlue, t => UIKit.NuggetIcon(t, 40), S.WorksRushCost.ToString(), () => Result(S.RushWorks(), Sfx.Click), 300, 88, S.Nuggets >= S.WorksRushCost, 36);
             if (left_ < uses)
             {
-                if (S.Wrenches > 0) Big(foot.transform, "Repair", BBlue, () => Result(S.RepairWorks(), Sfx.Build), 230, 88, true, 42);
-                else PriceBtn(foot.transform, "Wrench", Premium, t => UIKit.NuggetIcon(t, 38), Balance.WrenchNuggets.ToString(), () => Result(S.BuyWrench(), Sfx.Coin), 290, 88, S.Nuggets >= Balance.WrenchNuggets, 34);
+                if (S.Wrenches > 0) Big(foot.transform, "Repair +1", BBlue, () => Result(S.RepairWorks(), Sfx.Build), 250, 88, true, 40);
+                else Big(foot.transform, "Get wrench", UIKit.Gold, OpenRepairShop, 270, 88, true, 38);
+            }
+        }
+
+        // ================================================================ Upgrades
+
+        public void OpenWorksUpgrades()
+        {
+            if (!S.StoryActive) { Toast("The works opens at level " + Stories.UnlockLevel + ".", false); return; }
+            CloseProjectSite();
+            ShowBoard(S.StorySeason.WorksName, WorksUpgradeBoard);
+        }
+
+        /// <summary>The works' upgrades: durability and repair time on top, each product's batch below.</summary>
+        void WorksUpgradeBoard(Transform body, Transform right)
+        {
+            if (!S.StoryActive) { CloseWindow(); return; }
+            var season = S.StorySeason;
+            _boardSub = "Level " + S.StoryWorksLevel;
+            Pill(right, t => UIKit.ResIcon(t, season.RawId, 46), Fmt.Num(S.Amount(season.RawId)), 34);
+            T1(right, "Crews: " + (Stories.WorksCrews - S.State.story.fitting.Count) + " / " + Stories.WorksCrews, 32, BLabel, TextAnchor.MiddleRight, true);
+            Big(right, "Workshop", BBlue, () => OpenWorks(), 260, 80, true, 38);
+
+            var col = UIKit.Node("Col", body);
+            UIKit.Stretch(col);
+            Stack(col, 12, new RectOffset(0, 0, 0, 0));
+            T1(col.transform, "Works upgrades", 38, BGold, TextAnchor.MiddleLeft, true);
+            var top = HBox(col.transform, 12, 0, TextAnchor.MiddleLeft, -1, 226);
+            UpgradeCard(top.transform, season, Stories.Durability, "Durability", "");
+            UpgradeCard(top.transform, season, Stories.Mend, "Repair time", "m");
+            T1(col.transform, "Product upgrades", 38, BGold, TextAnchor.MiddleLeft, true);
+            var low = HBox(col.transform, 12, 0, TextAnchor.MiddleLeft, -1, 300);
+            foreach (var p in season.Products) UpgradeCard(low.transform, season, p.Id, GameDatabase.Resource(p.Id).Name, "");
+        }
+
+        void UpgradeCard(Transform p, StorySeasonDef season, string id, string title, string unit)
+        {
+            var u = S.WorksUpgradeOf(id);
+            var job = S.Fitting(id);
+            bool done = job != null && S.Now >= job.endsAt;
+            var product = season.Products.FirstOrDefault(x => x.Id == id);
+            bool locked = product != null && S.StoryWorksLevel < product.WorksLevel;
+            var card = Box(p, done ? Palette.Hex(0x4B5A3C) : BCard, -1, -1, "Upgrade " + id);
+            UIKit.Size(card.gameObject, -1, -1, 1, 1);
+            Row(card.gameObject, 14, new RectOffset(22, 18, 14, 14), TextAnchor.MiddleLeft);
+
+            if (product == null) UIKit.Icon(card.transform, id == Stories.Mend ? "wrench" : "tools", 120);
+            var what = VBox(card.transform, 6, 0, TextAnchor.MiddleLeft, -1, -1, 1);
+            T1(what.transform, title, 34, Color.white, TextAnchor.MiddleLeft, true);
+            if (product != null)
+            {
+                var ic = UIKit.ResIcon(what.transform, id, 108);
+                if (locked) foreach (var g in ic.GetComponentsInChildren<Graphic>()) g.color = new Color(0.35f, 0.4f, 0.5f);
+                T1(what.transform, "Batch size", 26, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
+            }
+            var step = HBox(what.transform, 14, 0, TextAnchor.MiddleLeft, -1, 62);
+            T1(step.transform, u.From + unit, 50, Color.white, TextAnchor.MiddleLeft, true);
+            if (!u.Full && !locked)
+            {
+                T1(step.transform, "→", 44, Color.white, TextAnchor.MiddleCenter, true);
+                T1(step.transform, u.To + unit, 50, BGood, TextAnchor.MiddleLeft, true);
+            }
+
+            var act = VBox(card.transform, 8, 0, TextAnchor.MiddleRight, 270);
+            if (done) Big(act.transform, "Claim", UIKit.Green, () => Result(S.ClaimWorksUpgrade(id), Sfx.Build), 270, 88, true, 42);
+            else if (job != null)
+            {
+                T1(act.transform, "Being fitted", 28, BLabel, TextAnchor.MiddleCenter, false, UIKit.Heading);
+                var left = T1(act.transform, "", 40, Color.white, TextAnchor.MiddleCenter, true);
+                var bar = Track(act.transform, 14, BGreen);
+                Action live = () =>
+                {
+                    left.text = Fmt.Time(Math.Max(0, job.endsAt - S.Now));
+                    UIKit.SetBar(bar, Mathf.Clamp01((float)((S.Now - job.startsAt) / Math.Max(1, job.endsAt - job.startsAt))));
+                };
+                live(); Live(live);
+                int nuggets = S.FittingRushCost(id);
+                PriceBtn(act.transform, "Finish", BBlue, t => UIKit.NuggetIcon(t, 38), nuggets.ToString(), () => Result(S.RushWorksUpgrade(id), Sfx.Click), 270, 80, S.Nuggets >= nuggets, 34);
+            }
+            else if (locked || u.Full) T1(act.transform, locked ? "Works level " + product.WorksLevel : "Fully upgraded", 32, locked ? BLabel : BGood, TextAnchor.MiddleCenter, true);
+            else
+            {
+                Pill(act.transform, t => ClockIcon(t, 34), Fmt.Time(u.Seconds), 28);
+                Pill(act.transform, t => UIKit.CoinIcon(t, 34), Fmt.Num(u.Coins), 28, S.Coins >= u.Coins ? Color.white : BBad);
+                Pill(act.transform, t => UIKit.ResIcon(t, season.RawId, 34), u.Raw.ToString(), 28, S.Amount(season.RawId) >= u.Raw ? Color.white : BBad);
+                Big(act.transform, "Upgrade", S.CantUpgradeWorks(id) == null ? UIKit.Green : UIKit.Disabled, () => Result(S.UpgradeWorks(id), Sfx.Build), 270, 70, true, 36);
             }
         }
 
@@ -203,11 +280,10 @@ namespace Ironhorse.Game
             var x = S.State.story;
             if (x.jobs.Count == 0) { string em = EmblemOf(S.StorySeason); ShowMarker(at.Value, em, h => UIKit.Icon(h, em, 72), null, -1, () => OpenWorks(), false); return; }
             var job = x.jobs[0];
-            var made = S.StorySeason.Products.First(p => p.Id == job.productId);
             string id = job.productId;
             int ready = S.WorksReady;
             float done = ready > 0 ? -1 : Mathf.Clamp01((float)((S.Now - job.startsAt) / Math.Max(1, job.endsAt - job.startsAt)));
-            ShowMarker(at.Value, "res:" + id, h => UIKit.ResIcon(h, id, 56), ready > 0 ? "+" + S.WorksBatch(made) * ready : null, done, () => { if (S.WorksReady > 0) Result(S.CollectWorks(), Sfx.Coin); else OpenWorks(); }, ready > 0);
+            ShowMarker(at.Value, "res:" + id, h => UIKit.ResIcon(h, id, 56), ready > 0 ? "+" + x.jobs.Take(ready).Sum(j => j.amount) : null, done, () => { if (S.WorksReady > 0) Result(S.CollectWorks(), Sfx.Coin); else OpenWorks(); }, ready > 0);
         }
     }
 }

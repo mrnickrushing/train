@@ -87,6 +87,8 @@ namespace Ironhorse.Core
         public const string FuelTank = "ironhorse.fuel_tank";
         // Christmas (Core/Christmas.cs): the premium track (consumable, so it can be sold again next December) and cane packs.
         public const string XmasPass = "ironhorse.xmas_pass";
+        // Wrenches (the repair shop, UIRoot.Wear): always more for the money than the same spent on nuggets.
+        public static readonly string[] WrenchPacks = { "ironhorse.wrenches_50", "ironhorse.wrenches_115", "ironhorse.wrenches_260" };
         public const string CanesSmall = "ironhorse.canes_150", CanesLarge = "ironhorse.canes_550";
 
         public static readonly List<ProductDef> Products = new List<ProductDef>
@@ -103,6 +105,9 @@ namespace Ironhorse.Core
             P(XmasPass, ProductKind.Consumable, "Christmas Pass", "$4.99", new Grant { XmasPremium = true }),
             P(CanesSmall, ProductKind.Consumable, "Bundle of Candy Canes", "$0.99", new Grant { Canes = Christmas.CanePackSmall }),
             P(CanesLarge, ProductKind.Consumable, "Sleigh-load of Candy Canes", "$2.99", new Grant { Canes = Christmas.CanePackLarge }),
+            P(WrenchPacks[0], ProductKind.Consumable, "Toolbox of Wrenches", "$4.99", new Grant { Wrenches = 50 }),
+            P(WrenchPacks[1], ProductKind.Consumable, "Crate of Wrenches", "$9.99", new Grant { Wrenches = 115 }),
+            P(WrenchPacks[2], ProductKind.Consumable, "Freight Load of Wrenches", "$19.99", new Grant { Wrenches = 260 }),
             P("ironhorse.bundle_ironbison", ProductKind.Consumable, "Iron Bison Bundle", "$9.99",
                 new Grant { LocomotiveId = "ironbison", Coins = 15000, Fuel = 150, Resources = new[] { new ResourceAmount("steel", 40) } }),
             P("ironhorse.bundle_silverarrow", ProductKind.Consumable, "Silver Arrow Bundle", "$19.99",

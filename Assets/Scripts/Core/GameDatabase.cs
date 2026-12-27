@@ -38,6 +38,8 @@ namespace Ironhorse.Core
             Part("bearings", "Bearings",        0xC0C6CC, "Be"),
             Part("rods",     "Drive Rods",      0x5B6470, "Ro"),
             Part("gauges",   "Pressure Gauges", 0xD4A64A, "Ga"),
+            // The piece for durability upgrades (GameSession.Wear): found, never made.
+            Part(Balance.Springs, "Axle Springs", 0x7C6A58, "Sp"),
             // Story seasons (Stories.cs): one raw material and three products each.
             Ev("whiteout", "ev_salt", "Rock Salt", 3, 0xE9E2E4, made: false),
             Ev("whiteout", "ev_grit", "Grit Sacks", 5, 0xA08A6A),

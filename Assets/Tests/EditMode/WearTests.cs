@@ -66,8 +66,12 @@ namespace Ironhorse.Tests
             Starter.wear = 1; Starter.wearAt = _clock.Now;
             int had = _s.Wrenches;
             Assert.IsTrue(_s.RepairTrain(Starter.uid).Ok);
-            Assert.AreEqual(100, GameSession.Rating(_s.WearOf(Starter)));
+            Assert.AreEqual(25, GameSession.Rating(_s.WearOf(Starter)), "a wrench gives back 25, not all of it");
+            Assert.AreEqual(1, _s.TripsLeft(Starter), "enough for a trip");
             Assert.AreEqual(had - 1, _s.Wrenches);
+            Starter.wear = 0.1f;
+            Assert.IsTrue(_s.RepairTrain(Starter.uid).Ok);
+            Assert.AreEqual(100, GameSession.Rating(_s.WearOf(Starter)), "never above fresh");
             Assert.IsFalse(_s.RepairTrain(Starter.uid).Ok, "nothing to mend");
             Starter.wear = 0.8f; _s.State.wrenches = 0;
             Assert.IsFalse(_s.RepairTrain(Starter.uid).Ok, "no wrench");
@@ -91,8 +95,9 @@ namespace Ironhorse.Tests
             var h = new HaulerState { uid = 9001, defId = Haulage.Haulers[0].Id, wear = 0.9f };
             _s.State.haulers.Add(h);
             Assert.IsTrue(_s.RepairHauler(h.uid).Ok);
-            Assert.AreEqual(0, h.wear);
-            Assert.IsFalse(_s.RepairHauler(h.uid).Ok);
+            Assert.AreEqual(35, GameSession.Rating(h.wear));
+            h.wear = 0;
+            Assert.IsFalse(_s.RepairHauler(h.uid).Ok, "nothing to mend");
         }
 
         [Test]
@@ -102,14 +107,42 @@ namespace Ironhorse.Tests
             _s.State.coins = 0;
             Assert.IsFalse(_s.ToughenTrain(Starter.uid).Ok, "it costs coins");
             _s.State.coins = _s.DurabilityCost(0);
+            Assert.IsFalse(_s.ToughenTrain(Starter.uid).Ok, "and springs");
+            _s.State.inventory.Change(Balance.Springs, Balance.DurabilitySprings(0));
             Assert.IsTrue(_s.ToughenTrain(Starter.uid).Ok);
             Assert.AreEqual(0, _s.State.coins);
+            Assert.AreEqual(0, _s.Amount(Balance.Springs));
             Assert.AreEqual(21, GameSession.TripCost(Starter.durability));
             Assert.IsTrue(_s.Dispatch(Starter.uid, "pinecrest").Ok);
             Assert.AreEqual(79, GameSession.Rating(Starter.wear));
             for (int d = 1; d <= Balance.MaxDurability; d++) Assert.Less(GameSession.TripCost(d), GameSession.TripCost(d - 1), "each upgrade takes less");
             Starter.durability = Balance.MaxDurability; _s.State.coins = 1000000;
             Assert.IsFalse(_s.ToughenTrain(Starter.uid).Ok, "there is a top");
+        }
+
+        [Test]
+        public void BoughtWrenches_AllArrive_AndFreeOnesNeverTakeThemAway()
+        {
+            _s.State.wrenches = 5;
+            for (int i = 0; i < Catalog.WrenchPacks.Length; i++) Assert.IsTrue(_s.GrantPurchase(Catalog.WrenchPacks[i], "w" + i).Ok);
+            Assert.AreEqual(5 + 50 + 115 + 260, _s.Wrenches);
+            _s.AddWrenches(1);
+            Assert.AreEqual(430, _s.Wrenches, "a full toolbox takes no free one, and loses none");
+            _s.State.nuggets = Balance.WrenchPackNuggets;
+            Assert.IsTrue(_s.BuyWrench(true).Ok);
+            Assert.AreEqual(440, _s.Wrenches);
+        }
+
+        [Test]
+        public void WrenchPacks_AreWorthMoreThanTheSameMoneyInNuggets()
+        {
+            var nuggets = new[] { 550, 1200, 2600 }; // the nugget packs at the same prices
+            for (int i = 0; i < nuggets.Length; i++)
+            {
+                var p = Catalog.Product(Catalog.WrenchPacks[i]);
+                Assert.AreEqual(Catalog.Product("ironhorse.nuggets_" + nuggets[i]).FallbackPrice, p.FallbackPrice);
+                Assert.Greater(p.Grant.Wrenches, nuggets[i] / Balance.WrenchPackNuggets * Balance.WrenchPack);
+            }
         }
 
         [Test]

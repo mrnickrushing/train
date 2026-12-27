@@ -58,6 +58,19 @@ namespace Ironhorse.Tests
         }
 
         [Test]
+        public void ACancelledRetry_KeepsWatchingForTheFirstTry()
+        {
+            int n = _s.Nuggets;
+            _s.BeginPurchase(Nuggets);      // charged, but the answer never came
+            var paid = Receipt("tx-1", 2);
+            _clock.Advance(600);
+            _s.BeginPurchase(Nuggets);
+            _s.EndPurchase(Nuggets);        // the player thinks better of trying again
+            Assert.AreEqual(1, _s.ReconcilePurchases(new[] { paid }).Count);
+            Assert.Greater(_s.Nuggets, n);
+        }
+
+        [Test]
         public void Cancelled_NothingRecovered()
         {
             _s.BeginPurchase(Nuggets);

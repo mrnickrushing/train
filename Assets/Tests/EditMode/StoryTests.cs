@@ -190,11 +190,12 @@ namespace Ironhorse.Tests
             St.jobs.Clear();
             while (_s.WorksUsesLeft > 0) { Assert.IsTrue(_s.ProduceStory(p.Id).Ok); St.jobs.Clear(); }
             Assert.IsFalse(_s.ProduceStory(p.Id).Ok);
-            _clock.Now += Stories.UseMendSeconds + 1;
+            _clock.Now += _s.WorksMendSeconds + 1;
             Assert.AreEqual(1, _s.WorksUsesLeft);
             _s.State.wrenches = 1;
             Assert.IsTrue(_s.RepairWorks().Ok);
-            Assert.AreEqual(_s.WorksUses, _s.WorksUsesLeft);
+            Assert.AreEqual(2, _s.WorksUsesLeft, "a wrench gives back one");
+            Assert.AreEqual(0, _s.Wrenches);
         }
 
         [Test]
@@ -227,38 +228,99 @@ namespace Ironhorse.Tests
             foreach (var season in Stories.Seasons)
             {
                 var a = season.Products[0];
-                var first = season.Chapters[0].Def.Stages;
-                Assert.AreEqual(new[] { 50, 50, 60 }, first.Where(x => x.ResourceId == a.Id).Select(x => x.Amount).ToArray(), "the third order needs level 2");
-                int level = 1;
+                Assert.AreEqual(new[] { 50, 50, 60 }, season.Chapters[0].Def.Stages.Where(x => x.ResourceId == a.Id).Select(x => x.Amount).ToArray(), "the third order needs an upgrade");
+                var had = season.Products.ToDictionary(p => p.Id, p => 0);
                 foreach (var c in season.Chapters)
                     foreach (var stage in c.Def.Stages)
                     {
                         var p = season.Products.FirstOrDefault(x => x.Id == stage.ResourceId);
                         if (p == null) continue;
-                        int need = Enumerable.Range(p.WorksLevel, Stories.MaxWorksLevel).First(l => p.Batch(l) >= stage.Amount);
-                        Assert.GreaterOrEqual(need, level, c.Def.Id + " never asks for less than the chapters before");
-                        Assert.LessOrEqual(need, level + 2, c.Def.Id + " never jumps far ahead");
-                        level = need;
+                        int need = Enumerable.Range(0, Stories.UpgradeSteps + 1).First(n => p.Batch(n) >= stage.Amount);
+                        Assert.That(need, Is.InRange(had[p.Id], had[p.Id] + 1), c.Def.Id + ": one upgrade at a time, never back");
+                        had[p.Id] = need;
+                        // What the story had fitted by now, and at most one upgrade of the player's own choice, opens the product.
+                        Assert.GreaterOrEqual(1 + had.Values.Sum() + 1, p.WorksLevel, c.Def.Id + " asks for something the works can make");
                     }
-                Assert.AreEqual(9, level);
             }
         }
 
+        void Fit(string id)
+        {
+            _s.State.coins = 1000000;
+            _s.State.inventory.Change(_s.StorySeason.RawId, 500);
+            Assert.IsTrue(_s.UpgradeWorks(id).Ok, _s.CantUpgradeWorks(id));
+            Assert.IsFalse(_s.ClaimWorksUpgrade(id).Ok, "it takes time");
+            _clock.Now = _s.Fitting(id).endsAt;
+            Assert.IsTrue(_s.ClaimWorksUpgrade(id).Ok);
+        }
+
         [Test]
-        public void EnlargingTheWorks_MakesBiggerBatches_AndTakesMaterial()
+        public void BatchUpgrade_TakesMaterialAndTime_AndCountsFromTheNextBatch()
         {
             var p = _s.StorySeason.Products[0];
-            string raw = _s.StorySeason.RawId;
-            Assert.AreEqual(50, _s.WorksBatch(p));
             _s.State.coins = 100000;
-            _s.State.inventory.Change(raw, -_s.Amount(raw));
-            Assert.IsFalse(_s.UpgradeWorks().Ok, "coins alone don't do it");
-            _s.State.inventory.Change(raw, Stories.WorksUpgradeRaw(1));
-            Assert.IsTrue(_s.UpgradeWorks().Ok);
-            Assert.AreEqual(0, _s.Amount(raw));
+            _s.State.inventory.Change(_s.StorySeason.RawId, -_s.Amount(_s.StorySeason.RawId));
+            Assert.IsFalse(_s.UpgradeWorks(p.Id).Ok, "coins alone don't do it");
+            foreach (var i in p.Recipe.Inputs) _s.State.inventory.Change(i.id, i.amount);
+            Assert.IsTrue(_s.ProduceStory(p.Id).Ok);
+            Fit(p.Id);
             Assert.AreEqual(60, _s.WorksBatch(p));
+            Assert.AreEqual(2, _s.StoryWorksLevel);
+            int before = _s.Amount(p.Id);
+            _s.CollectWorks();
+            Assert.AreEqual(before + 50, _s.Amount(p.Id), "a batch started before the upgrade stays as it was");
             _clock.Now += 14 * Day; _s.Tick();
-            Assert.AreEqual(1, St.worksLevel, "the next season opens a works of its own");
+            Assert.AreEqual(1, _s.StoryWorksLevel, "the next season opens a works of its own");
+        }
+
+        [Test]
+        public void Durability_StartsAtFour_AndIsUpgradedLikeRepairTime()
+        {
+            Assert.AreEqual(4, _s.WorksUses);
+            Fit(Stories.Durability);
+            Assert.AreEqual(5, _s.WorksUses);
+            Assert.AreEqual(3600, _s.WorksMendSeconds);
+            Fit(Stories.Mend);
+            Assert.AreEqual(3300, _s.WorksMendSeconds);
+            for (int i = 1; i < Stories.UpgradeSteps; i++) { Fit(Stories.Durability); Fit(Stories.Mend); }
+            Assert.AreEqual(10, _s.WorksUses);
+            Assert.AreEqual(1800, _s.WorksMendSeconds);
+            Assert.IsFalse(_s.UpgradeWorks(Stories.Mend).Ok);
+        }
+
+        [Test]
+        public void OnlyTwoUpgradesAtATime()
+        {
+            _s.State.coins = 1000000;
+            _s.State.inventory.Change(_s.StorySeason.RawId, 500);
+            Assert.IsTrue(_s.UpgradeWorks(Stories.Durability).Ok);
+            Assert.IsFalse(_s.UpgradeWorks(Stories.Durability).Ok);
+            Assert.IsTrue(_s.UpgradeWorks(Stories.Mend).Ok);
+            Assert.IsFalse(_s.UpgradeWorks(_s.StorySeason.Products[0].Id).Ok);
+            Assert.IsFalse(_s.UpgradeWorks(_s.StorySeason.Products[2].Id).Ok, "not made here yet");
+        }
+
+        [Test]
+        public void UpgradeNotClaimedWhenTheSeasonEnds_GivesItsCoinsBack()
+        {
+            _s.State.coins = 10000;
+            _s.State.inventory.Change(_s.StorySeason.RawId, 500);
+            Assert.IsTrue(_s.UpgradeWorks(Stories.Durability).Ok);
+            _clock.Now += 14 * Day;
+            _s.Tick();
+            StringAssert.Contains("1,500 coins back", St.report);
+            Assert.AreEqual(0, St.fitting.Count);
+        }
+
+        [Test]
+        public void AWrenchIsNotSpentOnAWorksThatMendedItself()
+        {
+            St.used = 1; St.usedAt = _clock.Now;
+            _s.State.wrenches = 1;
+            _clock.Now += _s.WorksMendSeconds;
+            Assert.IsFalse(_s.RepairWorks().Ok);
+            Assert.AreEqual(1, _s.Wrenches);
+            Assert.AreEqual(0, St.used);
         }
 
         [Test]

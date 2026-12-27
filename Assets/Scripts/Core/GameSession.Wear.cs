@@ -5,7 +5,7 @@ namespace Ironhorse.Core
     /// <summary>
     /// Wear: every engine, truck and hauler (wagons, boats, work trains) has a durability rating, 100 when fresh. A trip
     /// takes 25 of it, less with each durability upgrade (21, 18, ...). Without enough left for a trip it stays home
-    /// until it is repaired with a wrench (back to 100) or has rested: time mends it by itself, 0 to 100 in twelve
+    /// until it is repaired (a wrench gives back 25) or has rested: time mends it by itself, 0 to 100 in twelve
     /// hours. Wrenches come with each new level, for nuggets, or one for a watched advert.
     /// </summary>
     public sealed partial class GameSession
@@ -76,9 +76,10 @@ namespace Ironhorse.Core
             wear = Eased(wear, wearAt); wearAt = Now;
             if (wear < 0.02f) return ActionResult.Fail(name + " is in fine shape");
             if (State.wrenches <= 0) return ActionResult.Fail("No wrench in the toolbox");
-            State.wrenches--; wear = 0; State.stats.repairs++;
+            State.wrenches--; State.stats.repairs++;
+            wear = Math.Max(0, wear - Balance.WrenchPoints / 100f);
             RaiseChanged();
-            return ActionResult.Success(name + " is good as new");
+            return ActionResult.Success(name + ": durability " + Rating(wear) + " / 100");
         }
 
         public ActionResult RepairTrain(int trainUid)
@@ -103,12 +104,16 @@ namespace Ironhorse.Core
 
         public int DurabilityCost(int durability) { return Balance.DurabilityCoins(durability); }
 
+        public static ResourceAmount[] DurabilityPieces(int durability) { return new[] { new ResourceAmount(Balance.Springs, Balance.DurabilitySprings(durability)) }; }
+
         ActionResult Toughen(ref int durability, string name)
         {
             if (durability >= Balance.MaxDurability) return ActionResult.Fail(name + " is as tough as it gets");
             int cost = DurabilityCost(durability);
-            if (State.coins < cost) return ActionResult.Fail("Need " + cost.ToString("#,0") + " coins");
-            State.coins -= cost; durability++;
+            var springs = DurabilityPieces(durability);
+            if (!CanAfford(cost, springs)) return ActionResult.Fail(MissingText(cost, springs));
+            Pay(cost, springs);
+            durability++;
             RaiseChanged();
             return ActionResult.Success(name + ": a trip now takes " + TripCost(durability) + " durability");
         }
@@ -131,15 +136,27 @@ namespace Ironhorse.Core
             return h == null ? ActionResult.Fail("Unknown hauler") : Toughen(ref h.durability, Haulage.Hauler(h.defId).Name);
         }
 
-        public void AddWrenches(int n) { State.wrenches = Math.Min(Balance.WrenchesHeld, State.wrenches + n); }
+        /// <summary>Free wrenches, as far as the toolbox has room (never taking any that are in it).</summary>
+        public void AddWrenches(int n) { State.wrenches = Math.Max(State.wrenches, Math.Min(Balance.WrenchesHeld, State.wrenches + n)); }
 
-        public ActionResult BuyWrench()
+        /// <summary>Wrenches for nuggets: one, or the pack.</summary>
+        public ActionResult BuyWrench(bool pack = false)
         {
-            if (State.wrenches >= Balance.WrenchesHeld) return ActionResult.Fail("The toolbox is full");
-            if (State.nuggets < Balance.WrenchNuggets) return ActionResult.Fail("Not enough nuggets");
-            State.nuggets -= Balance.WrenchNuggets; AddWrenches(1);
+            var r = SpendNuggets(pack ? Balance.WrenchPackNuggets : Balance.WrenchNuggets);
+            if (!r) return r;
+            int n = pack ? Balance.WrenchPack : 1;
+            State.wrenches += n;
             RaiseChanged();
-            return ActionResult.Success("+1 wrench");
+            return ActionResult.Success("+" + n + (n > 1 ? " wrenches" : " wrench"));
+        }
+
+        public ActionResult BuySprings()
+        {
+            var r = SpendNuggets(Balance.SpringPackNuggets);
+            if (!r) return r;
+            State.inventory.Change(Balance.Springs, Balance.SpringPack);
+            RaiseChanged();
+            return ActionResult.Success("+" + Balance.SpringPack + " " + GameDatabase.Resource(Balance.Springs).Name);
         }
     }
 }

@@ -63,6 +63,7 @@ namespace Ironhorse.Game
                 Toast("Every train that comes home brings some " + res.Name + ".", true);
                 return;
             }
+            if (resId == Balance.Springs) { OpenRepairShop(); return; }
             if (res.IsPart) { Toast("Workshop parts come from contract rewards and the Foreman's tasks.", true); return; }
             var src = SourceOf(resId);
             if (src != null)
@@ -161,29 +162,30 @@ namespace Ironhorse.Game
         void LocoPanel(Transform p, TrainState t, LocomotiveDef d)
         {
             var card = Box(p, BCard, 540, -1, "Loco");
-            Stack(card.gameObject, 14, new RectOffset(24, 24, 20, 22), TextAnchor.UpperCenter);
+            Stack(card.gameObject, 5, new RectOffset(20, 20, 8, 8), TextAnchor.UpperCenter);
             T1(card.transform, d.Name, 46, BGold, TextAnchor.MiddleCenter, true);
-            Box(card.transform, BLine, -1, 3, "Line");
-            var hero = Box(card.transform, BTile, -1, 176, "Hero");
-            Row(hero.gameObject, 8, new RectOffset(8, 14, 8, 8));
-            LocoArt(hero.transform, d, 290, 150);
-            var stats = VBox(hero.transform, 10, 0, TextAnchor.MiddleRight, -1, -1, 1);
+            var hero = Box(card.transform, BTile, -1, 158, "Hero");
+            Row(hero.gameObject, 8, new RectOffset(8, 12, 6, 6));
+            LocoArt(hero.transform, d, 296, 146);
+            var stats = VBox(hero.transform, 6, 0, TextAnchor.MiddleRight, -1, -1, 1);
             stats.GetComponent<VerticalLayoutGroup>().childForceExpandWidth = false;
             Pill(stats.transform, Ico("nav_depot", 40), "Pulls " + d.Power, 30);
             Pill(stats.transform, null, Mathf.RoundToInt(d.Speed * Balance.LocoSpeedMultiplier(t.level)) + " mph", 30);
             Pill(stats.transform, null, "Level " + t.level, 30);
             int wearUid = t.uid;
-            ConditionRow(card.transform, S.WearOf(t), t.durability, () => S.RepairTrain(wearUid), () => S.ToughenTrain(wearUid));
+            ConditionRow(card.transform, S.WearOf(t), t.durability, () => S.RepairTrain(wearUid), () => OpenVehicle(VehicleKind.Train, wearUid));
 
             var wagons = S.WagonsOf(t);
-            T(card.transform, "Wagons  " + wagons.Count + " / " + d.Power, 32, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
-            var slotsHolder = HBox(card.transform, 0, 0, TextAnchor.MiddleLeft, -1, 110);
+            UIKit.Size(T1(card.transform, "Wagons  " + wagons.Count + " / " + d.Power + (t.IsIdle && !S.HasArrived(t) && wagons.Count > 0 ? "  ·  tap one to uncouple" : ""), 32, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading).gameObject, -1, 40);
+            var slotsHolder = HBox(card.transform, 0, 0, TextAnchor.MiddleLeft, -1, 112);
             var slots = Scroller(slotsHolder.transform, "wagons", true, 12);
             var depot = S.DepotWagons();
             foreach (var w in wagons)
             {
                 var wd = GameDatabase.Wagon(w.defId);
-                var well = Well(slots, 108, tr => WagonArt(tr, wd, 96, 60));
+                var well = Box(slots, BTile, 184, 110, "Wagon");
+                UIKit.HStack(well.gameObject, 0, 0, TextAnchor.MiddleCenter);
+                WagonArt(well.transform, wd, 172, 100);
                 int wuid = w.uid;
                 if (t.IsIdle && !S.HasArrived(t))
                 {
@@ -203,9 +205,6 @@ namespace Ironhorse.Game
                 Clickable(empty.gameObject, () => { _wagonPick = tuid; RebuildWindow(); });
                 Tag(empty.gameObject, "wagon.add");
             }
-            if (t.IsIdle && !S.HasArrived(t) && wagons.Count > 0)
-                T(card.transform, "Tap a wagon to uncouple it", 24, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
-
             Flex(card.transform);
             var fuel = HBox(card.transform, 10, 0, TextAnchor.MiddleLeft, -1, 54);
             if (S.CrewUnlocked) EngineerChip(fuel.transform, t);
@@ -235,7 +234,7 @@ namespace Ironhorse.Game
             T(head.transform, dests.Count(x => S.IsDestinationUnlocked(x)) + " of " + dests.Count + " unlocked  ·  swipe for more", 30, BLabel, TextAnchor.MiddleRight, false, UIKit.Heading);
 
             // One swipeable strip of postcards; the fourth peeks in at the edge so it's clear there's more.
-            var grid = HBox(col, 0, 0, TextAnchor.UpperLeft, -1, 430);
+            var grid = HBox(col, 0, 0, TextAnchor.UpperLeft, -1, 392);
             grid.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = true;
             var strip = Scroller(grid.transform, "dests", true, DestGap);
             foreach (var dd in dests) DestCard(strip, t, dd);
@@ -291,11 +290,11 @@ namespace Ironhorse.Game
         {
             var row = HBox(col, 10, 0, TextAnchor.MiddleLeft, -1, 66);
             string[] labels = { "Standard", "Scenic  +25%", "Express  ½ time", "Risky  ×3 or bust" };
-            float[] widths = { 200, 240, 260, 280 };
+            float[] widths = { 220, 260, 290, 297 };
             for (int i = 0; i < labels.Length; i++)
             {
                 var k = (RunKind)i;
-                Tag(Big(row.transform, labels[i], k == _runKind ? UIKit.Green : UIKit.WoodLight, () => { _runKind = k; AudioManager.Play(Sfx.Click); RebuildWindow(); }, widths[i], 62, true, 26), "dispatch.run." + i);
+                Tag(Big(row.transform, labels[i], k == _runKind ? UIKit.Green : UIKit.WoodLight, () => { _runKind = k; AudioManager.Play(Sfx.Click); RebuildWindow(); }, widths[i], 66, true, 32), "dispatch.run." + i);
             }
         }
 
@@ -943,11 +942,11 @@ namespace Ironhorse.Game
 
         void DepotBoard(Transform body, Transform right)
         {
-            Big(right, "Locomotives", _depotTab == "locos" ? UIKit.Gold : UIKit.WoodLight, () => { _depotTab = "locos"; RebuildWindow(); }, 270, 76, true, 34);
-            Big(right, "Wagons", _depotTab == "wagons" ? UIKit.Gold : UIKit.WoodLight, () => { _depotTab = "wagons"; RebuildWindow(); }, 200, 76, true, 34);
-            var album = Big(right, "Album", _depotTab == "album" ? UIKit.Gold : UIKit.WoodLight, () => { _depotTab = "album"; RebuildWindow(); }, 180, 76, true, 34);
-            if (S.HaulageUnlocked) Big(right, "Haulers", _depotTab == "haulers" ? UIKit.Gold : UIKit.WoodLight, () => { _depotTab = "haulers"; RebuildWindow(); }, 210, 76, true, 34);
-            if (S.CrewUnlocked) Big(right, "Crew", UIKit.WoodLight, () => OpenCrew(), 150, 76, true, 34);
+            Big(right, "Locomotives", _depotTab == "locos" ? UIKit.Gold : UIKit.WoodLight, () => { _depotTab = "locos"; RebuildWindow(); }, 290, 84, true, 38);
+            Big(right, "Wagons", _depotTab == "wagons" ? UIKit.Gold : UIKit.WoodLight, () => { _depotTab = "wagons"; RebuildWindow(); }, 220, 84, true, 38);
+            var album = Big(right, "Album", _depotTab == "album" ? UIKit.Gold : UIKit.WoodLight, () => { _depotTab = "album"; RebuildWindow(); }, 190, 84, true, 38);
+            if (S.HaulageUnlocked) Big(right, "Haulers", _depotTab == "haulers" ? UIKit.Gold : UIKit.WoodLight, () => { _depotTab = "haulers"; RebuildWindow(); }, 230, 84, true, 38);
+            if (S.CrewUnlocked) Big(right, "Crew", UIKit.WoodLight, () => OpenCrew(), 160, 84, true, 38);
             if (S.AlbumClaimable > 0) UIKit.Badge(album.transform, S.AlbumClaimable.ToString(), UIKit.Red);
             if (_depotTab == "album") AlbumDepot(body);
             else if (_depotTab == "haulers") HaulerDepot(body);
@@ -976,7 +975,7 @@ namespace Ironhorse.Game
             Row(panel.gameObject, 18, new RectOffset(16, 16, 16, 16)).childForceExpandHeight = true;
 
             // Every locomotive
-            var colA = VBox(panel.transform, 0, 0, TextAnchor.UpperCenter, 172);
+            var colA = VBox(panel.transform, 0, 0, TextAnchor.UpperCenter, 224);
             var list = Scroller(colA.transform, "locos", false, 10);
             foreach (var ld in locos)
             {
@@ -985,9 +984,9 @@ namespace Ironhorse.Game
                 var bg = on ? BGold : lk ? Palette.Hex(0x2B3345) : ld.Rarity >= Rarity.Epic ? Palette.Hex(0x6E4A1E) : BTile;
                 var tile = UIKit.Panel(list, bg, "Loco", UIKit.RoundedGrad);
                 tile.pixelsPerUnitMultiplier = 1.6f;
-                UIKit.Size(tile.gameObject, 172, 96);
-                var art = LocoArt(tile.transform, ld, 156, 76);
-                UIKit.Place(art.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(156, 76));
+                UIKit.Size(tile.gameObject, 224, 134);
+                var art = LocoArt(tile.transform, ld, 212, 112);
+                UIKit.Place(art.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(212, 112));
                 if (lk)
                 {
                     art.color = new Color(0, 0, 0, 0.55f);
@@ -996,7 +995,7 @@ namespace Ironhorse.Game
                 }
                 if (count > 0)
                 {
-                    var c = T(tile.transform, count > 1 ? "×" + count : "OWNED", 22, BGood, TextAnchor.LowerRight, true);
+                    var c = T(tile.transform, count > 1 ? "×" + count : "OWNED", 26, BGood, TextAnchor.LowerRight, true);
                     UIKit.Anchor(c.gameObject, Vector2.zero, Vector2.one, new Vector2(4, 2), new Vector2(-8, 0));
                 }
                 string id = ld.Id;
@@ -1004,30 +1003,29 @@ namespace Ironhorse.Game
             }
 
             // Stats and the upgrade or purchase
-            var card = Box(panel.transform, BCard, 540, -1, "Stats");
+            var card = Box(panel.transform, BCard, 580, -1, "Stats");
             Stack(card.gameObject, 14, new RectOffset(24, 24, 20, 22), TextAnchor.UpperLeft);
             var top = HBox(card.transform, 10, 0, TextAnchor.MiddleLeft, -1, 56);
             UIKit.Size(T1(top.transform, d.Name, 42, BGold, TextAnchor.MiddleLeft, true).gameObject, -1, -1, 1);
             Pill(top.transform, null, d.Rarity.ToString().ToUpperInvariant(), 24, null, UIKit.RarityColor(d.Rarity));
-            T1(card.transform, (d.Era == Era.GoldenAge ? "Golden Age" : "Frontier") + " era · unlocks at level " + d.UnlockLevel, 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
+            if (train == null) T1(card.transform, (d.Era == Era.GoldenAge ? "Golden Age" : "Frontier") + " era · unlocks at level " + d.UnlockLevel, 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
             Box(card.transform, BLine, -1, 3, "Line");
             int lvl = train != null ? train.level : 1;
             StatRow(card.transform, "Pulls", 10, d.Power, 0, d.Power + " wagons");
             int speed = Mathf.RoundToInt(d.Speed * Balance.LocoSpeedMultiplier(lvl));
             StatRow(card.transform, "Speed", 10, Mathf.Clamp(d.Speed / 9, 1, 10), Mathf.Clamp(speed / 9 - d.Speed / 9, 0, 10), speed + " mph");
             StatRow(card.transform, "Cargo", 10, Mathf.Clamp(Mathf.RoundToInt(Balance.LocoCapacityMultiplier(lvl) * 4), 1, 10), 0, "×" + Balance.LocoCapacityMultiplier(lvl).ToString("0.00"));
-            var blurb = T(card.transform, "“" + d.Blurb + "”", 28, BLabel, TextAnchor.UpperLeft, false, UIKit.Body);
-            blurb.fontStyle = FontStyle.Italic;
+            if (train == null) T(card.transform, "“" + d.Blurb + "”", 28, BLabel, TextAnchor.UpperLeft, false, UIKit.Body).fontStyle = FontStyle.Italic;
             Flex(card.transform);
 
             if (train != null && train.level < Balance.MaxLocoLevel)
             {
                 T(card.transform, "Next level needs", 30, BGold, TextAnchor.MiddleLeft, false, UIKit.Heading);
-                var need = HBox(card.transform, 10, 0, TextAnchor.MiddleLeft, -1, 96);
+                var need = HBox(card.transform, 10, 0, TextAnchor.MiddleLeft, -1, 116);
                 foreach (var r in S.LocoUpgradeResources(train) ?? new ResourceAmount[0])
                 {
                     var id = r.id;
-                    Well(need.transform, 92, tr => UIKit.ResIcon(tr, id, 58), S.Amount(id) + "/" + r.amount, null, S.Amount(id) >= r.amount ? Color.white : BBad);
+                    Well(need.transform, 114, tr => UIKit.ResIcon(tr, id, 74), S.Amount(id) + "/" + r.amount, null, S.Amount(id) >= r.amount ? Color.white : BBad);
                 }
                 int coins = S.LocoUpgradeCoins(train);
                 Pill(need.transform, tr => UIKit.CoinIcon(tr, 44), Fmt.Num(coins), 32, S.Coins >= coins ? Color.white : BBad);
@@ -1040,7 +1038,7 @@ namespace Ironhorse.Game
             // The locomotive itself
             var colC = VBox(panel.transform, 14, 0, TextAnchor.UpperLeft, -1, -1, 1);
             var scene = Resources.Load<Texture2D>("UI/Story/" + (d.Era == Era.GoldenAge ? "scene_goldenspike" : "scene_trestle"));
-            var hero = Photo(colC.transform, scene, -1, 390);
+            var hero = Photo(colC.transform, scene, -1, 346);
             Overlay(hero.transform, Fade(true), new Color(0.11f, 0.15f, 0.21f, 0.96f));
             var big = LocoArt(hero.transform, d, 760, 280);
             UIKit.Place(big.gameObject, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 14), new Vector2(760, 280));
@@ -1056,13 +1054,13 @@ namespace Ironhorse.Game
             if (train != null)
             {
                 var wagons = S.WagonsOf(train);
-                T(colC.transform, "Wagons  " + wagons.Count + " / " + d.Power, 32, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
-                var wh = HBox(colC.transform, 0, 0, TextAnchor.MiddleLeft, -1, 116);
+                UIKit.Size(T(colC.transform, "Wagons  " + wagons.Count + " / " + d.Power, 36, Color.white, TextAnchor.MiddleLeft, true).gameObject, -1, 44);
+                var wh = HBox(colC.transform, 0, 0, TextAnchor.MiddleLeft, -1, 138);
                 var slots = Scroller(wh.transform, "depotwagons", true, 12);
-                foreach (var w in wagons) { var wd = GameDatabase.Wagon(w.defId); Well(slots, 114, tr => WagonArt(tr, wd, 100, 64)); }
+                foreach (var w in wagons) { var wd = GameDatabase.Wagon(w.defId); { var tile = Box(slots, BTile, 220, 136, "Wagon"); UIKit.HStack(tile.gameObject, 0, 0, TextAnchor.MiddleCenter); WagonArt(tile.transform, wd, 206, 122); } }
                 for (int i = wagons.Count; i < d.Power; i++)
                 {
-                    var e = Box(slots, new Color(1, 1, 1, 0.06f), 114, 114, "Empty");
+                    var e = Box(slots, new Color(1, 1, 1, 0.06f), 136, 136, "Empty");
                     var pl = T(e.transform, "+", 56, new Color(1, 1, 1, 0.3f), TextAnchor.MiddleCenter, true);
                     UIKit.Stretch(pl.gameObject);
                     e.raycastTarget = true;
@@ -1070,11 +1068,9 @@ namespace Ironhorse.Game
                 }
                 Flex(colC.transform);
                 var bottom = HBox(colC.transform, 16, 0, TextAnchor.MiddleLeft, -1, 92);
-                T(bottom.transform, "Engine level", 34, Color.white, TextAnchor.MiddleLeft, true);
-                Segs(bottom.transform, Balance.MaxLocoLevel, train.level);
-                T(bottom.transform, train.level + " / " + Balance.MaxLocoLevel, 34, Color.white, TextAnchor.MiddleLeft, true);
                 int tuid = train.uid;
-                Tag(Big(bottom.transform, "Sell", UIKit.Red, () => ConfirmSellLoco(tuid), 170, 88, true, 38), "loco.sell");
+                Big(bottom.transform, "Improve", BBlue, () => OpenVehicle(VehicleKind.Train, tuid), 300, 92, true, 42);
+                Tag(Big(bottom.transform, "Sell", UIKit.Red, () => ConfirmSellLoco(tuid), 200, 92, true, 42), "loco.sell");
                 Big(bottom.transform, "Send Train", UIKit.Green, () => OpenTrain(tuid), 300, 88, true, 40);
             }
             else
@@ -1126,9 +1122,9 @@ namespace Ironhorse.Game
         void StatRow(Transform p, string label, int total, int on, int bonus, string value)
         {
             var row = HBox(p, 12, 0, TextAnchor.MiddleLeft, -1, 40);
-            UIKit.Size(T(row.transform, label, 30, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading).gameObject, 100, -1);
+            UIKit.Size(T(row.transform, label, 34, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading).gameObject, 110, -1);
             Segs(row.transform, total, on, bonus);
-            UIKit.Size(T(row.transform, value, 30, Color.white, TextAnchor.MiddleRight, true).gameObject, 120, -1);
+            UIKit.Size(T1(row.transform, value, 34, Color.white, TextAnchor.MiddleRight, true).gameObject, 150, -1);
         }
 
         void BuyLocoRow(Transform p, LocomotiveDef d, bool locked, bool another)
@@ -1168,44 +1164,42 @@ namespace Ironhorse.Game
             foreach (var d in GameDatabase.Wagons)
             {
                 bool locked = !S.IsWagonUnlocked(d);
-                var card = Box(cards, BCardDeep, 380, -1, "Wagon " + d.Id);
-                Stack(card.gameObject, 12, new RectOffset(18, 18, 16, 18), TextAnchor.UpperLeft);
-                T1(card.transform, d.Name, 38, BGold, TextAnchor.MiddleLeft, true);
-                var hero = Box(card.transform, BTile, -1, 128, "Hero");
+                var card = Box(cards, BCardDeep, 520, -1, "Wagon " + d.Id);
+                Stack(card.gameObject, 8, new RectOffset(18, 18, 12, 12), TextAnchor.UpperLeft);
+                UIKit.Size(T1(card.transform, d.Name, 48, BGold, TextAnchor.MiddleLeft, true).gameObject, -1, 52);
+                var hero = Box(card.transform, BTile, -1, 200, "Hero");
                 UIKit.HStack(hero.gameObject, 0, 0, TextAnchor.MiddleCenter);
-                var art = WagonArt(hero.transform, d, 300, 116);
+                var art = WagonArt(hero.transform, d, 470, 194);
                 if (locked) art.color = new Color(0.3f, 0.3f, 0.33f);
-                var cap = HBox(card.transform, 8, 0, TextAnchor.MiddleLeft, -1, 50);
+                var cap = HBox(card.transform, 8, 0, TextAnchor.MiddleLeft, -1, 66);
                 int works = S.WorksLevel(d.Id);
-                Pill(cap.transform, null, "Carries " + S.WagonCapacity(d), 28);
-                if (works > 0) Pill(cap.transform, null, Standing.WorksNames[works], 28, BGold);
+                Pill(cap.transform, null, "Carries " + S.WagonCapacity(d), 36);
+                if (works > 0) Pill(cap.transform, null, Standing.WorksNames[works], 30, BGold);
                 // What you own: total, spare in the depot, and coupled to trains.
                 int own = S.WagonsOwned(d.Id), spare = S.WagonsInDepot(d.Id);
-                var owned = Box(card.transform, own > 0 ? Palette.Hex(0x2E4A2A) : BChip, -1, 56, "Owned");
+                var owned = Box(card.transform, own > 0 ? Palette.Hex(0x2E4A2A) : BChip, -1, 60, "Owned");
                 var ot = T1(owned.transform, own == 0 ? "You don't own any yet" : "Own " + own + "  ·  " + spare + " spare  ·  " + (own - spare) + " on trains",
-                    26, own > 0 ? BGood : BLabel, TextAnchor.MiddleCenter, own > 0, UIKit.Heading);
+                    34, own > 0 ? BGood : BLabel, TextAnchor.MiddleCenter, own > 0, UIKit.Heading);
                 UIKit.Stretch(ot.gameObject, 8);
                 var hauls = GameDatabase.Resources.Where(r => r.Cargo == d.Cargo && !r.Manufactured && !r.IsPart).ToList();
-                var hr = HBox(card.transform, 6, 0, TextAnchor.MiddleLeft, -1, 58);
-                foreach (var r in hauls.Take(5)) { if (r.IsPassenger) UIKit.Icon(hr.transform, "people", 54); else UIKit.ResIcon(hr.transform, r.Id, 50); }
+                foreach (var r in hauls.Take(works > 0 ? 2 : 4)) { if (r.IsPassenger) UIKit.Icon(cap.transform, "people", 64); else UIKit.ResIcon(cap.transform, r.Id, 62); }
                 Flex(card.transform);
                 if (!locked && own > 0 && works < Standing.WorksMax)
                 {
                     string wid = d.Id;
                     int cost = Standing.WorksCost(d, works);
                     Tag(PriceBtn(card.transform, Standing.WorksNames[works + 1] + " +" + Mathf.RoundToInt(Standing.WorksStep * 100) + "%", S.Coins >= cost ? BBlue : UIKit.Disabled, tr => UIKit.CoinIcon(tr, 36),
-                        Fmt.Num(cost), () => Result(S.UpgradeWagons(wid), Sfx.Build), 344, 70, true, 26), "wagon.works." + d.Id);
+                        Fmt.Num(cost), () => Result(S.UpgradeWagons(wid), Sfx.Build), 484, 74, true, 36), "wagon.works." + d.Id);
                 }
                 if (locked) { Big(card.transform, "Unlocks at level " + d.UnlockLevel, UIKit.Disabled, null, -1, 86, false, 32); continue; }
                 string id = d.Id;
                 // Buy and, for spare wagons in the depot, sell back for half price (coupled ones must be uncoupled first).
                 var btns = HBox(card.transform, 10, 0, TextAnchor.MiddleCenter, -1, 86);
-                float bw = own > 0 ? 167 : 344;
-                PriceBtn(btns.transform, "Buy", S.Coins >= d.PriceCoins ? UIKit.Green : UIKit.Disabled, tr => UIKit.CoinIcon(tr, 40), Fmt.Num(d.PriceCoins), () => Result(S.BuyWagon(id, target)), bw, 84, true, 30);
+                float bw = own > 0 ? 237 : 484;
+                PriceBtn(btns.transform, "Buy", S.Coins >= d.PriceCoins ? UIKit.Green : UIKit.Disabled, tr => UIKit.CoinIcon(tr, 40), Fmt.Num(d.PriceCoins), () => Result(S.BuyWagon(id, target)), bw, 84, true, 38);
                 if (own > 0)
                     Tag(PriceBtn(btns.transform, "Sell", spare > 0 ? UIKit.Red : UIKit.Disabled, tr => UIKit.CoinIcon(tr, 40),
-                        "+" + Fmt.Num(GameSession.WagonSellPrice(d)), () => Result(S.SellWagon(id), Sfx.Coin), bw, 84, spare > 0, 30), "wagon.sell." + d.Id);
-                if (own > 0 && spare == 0) T1(card.transform, "Uncouple one from a train to sell it", 22, BLabel, TextAnchor.MiddleCenter, false, UIKit.Heading);
+                        "+" + Fmt.Num(GameSession.WagonSellPrice(d)), () => Result(S.SellWagon(id), Sfx.Coin), bw, 84, spare > 0, 38), "wagon.sell." + d.Id);
             }
         }
 
@@ -1295,13 +1289,13 @@ namespace Ironhorse.Game
             T(ih.transform, Fmt.Num(amount), 60, Color.white, TextAnchor.MiddleCenter, true);
             var src = SourceOf(r.Id);
             var maker = MakerOf(r.Id);
-            string from = r.Season != null ? (r.Manufactured ? S.StorySeason.WorksName : "Every train") : r.IsPart ? "Contract rewards" : src != null ? src.Name : maker != null ? maker.Name : "";
+            string from = r.Season != null ? (r.Manufactured ? S.StorySeason.WorksName : "Every train") : r.Id == Balance.Springs ? "Mystery crates" : r.IsPart ? "Contract rewards" : src != null ? src.Name : maker != null ? maker.Name : "";
             var pin = Box(box.transform, BChip, -1, 54, "From");
             Row(pin.gameObject, 8, new RectOffset(8, 14, 0, 0), TextAnchor.MiddleCenter);
             UIKit.Icon(pin.transform, "nav_territory", 48);
             T1(pin.transform, from, 32, Color.white, TextAnchor.MiddleCenter, true);
             string id = r.Id;
-            Big(box.transform, "Get More", BBlue, () => GoGet(id), -1, 78, !r.IsPart || r.Season != null, 40);
+            Big(box.transform, "Get More", BBlue, () => GoGet(id), -1, 78, !r.IsPart || r.Season != null || r.Id == Balance.Springs, 40);
 
             var users = GameDatabase.Buildings.Where(b => b.Recipe != null && b.Recipe.Inputs.Any(i => i.id == r.Id)).Take(3).ToList();
             if (users.Count > 0)
