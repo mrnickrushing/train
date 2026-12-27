@@ -33,7 +33,10 @@ namespace Ironhorse.Game
             if (x.worksLevel < Stories.MaxWorksLevel)
             {
                 int coins = Stories.WorksUpgradeCoins(x.worksLevel);
-                PriceBtn(right, "Upgrade", BBlue, t => UIKit.CoinIcon(t, 42), Fmt.Num(coins), () => Result(S.UpgradeWorks(), Sfx.Build), 380, 80, S.Coins >= coins, 36);
+                var goods = S.WorksUpgradeGoods[0];
+                bool enough = S.Amount(goods.id) >= goods.amount;
+                Pill(right, t => UIKit.ResIcon(t, goods.id, 46), S.Amount(goods.id) + " / " + goods.amount, 34);
+                PriceBtn(right, "Upgrade", BBlue, t => UIKit.CoinIcon(t, 42), Fmt.Num(coins), () => Result(S.UpgradeWorks(), Sfx.Build), 380, 80, S.Coins >= coins && enough, 36);
             }
 
             var row = UIKit.Node("Row", body);
@@ -72,9 +75,18 @@ namespace Ironhorse.Game
             UIKit.ResIcon(made.transform, sel.Id, 120);
             Flex(made.transform);
             var n = VBox(made.transform, 4, 0, TextAnchor.MiddleRight, 190);
-            T1(n.transform, "×" + sel.Recipe.Output.amount, 58, Color.white, TextAnchor.MiddleRight, true);
+            T1(n.transform, "×" + S.WorksBatch(sel), 58, Color.white, TextAnchor.MiddleRight, true);
             var have = HBox(n.transform, 0, 0, TextAnchor.MiddleRight, -1, 42);
             Pill(have.transform, t => UIKit.Icon(t, "crate", 32), Fmt.Num(S.Amount(sel.Id)), 26);
+
+            // What the story asks for against what a batch makes: the reason to enlarge the works.
+            var ch = S.CurrentStoryChapter;
+            var stage = ch != null ? S.StageOf(ch.Def, S.Progress(ch.Def.Id)) : null;
+            int level = S.State.story.worksLevel;
+            bool ordered = stage != null && stage.ResourceId == sel.Id, small = ordered && stage.Amount > S.WorksBatch(sel);
+            string next = level >= Stories.MaxWorksLevel || level < sel.WorksLevel ? "" : "Level " + (level + 1) + " makes ×" + sel.Batch(level + 1);
+            string line = ordered ? "Order: " + stage.Amount + (next == "" ? "" : ".  " + next) : next;
+            if (line != "") T1(card.transform, line, 28, small ? BGold : BLabel, TextAnchor.MiddleCenter);
 
             T(card.transform, "Requirements", 30, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
             foreach (var i in sel.Recipe.Inputs)
@@ -195,7 +207,7 @@ namespace Ironhorse.Game
             string id = job.productId;
             int ready = S.WorksReady;
             float done = ready > 0 ? -1 : Mathf.Clamp01((float)((S.Now - job.startsAt) / Math.Max(1, job.endsAt - job.startsAt)));
-            ShowMarker(at.Value, "res:" + id, h => UIKit.ResIcon(h, id, 56), ready > 0 ? "+" + made.Recipe.Output.amount * ready : null, done, () => { if (S.WorksReady > 0) Result(S.CollectWorks(), Sfx.Coin); else OpenWorks(); }, ready > 0);
+            ShowMarker(at.Value, "res:" + id, h => UIKit.ResIcon(h, id, 56), ready > 0 ? "+" + S.WorksBatch(made) * ready : null, done, () => { if (S.WorksReady > 0) Result(S.CollectWorks(), Sfx.Coin); else OpenWorks(); }, ready > 0);
         }
     }
 }

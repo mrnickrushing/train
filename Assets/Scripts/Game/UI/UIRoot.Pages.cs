@@ -452,6 +452,7 @@ namespace Ironhorse.Game
                     : Signalbox.SignedIn ? "Connecting to your Google Play Games save..." : "Sign in to Google Play Games (left) to keep your railroad safe in your Google account.", 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
             T(list, "Privacy", 34, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
             Toggle(list, "Share play statistics", "Anonymous: sessions, levels, purchases, settings, errors. No name or account.", set.shareStats, () => Ridership.SetSharing(!set.shareStats));
+            Toggle(list, "Online leaderboard", "Race other players' scores in the story. They see a made-up railroad name, nothing else.", set.onlineRace, () => RaceWire.SetOnline(!set.onlineRace));
             if (Debug.isDebugBuild)
             {
                 T(list, "Developer tools", 34, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);

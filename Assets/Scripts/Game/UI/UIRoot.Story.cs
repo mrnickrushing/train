@@ -344,46 +344,50 @@ namespace Ironhorse.Game
 
         void StoryRanking(Transform body, Transform right)
         {
-            _boardSub = "You are " + GameSession.Ordinal(S.StoryPlaceNow);
+            RaceWire.Look();
+            var rows = S.RaceRows();
+            _boardSub = "You are " + GameSession.Ordinal(rows.FindIndex(r => r.Me) + 1);
             var panel = Box(body, BDeep, -1, -1, "Panel");
             UIKit.Stretch(panel.gameObject);
             Stack(panel.gameObject, 8, new RectOffset(14, 14, 10, 12), TextAnchor.UpperLeft);
             var head = HBox(panel.transform, 14, 0, TextAnchor.MiddleLeft, -1, 54);
             T(head.transform, "Round " + (S.State.story.round + 1) + " of " + Stories.Rounds, 36, BGold, TextAnchor.MiddleLeft, true).horizontalOverflow = HorizontalWrapMode.Overflow;
-            UIKit.Size(T1(head.transform, "Everyone starts again from zero every " + Stories.ChapterDays + " days. Rival lines are run by the game.", 26, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading).gameObject, -1, -1, 1);
+            UIKit.Size(T1(head.transform, !S.State.settings.onlineRace ? "Every line here is run by the game. Turn on Online leaderboard in Settings to race players."
+                : !S.RaceBoardIn ? "Waiting for the telegraph. Until it answers, every other line is run by the game."
+                : rows.Any(r => r.Game) ? "Players start again from zero every " + Stories.ChapterDays + " days. Lines marked Game fill the empty places."
+                : "Every line here is a player. All start again from zero every " + Stories.ChapterDays + " days.", 26, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading).gameObject, -1, -1, 1);
             var reset = Pill(head.transform, t => ClockIcon(t, 36), "", 28);
             var rt = reset.GetComponentInChildren<Text>();
             Action live = () => rt.text = "Resets in " + Fmt.Time(S.StoryRoundEndsIn);
             live(); Live(live);
-            var rows = Stories.Rivals.Select((r, i) => (name: r.Name, score: S.RivalRenown(i), me: false)).ToList();
-            rows.Add((S.State.townName + " Railroad", S.State.story.roundRenown, true));
-            rows = rows.OrderByDescending(r => r.score).ThenByDescending(r => r.me).ToList();
             var list = Scroller(panel.transform, "srank", false, 8);
             var colours = new[] { 0x8C3B2Eu, 0x2F6F8Fu, 0xA8662Bu, 0x4E7A3Au, 0x6B4A86u, 0x3C5A7Au, 0x2F7A66u, 0x8A6A2Au };
             // Every line in order; the player's own row stays in view under the list when it is far down.
-            int mine = rows.FindIndex(r => r.me);
+            int mine = rows.FindIndex(r => r.Me);
             for (int i = 0; i < rows.Count; i++) AddRow(list, i);
             if (mine >= 5) AddRow(panel.transform, mine);
 
             void AddRow(Transform into, int i)
             {
                 var r = rows[i];
-                var b = Box(into, r.me ? Palette.Hex(0x4C6A9C) : BCard, -1, 92, r.name);
-                if (r.me) { var o = b.gameObject.AddComponent<Outline>(); o.effectColor = BGold; o.effectDistance = new Vector2(3, -3); }
+                var b = Box(into, r.Me ? Palette.Hex(0x4C6A9C) : BCard, -1, 92, r.Name);
+                if (r.Me) { var o = b.gameObject.AddComponent<Outline>(); o.effectColor = BGold; o.effectDistance = new Vector2(3, -3); }
                 Row(b.gameObject, 18, new RectOffset(18, 18, 6, 6), TextAnchor.MiddleLeft);
                 var place = UIKit.KitImage(b.transform, i == 0 ? "round_gold" : i < 3 ? "round_brown" : "round_blue", "Place");
                 UIKit.Size(place.gameObject, 68, 68);
                 UIKit.Stretch(T(place.transform, (i + 1).ToString(), 36, Color.white, TextAnchor.MiddleCenter, true).gameObject);
-                if (r.me) FaceBadge(b.transform, "foreman", 72);
+                if (r.Me) FaceBadge(b.transform, "foreman", 72);
                 else
                 {
-                    var disc = UIKit.Panel(b.transform, Palette.Hex(colours[Array.FindIndex(Stories.Rivals, x => x.Name == r.name) % colours.Length]), "Badge", UIKit.Circle);
+                    var disc = UIKit.Panel(b.transform, Palette.Hex(colours[r.Name.Sum(c => c) % colours.Length]), "Badge", UIKit.Circle);
                     disc.raycastTarget = false;
                     UIKit.Size(disc.gameObject, 72, 72);
-                    UIKit.Stretch(T(disc.transform, string.Concat(r.name.Split(' ').Where(w => char.IsLetter(w[0])).Take(2).Select(w => w[0])), 30, Color.white, TextAnchor.MiddleCenter, true).gameObject);
+                    UIKit.Stretch(T(disc.transform, string.Concat(r.Name.Split(' ').Where(w => char.IsLetter(w[0])).Take(2).Select(w => w[0])), 30, Color.white, TextAnchor.MiddleCenter, true).gameObject);
                 }
-                UIKit.Size(T1(b.transform, r.name, 36, Color.white, TextAnchor.MiddleLeft, true).gameObject, -1, -1, 1);
-                Pill(b.transform, t => RenownIcon(t, 44), Fmt.Num(r.score), 32);
+                UIKit.Size(T1(b.transform, r.Name, 36, Color.white, TextAnchor.MiddleLeft, true).gameObject, -1, -1, 1);
+                if (r.Game) UIKit.Size(T(b.transform, "Game", 26, BLabel, TextAnchor.MiddleRight, false, UIKit.Heading).gameObject, 90, 60);
+                if (r.Me && S.State.settings.onlineRace) Big(b.transform, "New name", BBlue, () => { RaceWire.Rename(); _dirty = true; }, 200, 68, true, 28);
+                Pill(b.transform, t => RenownIcon(t, 44), Fmt.Num(r.Score), 32);
                 var g = HBox(b.transform, 0, 0, TextAnchor.MiddleRight, 380, 76);
                 GrantTiles(g.transform, Stories.RankReward(i + 1), 72);
             }

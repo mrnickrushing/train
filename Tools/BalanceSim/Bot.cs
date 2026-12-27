@@ -6,6 +6,9 @@
 //   BALANCE_SAVE_OUT=/abs/save.json dotnet run --project Tools/BalanceSim/current -- 60 1
 //                                     # also writes seed 1's game as a save the Editor loads (for store shots)
 //
+//   BOT=casual dotnet run --project Tools/BalanceSim/current -c Release "-p:BotExtra=STORY%3BWAVES" -- 29 3
+//                                     # plays the story seasons too and prints how each chapter went (BOT=casual: two short sessions)
+//
 // The bot plays like an engaged free player: five 12-minute sessions a day, everything collected,
 // every train kept busy, every free reward claimed, nuggets never spent.
 using System;
@@ -95,7 +98,13 @@ static class Program
     static List<string> Run(int days, int seed)
     {
         // Start on a Monday morning, local time = UTC.
-        _clock = new ManualClock(1767571200 + 14 * 86400 + 8 * 3600);
+#if STORY
+        double firstDay = Stories.FirstDay * 86400.0;
+        _tale.Clear(); _seenStage.Clear(); _batches = 0; _storyRun = -1;
+#else
+        double firstDay = 1767571200 + 14 * 86400;
+#endif
+        _clock = new ManualClock(firstDay + 8 * 3600);
         var state = GameSession.NewGame(_clock.Now, seed);
         state.settings.tutorialDone = true;
         S = new GameSession(state, _clock);
@@ -110,23 +119,95 @@ static class Program
         _yesterday = null;
 #endif
         var report = new List<string>();
-        double[] sessionHours = { 8, 12.5, 17, 20, 22.5 };
+        bool casual = Environment.GetEnvironmentVariable("BOT") == "casual";
+        double[] sessionHours = casual ? new[] { 8.0, 19.5 } : new[] { 8, 12.5, 17, 20, 22.5 };
         int[] marks = { 1, 2, 3, 5, 7, 10, 14, 21, 30, 45, 60 };
         for (int day = 0; day < days; day++)
         {
-            double dayStart = 1767571200 + (14 + day) * 86400;
+            double dayStart = firstDay + day * 86400;
             foreach (double h in sessionHours)
             {
                 double at = dayStart + h * 3600;
                 if (at > _clock.Now) { _clock.Now = at; S.State.lastSavedAt = at; }
-                Session(12 * 60);
+                Session((casual ? 8 : 12) * 60);
             }
             if (marks.Contains(day + 1))
                 report.Add(string.Format("{0,3} | {1,5} | {2,12:#,0} | {3,14} | {4,10} | {5,5} | {6,4}",
                     day + 1, S.Level, S.State.stats.coinsEarned, _nuggetsEarned, _blueprintsEarned, S.State.trains.Count, S.Population));
         }
+#if STORY
+        foreach (var line in _tale) Console.WriteLine("seed " + seed + " " + line);
+#endif
         return report;
     }
+
+#if STORY
+    static readonly List<string> _tale = new List<string>();
+    static readonly Dictionary<string, string> _seenStage = new Dictionary<string, string>();
+    static string _rounds = "", _last = "";
+    static int _round = -1, _batches, _storyRun = -1, _tier, _medals, _bestRound, _worksCoins;
+
+    /// <summary>Plays the season: makes what the chapter asks for, enlarges the works when an order is more than a batch, hauls, collects.</summary>
+    static void Story()
+    {
+        var st = S.State;
+        if (!S.StoryActive) return;
+        var x = st.story;
+        if (x.run != _storyRun)
+        {
+            if (_storyRun >= 0) _tale.Add("   season ended: pass tier " + _tier + " of " + Stories.Tiers + ", medallions " + _medals + ", renown by round" + _rounds + " " + _bestRound + ", last seen: " + _last + ", coins into the works " + _worksCoins);
+            _storyRun = x.run; _bestRound = 0; _round = x.round; _rounds = ""; _tier = 0; _worksCoins = 0;
+            _tale.Add("SEASON " + (x.run + 1) + " " + S.StorySeason.Name + ", player level " + S.Level + ", coins " + st.coins);
+        }
+        if (x.round != _round) { if (_round >= 0) _rounds += " " + _bestRound; _round = x.round; _bestRound = 0; }
+        if (S.StoryTier == Stories.Tiers && _tier < Stories.Tiers) _tale.Add(string.Format("   pass complete on day {0:0.0}", (S.StoryNow / 86400 - Stories.FirstDay - x.run * 14)));
+        _tier = S.StoryTier; _medals = x.medals; _bestRound = Math.Max(_bestRound, x.roundRenown);
+        if (S.WorksReady > 0) S.CollectWorks();
+        for (int t = 1; t <= S.StoryTier; t++) if (S.CanClaimStory(t, false)) Src("story pass", () => S.ClaimStory(t, false));
+        string raw = S.StorySeason.RawId;
+        foreach (var c in S.OpenChapters)
+        {
+            var pr = S.Progress(c.Def.Id);
+            string now = pr.done ? "done" : pr.stage.ToString(), was;
+            _seenStage.TryGetValue(x.run + c.Def.Id, out was);
+            if (now != was && (was != null || now != "done"))
+            {
+                _seenStage[x.run + c.Def.Id] = now;
+                if (pr.done) _tale.Add(string.Format("   chapter {0}: finished {1:0} h after opening, works level {2}, batches so far {3}, raw left {4}, player level {5}, coins {6:#,0}",
+                    c.Index + 1, (S.StoryNow - (Stories.FirstDay + x.run * 14 + c.Index * 3) * 86400.0) / 3600, x.worksLevel, _batches, S.Amount(raw), S.Level, st.coins));
+            }
+        }
+        var ch = S.CurrentStoryChapter;
+        if (ch == null) { _last = "all done"; return; }
+        var p = S.Progress(ch.Def.Id);
+        if (S.MustChoose(ch.Def, p)) S.ChooseStage(ch.Def.Id, 1 + (ch.Index + x.run) % 2);
+        var stage = S.StageOf(ch.Def, p);
+        _last = "chapter " + (ch.Index + 1) + " stage " + (p.stage + 1) + " " + p.delivered + "/" + stage.Amount + " " + stage.ResourceId + ", have " + S.Amount(stage.ResourceId) + ", works " + x.worksLevel + ", raw " + S.Amount(raw) + ", cannot: " + (S.StorySeason.Products.Where(q => q.Id == stage.ResourceId).Select(q => S.CantProduceStory(q)).FirstOrDefault() ?? "-") + ", " + string.Join(" ", S.StorySeason.Products.Select(q => q.Recipe.Inputs[1].id + " " + S.Amount(q.Recipe.Inputs[1].id))) + ", idle haulers " + st.haulers.Count(h => h.IsIdle) + ", wear " + string.Join("/", st.haulers.Select(h => S.WearOf(h).ToString("0.0")));
+        foreach (var h in st.haulers.Where(h => h.IsIdle).ToList())
+        {
+            if (st.wrenches > 2 && S.StillToSend(ch.Def.Id) > 0 && S.Amount(stage.ResourceId) > 0 && S.WearOf(h) > 0.76f) S.RepairHauler(h.uid);
+            Src("story", () => S.SendHauler(h.uid, ch.Def.Id));
+        }
+        var made = S.StorySeason.Products.FirstOrDefault(y => y.Id == stage.ResourceId);
+        if (made == null) return;
+        int order = S.StillToSend(ch.Def.Id) - S.Amount(made.Id);
+        Upgrade(made, stage.Amount);
+        foreach (var j in x.jobs.Where(j => j.productId == made.Id)) order -= Batch(made);
+        while (order > 0 && S.ProduceStory(made.Id).Ok) { order -= Batch(made); _batches++; }
+        if (order > 0 && S.Amount(raw) < made.Recipe.Inputs[0].amount) S.BuyStoryItem("raw");
+    }
+
+    static int Batch(WorksProduct p) { return S.WorksBatch(p); }
+
+    static void Upgrade(WorksProduct p, int order)
+    {
+        var x = S.State.story;
+        if (x.worksLevel >= Stories.MaxWorksLevel) return;
+        int before = S.State.coins;
+        if (x.worksLevel < p.WorksLevel || order > Batch(p)) S.UpgradeWorks();
+        _worksCoins += before - S.State.coins;
+    }
+#endif
 
     static double _sessionEnd;
 
@@ -173,6 +254,17 @@ static class Program
         if (st.trains.Count >= S.FleetCapacity && !S.StationComplete && !S.LayingPlatform && st.level >= S.NextPlatformLevel && NextLoco() != null)
             foreach (var r in S.NextPlatformResources) _save.Add(r.id);
 #endif
+#if STORY
+        // Goods the story's next batch needs are held back from factories and orders until it is made.
+        var storyWants = S.CurrentStoryChapter;
+        if (storyWants != null)
+        {
+            var goods = S.StageOf(storyWants.Def, S.Progress(storyWants.Def.Id)).ResourceId;
+            var recipe = S.StorySeason.Products.FirstOrDefault(p => p.Id == goods);
+            string hold = recipe != null ? recipe.Recipe.Inputs[1].id : goods;
+            if (S.Amount(hold) < (recipe != null ? recipe.Recipe.Inputs[1].amount : S.StillToSend(storyWants.Def.Id))) _save.Add(hold);
+        }
+#endif
         // Trains home: unload (and open crates).
         foreach (var t in st.trains.ToList())
         {
@@ -185,12 +277,15 @@ static class Program
         {
             if (S.IsProductionDone(b)) Src("production", () => S.CollectProduction(b.uid));
             if (S.PendingRent(b) > 0 && S.RentFill(b) > 0.3f) Src("rent", () => S.CollectRent(b.uid));
-            if (GameDatabase.Building(b.defId).Recipe != null && S.IsReady(b)) while (S.Enqueue(b.uid).Ok) { }
+            if (GameDatabase.Building(b.defId).Recipe != null && !GameDatabase.Building(b.defId).Recipe.Inputs.Any(i => Saved(i.id)) && S.IsReady(b)) while (S.Enqueue(b.uid).Ok) { }
         }
         foreach (var c in st.contracts.ToList()) if (S.CanDeliver(c) && !c.requirements.Any(r => Saved(r.id))) Src(Express(c) ? "telegram" : "contract", () => S.DeliverContract(c.uid));
         // Contracts needing what we can't get for a long time are skipped now and then.
         foreach (var c in st.contracts.ToList())
             if (c.requirements.Any(r => !S.ObtainableResources().Contains(r.id))) S.DiscardContract(c.uid);
+#if STORY
+        Story();
+#endif
         foreach (var p in DepthContent.Projects)
         {
             var stage = S.IsProjectUnlocked(p) ? S.CurrentStage(p) : null;
@@ -322,6 +417,16 @@ static class Program
     {
         var st = S.State;
         var need = new HashSet<string>(st.contracts.SelectMany(c => c.requirements).Where(r => S.Amount(r.id) < r.amount).Select(r => r.id));
+#if STORY
+        string fetch = null; // the story waits for this good: one train goes for it first, as a player would
+        if (S.CurrentStoryChapter != null)
+        {
+            var sp = S.Progress(S.CurrentStoryChapter.Def.Id);
+            var want = S.StageOf(S.CurrentStoryChapter.Def, sp);
+            var by = S.StorySeason.Products.FirstOrDefault(y => y.Id == want.ResourceId);
+            foreach (var i in by != null ? by.Recipe.Inputs : new[] { new ResourceAmount(want.ResourceId, want.Amount) }) if (S.Amount(i.id) < i.amount) { need.Add(i.id); if (st.trains.All(t => t.IsIdle || S.HasArrived(t) || GameDatabase.Destination(t.destinationId).ResourceId != i.id)) fetch = i.id; }
+        }
+#endif
         foreach (var t in st.trains.Where(x => x.IsIdle && !S.HasArrived(x)).ToList())
         {
             DestinationDef best = null;
@@ -356,6 +461,10 @@ static class Program
             }
 #if WAVES
             var run = bestRun;
+#if STORY
+            var ask = GameDatabase.Destinations.FirstOrDefault(d => d.ResourceId == fetch && S.IsDestinationUnlocked(d) && S.PreviewDispatch(t, d).Possible && S.PreviewDispatch(t, d).Amount > 0);
+            if (ask != null) { best = ask; run = RunKind.Standard; fetch = null; }
+#endif
             if (best != null) Src("dispatch", () => S.Dispatch(t.uid, best.Id, run));
 #else
             if (best != null) Src("dispatch", () => S.Dispatch(t.uid, best.Id));

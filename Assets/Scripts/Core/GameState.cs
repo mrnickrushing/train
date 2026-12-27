@@ -137,6 +137,16 @@ namespace Ironhorse.Core
         // Christmas on the Frontier (see GameSession.Christmas.cs)
         public ChristmasState christmas = new ChristmasState();
         public StoryState story = new StoryState();
+        /// <summary>The last few seasons as they were left, and every season ever played: one that comes back (a clock set
+        /// back) goes on from there, so nothing in it can be collected twice.</summary>
+        public List<StoryState> storyPast = new List<StoryState>();
+        public List<int> storyRuns = new List<int>();
+        /// <summary>The latest time the server gave (unix seconds): the story calendar never goes back before it.</summary>
+        public double serverSeen;
+        /// <summary>The online leaderboard (Race.cs): this railroad's key and name on it, and finished rounds awaiting their place.</summary>
+        public string raceKey = "";
+        public string raceName = "";
+        public List<RaceDue> raceDue = new List<RaceDue>();
 
         public Stats stats = new Stats();
         public Settings settings = new Settings();
@@ -153,6 +163,12 @@ namespace Ironhorse.Core
         /// <summary>The three-day ranking round being played, and the renown earned in it.</summary>
         public int round;
         public int roundRenown;
+        /// <summary>The server has this round's score, so its place is the server's to give.</summary>
+        public bool filed;
+        /// <summary>Rounds already settled this season; none pays twice.</summary>
+        public int paidRounds;
+        /// <summary>The place last seen on the online board this round: leaving the board can't better it.</summary>
+        public int seen;
         public bool premium;
         public List<int> claimedFree = new List<int>();
         public List<int> claimedPremium = new List<int>();
@@ -486,6 +502,8 @@ namespace Ironhorse.Core
         public int graphics;
         /// <summary>Send anonymous play statistics (sessions, levels, guide steps, purchases). Settings can turn it off.</summary>
         public bool shareStats = true;
+        /// <summary>Race other players on the story leaderboard, under a made-up name.</summary>
+        public bool onlineRace = true;
     }
 
     public static class ResourceListExt

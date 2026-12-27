@@ -157,7 +157,7 @@ namespace Ironhorse.Game
                     : AppleAccount.SignedIn ? "This signs you out of Sign in with Apple, unlinks your purchases from your Apple ID and erases"
                     : "This erases";
                 T(panel.transform, account + " your railroad, coins and nuggets on this device. "
-                    + "The anonymous play statistics sent from this device are deleted too. One-time purchases such as the Big Tender come back with Restore purchases. This cannot be undone.", 32, Color.white, TextAnchor.MiddleCenter, false, UIKit.Heading);
+                    + "The anonymous play statistics sent from this device and your line on the leaderboard are deleted too. One-time purchases such as the Big Tender come back with Restore purchases. This cannot be undone.", 32, Color.white, TextAnchor.MiddleCenter, false, UIKit.Heading);
                 if (AppleAccount.SignedIn)
                     T(panel.transform, android ? "To also remove the game from your Apple ID: account.apple.com › Sign-In and Security › Sign in with Apple."
                         : "To also remove the app from your Apple ID: iPhone Settings › your name › Sign in with Apple.", 28, BLabel, TextAnchor.MiddleCenter, false, UIKit.Heading);

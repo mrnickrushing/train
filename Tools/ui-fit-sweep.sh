@@ -70,6 +70,7 @@ SCREENS=(
  "site|u.OpenProjectSite(Ironhorse.Core.DepthContent.Projects[0].Id);"
  "ledger|typeof(Ironhorse.Game.UIRoot).GetMethod(\"OpenProgress\", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(u, null);"
  "feats|typeof(Ironhorse.Game.UIRoot).GetMethod(\"OpenFeats\", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(u, null);"
+ "settings|typeof(Ironhorse.Game.UIRoot).GetMethod(\"OpenSettings\", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(u, null);"
  "rate_card|u.ShowRateCard();"
 )
 while read -r name w h; do

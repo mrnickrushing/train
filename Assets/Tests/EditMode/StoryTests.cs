@@ -222,9 +222,50 @@ namespace Ironhorse.Tests
         }
 
         [Test]
+        public void Orders_AskForTheNextUpgrade_ChapterByChapter()
+        {
+            foreach (var season in Stories.Seasons)
+            {
+                var a = season.Products[0];
+                var first = season.Chapters[0].Def.Stages;
+                Assert.AreEqual(new[] { 50, 50, 60 }, first.Where(x => x.ResourceId == a.Id).Select(x => x.Amount).ToArray(), "the third order needs level 2");
+                int level = 1;
+                foreach (var c in season.Chapters)
+                    foreach (var stage in c.Def.Stages)
+                    {
+                        var p = season.Products.FirstOrDefault(x => x.Id == stage.ResourceId);
+                        if (p == null) continue;
+                        int need = Enumerable.Range(p.WorksLevel, Stories.MaxWorksLevel).First(l => p.Batch(l) >= stage.Amount);
+                        Assert.GreaterOrEqual(need, level, c.Def.Id + " never asks for less than the chapters before");
+                        Assert.LessOrEqual(need, level + 2, c.Def.Id + " never jumps far ahead");
+                        level = need;
+                    }
+                Assert.AreEqual(9, level);
+            }
+        }
+
+        [Test]
+        public void EnlargingTheWorks_MakesBiggerBatches_AndTakesMaterial()
+        {
+            var p = _s.StorySeason.Products[0];
+            string raw = _s.StorySeason.RawId;
+            Assert.AreEqual(50, _s.WorksBatch(p));
+            _s.State.coins = 100000;
+            _s.State.inventory.Change(raw, -_s.Amount(raw));
+            Assert.IsFalse(_s.UpgradeWorks().Ok, "coins alone don't do it");
+            _s.State.inventory.Change(raw, Stories.WorksUpgradeRaw(1));
+            Assert.IsTrue(_s.UpgradeWorks().Ok);
+            Assert.AreEqual(0, _s.Amount(raw));
+            Assert.AreEqual(60, _s.WorksBatch(p));
+            _clock.Now += 14 * Day; _s.Tick();
+            Assert.AreEqual(1, St.worksLevel, "the next season opens a works of its own");
+        }
+
+        [Test]
         public void LoadOnTheRoad_CountsWhenTheSeasonEnds()
         {
             var c = _s.StorySeason.Chapters[0];
+            _s.Progress(c.Def.Id).delivered = c.Def.Stages[0].Amount - 20; // the wagon has the last of it aboard
             _s.State.inventory.Change(c.Def.Stages[0].ResourceId, 20);
             Assert.IsTrue(_s.SendHauler(_s.State.haulers[0].uid, c.Def.Id).Ok);
             _clock.Now += 14 * Day; // closed the game before it arrived

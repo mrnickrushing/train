@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace Ironhorse.Core
 {
-    // Story seasons: a new story, works and set of goods every 14 local days, a new chapter and ranking round every three. Chapters are
+    // Story seasons: a new story, works and set of goods every 14 days, a new chapter and ranking round every three (midnight UTC, for everyone at once). Chapters are
     // delivered by the haulers (GameSession.Haulage) like territory projects. Content and tuning live in Stories.cs.
     public sealed partial class GameSession
     {
@@ -16,6 +16,9 @@ namespace Ironhorse.Core
         void RepairStory()
         {
             if (State.story == null) State.story = new StoryState();
+            if (State.storyPast == null) State.storyPast = new List<StoryState>();
+            if (State.storyRuns == null) State.storyRuns = new List<int>();
+            RepairRace();
             var x = State.story;
             if (x.claimedFree == null) x.claimedFree = new List<int>();
             if (x.claimedPremium == null) x.claimedPremium = new List<int>();
@@ -37,7 +40,23 @@ namespace Ironhorse.Core
 
         // ================================================================ Calendar
 
-        int StoryRunToday { get { return Math.Max(0, (LocalDay - Stories.FirstDay) / Stories.SeasonDays); } }
+        double _serverAhead;
+        /// <summary>The app is asking the server for the time: no season or round turns over until it answers or gives up.</summary>
+        public bool AwaitingServerTime { get; set; }
+
+        /// <summary>The time the story calendar goes by: the server's when it has answered, so a phone's clock can't move it, and
+        /// never before the last time the server gave.</summary>
+        public double StoryNow { get { return Math.Max(Now + _serverAhead, State.serverSeen); } }
+
+        public void ServerTime(double now)
+        {
+            _serverAhead = now - Now;
+            State.serverSeen = now;
+            AwaitingServerTime = false;
+        }
+
+        int StoryDay { get { return (int)Math.Floor(StoryNow / 86400.0); } }
+        int StoryRunToday { get { return Math.Max(0, (StoryDay - Stories.FirstDay) / Stories.SeasonDays); } }
         int StoryStartDay { get { return Stories.FirstDay + State.story.run * Stories.SeasonDays; } }
 
         public bool StoryUnlocked { get { return State.level >= Stories.UnlockLevel && PastTutorial; } }
@@ -48,18 +67,18 @@ namespace Ironhorse.Core
         /// <summary>The season on now (the one the calendar shows before the player has joined).</summary>
         public StorySeasonDef StorySeason { get { return Stories.At(State.story.run >= 0 ? State.story.run : StoryRunToday); } }
 
-        public double StoryEndsIn { get { return Math.Max(0, (StoryStartDay + Stories.SeasonDays) * 86400.0 - (Now + UtcOffsetSeconds)); } }
+        public double StoryEndsIn { get { return Math.Max(0, (StoryStartDay + Stories.SeasonDays) * 86400.0 - StoryNow); } }
 
         // Ranking rounds: three days each from the season's first midnight; the season's end cuts the last one short.
-        int StoryRoundToday { get { return Math.Max(0, Math.Min(Stories.Rounds - 1, (LocalDay - StoryStartDay) / Stories.ChapterDays)); } }
+        int StoryRoundToday { get { return Math.Max(0, Math.Min(Stories.Rounds - 1, (StoryDay - StoryStartDay) / Stories.ChapterDays)); } }
         int StoryRoundDays { get { return Math.Min(Stories.ChapterDays, Stories.SeasonDays - State.story.round * Stories.ChapterDays); } }
-        public double StoryRoundEndsIn { get { return Math.Max(0, (StoryStartDay + State.story.round * Stories.ChapterDays + StoryRoundDays) * 86400.0 - (Now + UtcOffsetSeconds)); } }
+        public double StoryRoundEndsIn { get { return Math.Max(0, (StoryStartDay + State.story.round * Stories.ChapterDays + StoryRoundDays) * 86400.0 - StoryNow); } }
         double StoryRoundShare { get { return Math.Max(0, 1 - StoryRoundEndsIn / (StoryRoundDays * 86400.0)); } }
 
         /// <summary>Seconds until a chapter opens (0 = open).</summary>
         public double ChapterOpensIn(ChapterStory c)
         {
-            return Math.Max(0, (StoryStartDay + c.Index * Stories.ChapterDays) * 86400.0 - (Now + UtcOffsetSeconds));
+            return Math.Max(0, (StoryStartDay + c.Index * Stories.ChapterDays) * 86400.0 - StoryNow);
         }
 
         public bool IsChapterOpen(ChapterStory c) { return StoryActive && StorySeason.Chapters.Contains(c) && ChapterOpensIn(c) <= 0; }
@@ -79,9 +98,10 @@ namespace Ironhorse.Core
             if (!StoryUnlocked) return false;
             bool finished = WorksReady > _worksReady; // a batch came off a bench: the open board shows Collect
             _worksReady = WorksReady;
+            if (AwaitingServerTime) return finished;
             int today = StoryRunToday, run = State.story.run;
-            // One ahead can be a flight west over the season's last midnight; more than that is a clock that was set forward.
-            if (run >= today && run <= today + 1)
+            // Up to a day early is a phone whose clock runs ahead at the season's last midnight.
+            if (run == today || (run == today + 1 && StoryStartDay * 86400.0 - StoryNow < 86400))
             {
                 // Only ever forward: a clock set ahead and back can't play a round twice.
                 if (StoryRoundToday <= State.story.round) return finished;
@@ -90,26 +110,35 @@ namespace Ironhorse.Core
                 State.story.round = StoryRoundToday;
                 return true;
             }
+            // Played long ago and no longer kept: the clock is far off, so the season stays as it is until the calendar is right.
+            if (run >= 0 && State.storyRuns.Contains(today) && State.storyPast.All(p => p.run != today)) return finished;
             if (run >= 0) SettleStory(); // also when the clock went back: what was earned is still paid
             StartStory(today);
             return true;
         }
 
+        const int PastStories = 4;
+
         void StartStory(int run)
         {
             var old = State.story;
-            State.story = new StoryState
-            {
-                run = run, medals = old.medals, worksLevel = old.worksLevel, extraSlots = old.extraSlots, report = old.report,
-            };
+            if (old.run >= 0) State.storyPast.Add(old);
+            var back = State.storyPast.FirstOrDefault(p => p.run == run); // a season left early goes on where it was
+            State.storyPast.Remove(back);
+            while (State.storyPast.Count > PastStories) State.storyPast.RemoveAt(0);
+            if (!State.storyRuns.Contains(run)) State.storyRuns.Add(run);
+            State.story = back ?? new StoryState { run = run };
+            State.story.medals = old.medals;
+            State.story.extraSlots = old.extraSlots;
+            State.story.report = old.report;
             foreach (var r in State.inventory.Where(r => GameDatabase.Resource(r.id)?.Season != null).ToList()) State.inventory.Change(r.id, -r.amount);
             foreach (var t in State.trains) t.storyRaw = Math.Max(0, t.storyRaw); // still aboard: it is the new season's material when unloaded
             RepairStory();
             State.story.round = StoryRoundToday;
             if (old.run < 0)
-                State.inventory.Change(StorySeason.RawId, Math.Min(Stories.LateRawMax, (LocalDay - StoryStartDay) * Stories.LateRawPerDay));
+                State.inventory.Change(StorySeason.RawId, Math.Min(Stories.LateRawMax, (StoryDay - StoryStartDay) * Stories.LateRawPerDay));
             // The same theme comes round again: its story can be told again.
-            foreach (var c in StorySeason.Chapters) { State.storySeen.Remove("pitch_" + c.Def.Id); State.storySeen.Remove("finale_" + c.Def.Id); State.storySeen.Remove("news_" + c.Def.Id); }
+            if (back == null) foreach (var c in StorySeason.Chapters) { State.storySeen.Remove("pitch_" + c.Def.Id); State.storySeen.Remove("finale_" + c.Def.Id); State.storySeen.Remove("news_" + c.Def.Id); }
             StorySeasonStarted?.Invoke(StorySeason);
         }
 
@@ -136,13 +165,22 @@ namespace Ironhorse.Core
             x.report = lines.Count == 0 ? "" : "Season over\n" + season.Name + "\n" + string.Join("\n", lines);
         }
 
-        /// <summary>Pays the place in the round being played and clears its score; null when nothing was earned in it.</summary>
+        /// <summary>Pays the place in the round being played and clears its score; null when nothing was earned in it or the
+        /// server has yet to give the place.</summary>
         string SettleStoryRound()
         {
-            if (State.story.roundRenown <= 0) return null;
-            int place = StoryPlace(1);
-            State.story.roundRenown = 0;
-            return "Finished " + Ordinal(place) + " of " + (Stories.Rivals.Length + 1) + ": " + Apply(Stories.RankReward(place));
+            var x = State.story;
+            int earned = x.roundRenown, seen = x.seen;
+            bool filed = x.filed && State.settings.onlineRace;
+            x.roundRenown = 0;
+            x.filed = false;
+            x.seen = 0;
+            if (earned <= 0 || x.round < x.paidRounds) return null;
+            x.paidRounds = x.round + 1;
+            // On the online board: the place comes from the server once everyone's score is in (RaceResult).
+            if (filed) { State.raceDue.Add(new RaceDue { run = x.run, round = x.round, renown = earned, place = seen }); return null; }
+            int place = Math.Max(seen, 1 + Stories.Rivals.Where((r, i) => Stories.RivalFinal(i, x.round) > earned).Count());
+            return PayRound(place, Math.Max(place, Stories.Rivals.Length + 1));
         }
 
         /// <summary>Renown climbs the pass for the whole season and the ranking for the round.</summary>
@@ -191,7 +229,7 @@ namespace Ironhorse.Core
         public int StoryRawFor(DispatchPreview p)
         {
             if (!StoryActive) return 0;
-            return Math.Max(Stories.RawMin, (int)Math.Round(p.BaseAmount * Stories.RawShare * (State.story.premium ? Stories.PremiumRaw : 1)));
+            return (int)Math.Round(Math.Min(Stories.RawMax, Stories.RawMin + p.BaseAmount / Stories.RawPerLoad) * (State.story.premium ? Stories.PremiumRaw : 1));
         }
 
         /// <summary>Takes the season's material off an unloading train; "" when it carries none.</summary>
@@ -221,6 +259,8 @@ namespace Ironhorse.Core
             }
         }
 
+        /// <summary>Goods a batch comes out as, at the works' level when it is collected.</summary>
+        public int WorksBatch(WorksProduct p) { return p.Batch(State.story.worksLevel); }
         public double WorksSeconds(WorksProduct p) { return p.Recipe.Seconds * Stories.WorksTime(State.story.worksLevel); }
         public int WorksReady { get { return State.story.jobs.Count(j => Now >= j.endsAt); } }
 
@@ -248,7 +288,7 @@ namespace Ironhorse.Core
             double start = s.jobs.Count == 0 ? Now : Math.Max(Now, s.jobs[s.jobs.Count - 1].endsAt);
             s.jobs.Add(new WorksJob { productId = productId, startsAt = start, endsAt = start + WorksSeconds(p) });
             RaiseChanged();
-            return ActionResult.Success(p.Recipe.Output.amount + " " + GameDatabase.Resource(productId).Name + " on the bench");
+            return ActionResult.Success(WorksBatch(p) + " " + GameDatabase.Resource(productId).Name + " on the bench");
         }
 
         string CollectWorksJobs(bool all)
@@ -257,9 +297,10 @@ namespace Ironhorse.Core
             foreach (var j in State.story.jobs.Where(j => all || Now >= j.endsAt).ToList())
             {
                 var p = StorySeason.Products.First(x => x.Id == j.productId);
-                State.inventory.Change(p.Id, p.Recipe.Output.amount);
-                State.stats.produced.Change(p.Id, p.Recipe.Output.amount);
-                got.Change(p.Id, p.Recipe.Output.amount);
+                int made = WorksBatch(p);
+                State.inventory.Change(p.Id, made);
+                State.stats.produced.Change(p.Id, made);
+                got.Change(p.Id, made);
                 EarnRenown(Stories.RenownPerBatch);
                 State.story.jobs.Remove(j);
             }
@@ -298,14 +339,18 @@ namespace Ironhorse.Core
             return ActionResult.Success(StorySeason.WorksName + " is good as new");
         }
 
+        /// <summary>Raw material the next works level takes, beside the coins.</summary>
+        public ResourceAmount[] WorksUpgradeGoods { get { return new[] { new ResourceAmount(StorySeason.RawId, Stories.WorksUpgradeRaw(State.story.worksLevel)) }; } }
+
         public ActionResult UpgradeWorks()
         {
             var s = State.story;
             if (!StoryActive) return ActionResult.Fail("The works opens at level " + Stories.UnlockLevel);
             if (s.worksLevel >= Stories.MaxWorksLevel) return ActionResult.Fail("Fully upgraded");
             int coins = Stories.WorksUpgradeCoins(s.worksLevel);
-            if (!CanAfford(coins, null)) return ActionResult.Fail(MissingText(coins, null));
-            Pay(coins, null);
+            var raw = WorksUpgradeGoods;
+            if (!CanAfford(coins, raw)) return ActionResult.Fail(MissingText(coins, raw));
+            Pay(coins, raw);
             s.worksLevel++;
             RaiseChanged();
             return ActionResult.Success(StorySeason.WorksName + " is now level " + s.worksLevel);
@@ -384,11 +429,7 @@ namespace Ironhorse.Core
             return ActionResult.Success(got);
         }
 
-        /// <summary>A rival's renown in this round so far (index into <see cref="Stories.Rivals"/>).</summary>
-        public int RivalRenown(int rival) { return RivalRenown(rival, StoryRoundShare); }
+        /// <summary>A game-run rival's renown in this round so far (index into <see cref="Stories.Rivals"/>).</summary>
         int RivalRenown(int rival, double share) { return (int)(Stories.RivalFinal(rival, State.story.round) * Math.Pow(share, Stories.Rivals[rival].Pace)); }
-
-        int StoryPlace(double share) { return 1 + Stories.Rivals.Where((r, i) => RivalRenown(i, share) > State.story.roundRenown).Count(); }
-        public int StoryPlaceNow { get { return StoryPlace(StoryRoundShare); } }
     }
 }

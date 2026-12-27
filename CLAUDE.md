@@ -206,16 +206,26 @@ locomotives, wagons and people stay on URP Lit. Music: `Resources/Audio/music_ch
 ## Story seasons (always on)
 
 `Core/Stories.cs` (content, tuning) and `Core/GameSession.Stories.cs`; state in `State.story`. Four seasons (The Long White, The Grand
-Exposition, High Water, The Bone Rush) take turns, 14 days each by the player's local date. A season brings its own raw material (rides
+Exposition, High Water, The Bone Rush) take turns, 14 days each, turning over at midnight UTC for everyone at once. A season brings its own raw material (rides
 home on every train), three goods made in its **works** building, five characters' **chapters** (a chapter opens every 3 days: days 0, 3,
-6, 9, 12), medallions with a shop, a 25-tier pass (premium track for nuggets, no real money) and a **leaderboard that starts from zero
-every 3 days** (`Stories.Rounds`, `SettleStoryRound`; prizes each round; the rivals are run by the game and the board says so). A chapter
+6, 9, 12), medallions with a shop, a 20-tier pass (premium track for nuggets, no real money) and a **leaderboard that starts from zero
+every 3 days** (`Stories.Rounds`, `SettleStoryRound`; prizes each round). A chapter
 is a `ProjectDef` with `Season` set, so haulers, stages and pins are the haulage code's; one stage per chapter offers a choice (`Alt`,
-`ChooseStage`). Season goods live outside the warehouse limit and leftovers become medallions when the season turns.
+`ChooseStage`). **Economy**: every season's works starts at level 1; each level adds to a batch (`WorksProduct.Batch`: 50, 60, 70...) and costs coins
+plus raw material. A chapter order is one batch at the works level the story has got to (`one(product, level)` in `Stories.Season`), so
+the third order of a season is the first that needs an upgrade and chapter five wants level 9; a smaller works needs a second batch.
+Measure changes with the balance bot: `BOT=casual dotnet run --project Tools/BalanceSim/current -c Release "-p:BotExtra=STORY%3BWAVES" -- 29 4`
+(and without BOT for the busy player): every chapter should be finished before the next opens, the busy one not past the pass before day 9.
+Season goods live outside the warehouse limit and leftovers become medallions when the season turns.
 UI: `UIRoot.Story.cs` (HUD banner, season board, news pages, Contracts > Story), `UIRoot.Works.cs`, `StoryScene.cs` (dialogue over the
 live map) with the lines in `StorySeasonLines.cs`. Links: `ironhorse://story[/pass|shop|rank]`. World: `ProjectSites.Stories.cs` (five
 spots used in turn, set pieces per season, centrepiece `event_<season>`), `StoryWorks.cs` (`works_<season>`). `Stories.SiteMeters` must
 equal the lengths of the roads `story0`..`story4` in `HaulRoutes`. Art: `Tools/art/ai_story.py` (paid; skips what exists).
+**Leaderboard across players** (`Core/Race.cs`, `Platform/RaceWire.cs`, server in `Tools/ridership`): boards of 30, made-up names from
+`RaceNames`, Settings switch `onlineRace`; lines run by the game (marked Game) fill a board up to nine. A finished round waits in
+`State.raceDue` for its place. **Clock**: `StoryNow` is the server's time (`ServerTime`, asked at launch, on return and when the phone's
+clock jumps; `AwaitingServerTime` holds the calendar meanwhile) and never earlier than `State.serverSeen`. A season that comes back
+resumes from `State.storyPast`, so nothing is collected twice. Offline it goes by the phone. The wire is off in the Editor.
 To look at another season in Play mode: `GameRoot.Instance.Clock.Offset += 14 * 86400`.
 
 ## Rendering extras

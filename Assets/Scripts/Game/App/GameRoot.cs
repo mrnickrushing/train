@@ -135,6 +135,7 @@ namespace Ironhorse.Game
             }
             G.Session = new GameSession(state, Clock);
             Ridership.Attach(G.Session, fresh);
+            RaceWire.Attach(G.Session);
             if (adopted != null) Ridership.Clip("cloud.adopt");   // a new install took the railroad kept in iCloud
             QualitySetup.SetLite(QualitySetup.WantsLite(state.settings));
             ReadTimeZone();
@@ -317,6 +318,7 @@ namespace Ironhorse.Game
         public void ResetGame()
         {
             Strongbox.Empty();
+            RaceWire.Leave(G.Session.State);
             GameCenter.ForgetPlay();    // Android: what was reported to Play Games for this player (nothing on iPhone)
             SaveSystem.Delete();
             Instance = null;
