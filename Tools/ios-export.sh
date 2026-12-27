@@ -15,7 +15,7 @@ unity status --until-ready >/dev/null
 unity command --project-path "$ROOT" script eval --timeout 3000 --code \
   'UnityEditor.PlayerSettings.iOS.appleDeveloperTeamID = "PH4AKDQ4Q7"; Ironhorse.EditorTools.BuildScript.BuildIos(); return 0;' >/dev/null
 grep "\[Ironhorse\] iOS build" "$LOG" | tail -1
-! tail -50 "$LOG" | grep -q "\[Ironhorse\] iOS build failed"
+if tail -50 "$LOG" | grep -q "\[Ironhorse\] iOS build failed"; then echo "the export failed; nothing uploaded" >&2; exit 1; fi
 rm -f /tmp/ios-xcode.zip
 (cd "$ROOT" && zip -qry /tmp/ios-xcode.zip ios -x "ios/*_DoNotShip/*")
 ls -lh /tmp/ios-xcode.zip

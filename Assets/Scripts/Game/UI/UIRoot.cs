@@ -543,7 +543,7 @@ namespace Ironhorse.Game
             int deliverable = S.State.contracts.Count(c => S.CanDeliver(c)) + S.ProjectsReadyToDeliver;
             _contractsBadge.text = deliverable.ToString();
             _contractsBadge.transform.parent.gameObject.SetActive(deliverable > 0);
-            int ready = S.State.trains.Count(t => S.HasArrived(t) || (t.IsIdle && S.WagonsOf(t).Count > 0));
+            int ready = S.State.trains.Count(t => S.HasArrived(t) || (t.IsIdle && S.WagonsOf(t).Count > 0 && S.TripsLeft(t) > 0));
             _trainsBadge.text = ready.ToString();
             _trainsBadge.transform.parent.gameObject.SetActive(ready > 0);
         }
@@ -676,6 +676,7 @@ namespace Ironhorse.Game
         public void Back()
         {
             if (Celebrations.Instance != null && Celebrations.Instance.Busy) return; // a full-screen scene covers whatever would close
+            if (_window == null && TownView.Instance != null && TownView.Instance.PlacingDefId != null) { TownView.Instance.CancelPlacement(); return; }
             for (int i = _popupLayer.childCount - 1; i >= 0; i--)
             {
                 var top = _popupLayer.GetChild(i);
@@ -688,7 +689,7 @@ namespace Ironhorse.Game
 
         /// <summary>What a popup's way out is called, safest first: the kit's close button, then the X and "later"
         /// buttons the cards build with Big (named "Button " + their text).</summary>
-        static readonly string[] WaysOut = { "Close", "Button X", "Button Later", "Button Not now", "Button Maybe later", "Button No thanks", "Button Keep playing", "Button Cancel", "Button Back", "Button OK" };
+        static readonly string[] WaysOut = { "Close", "Button X", "Button Later", "Button Not now", "Button Maybe later", "Button No thanks", "Button Keep playing", "Button Cancel", "Button Back", "Button OK", "Button Claim" };
 
         static bool PressClose(Transform root)
         {

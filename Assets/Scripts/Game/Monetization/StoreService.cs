@@ -69,6 +69,8 @@ namespace Ironhorse.Game
             if (Time.realtimeSinceStartup < _openUntil) { if (done != null) done(ActionResult.Fail("The store is still answering. Try again in a moment.")); return; }
             var can = G.Session.CanBuy(productId);
             if (!can.Ok) { if (done != null) done(can); return; }
+            // Offline nothing can be charged, and a marker left behind could later take a purchase made on another device for this one.
+            if (Application.internetReachability == NetworkReachability.NotReachable) { if (done != null) done(ActionResult.Fail("No internet connection. Connect and try again.")); return; }
             var markers = G.Session.State.pendingPurchases;
             var before = new System.Collections.Generic.List<PendingPurchase>(markers);
             var marker = G.Session.BeginPurchase(productId);
@@ -251,12 +253,23 @@ namespace Ironhorse.Game
             return s;
         }
 
+        int _priceTries;
+
+        /// <summary>Asked again until the shop has its prices: offline at launch, or (Android) the SDK's own first question about
+        /// subscriptions answered in place of ours, with nothing in it.</summary>
+        System.Collections.IEnumerator PricesLater()
+        {
+            yield return new WaitForSecondsRealtime(Mathf.Min(300, 3 << Mathf.Min(_priceTries++, 7)));
+            LoadPrices();
+        }
+
         void LoadPrices()
         {
             var ids = Catalog.Products.Select(p => p.Id).ToArray();
             _purchases.GetProducts(ids, (products, error) =>
             {
-                if (error != null) { Debug.LogWarning("[RevenueCat] " + error.Message); return; }
+                if (error != null) Debug.LogWarning("[RevenueCat] " + error.Message);
+                if (error != null || products == null || products.Count == 0) { _purchases.StartCoroutine(PricesLater()); return; }
                 foreach (var p in products) _prices[p.Identifier] = p.PriceString;
                 Ready = true;
             }, "inapp");

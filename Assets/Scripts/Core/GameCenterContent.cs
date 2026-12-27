@@ -33,7 +33,7 @@ namespace Ironhorse.Core
             new GcAchievement("level_15", "ironhorse.ach.level_15", "level", 15),
             new GcAchievement("locos_4", "ironhorse.ach.locos_4", "locos", 4),
             new GcAchievement("chapter_first", "ironhorse.ach.chapter_first", "chapters", 1),
-            new GcAchievement("golden_spike", "ironhorse.ach.golden_spike", "chapters", 7),
+            new GcAchievement("golden_spike", "ironhorse.ach.golden_spike", "chapters", 9),
             new GcAchievement("coins_100k", "ironhorse.ach.coins_100k", "coins", 100000)
         };
 

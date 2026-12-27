@@ -77,7 +77,11 @@ namespace Ironhorse.Core
             }
             FillContracts(force: State.contracts.Count == 0 && State.nextContractAt <= 0);
             BuildAwayReport();
+            if (Away == null) foreach (var c in _awayCurios) _news.Add("A train found a curio: " + c.Name + "! It's on display in the museum.");
         }
+
+        /// <summary>Said at the next tick: things settled while nobody was listening yet (the save is loaded before the screens exist).</summary>
+        readonly List<string> _news = new List<string>();
 
         public static GameState NewGame(double now, int seed)
         {
@@ -162,7 +166,46 @@ namespace Ironhorse.Core
             RepairHaulage();
             RepairTrucks();
             RepairStory();
+            RepairClock();
         }
+
+        /// <summary>The clock was ahead and has been put right: everything stamped in that future would stand still until it comes
+        /// round again. What was "since" becomes now; trips and jobs start now and take as long as they were meant to.</summary>
+        void RepairClock()
+        {
+            double now = Now, late = now + 5;
+            double Since(double at) { return at > late ? now : at; }
+            double Next(double at, double gap) { return at > now + gap ? now + gap : at; }
+            void Trip(ref double from, ref double to) { if (from > late) { to -= from - now; from = now; } }
+
+            State.fuelAt = Since(State.fuelAt);
+            State.lastOfferShownAt = Since(State.lastOfferShownAt);
+            foreach (var t in State.trains) { t.wearAt = Since(t.wearAt); if (!t.IsIdle) Trip(ref t.departedAt, ref t.arrivesAt); }
+            foreach (var h in State.haulers) { h.wearAt = Since(h.wearAt); if (!h.IsIdle) Trip(ref h.departedAt, ref h.arrivesAt); }
+            foreach (var t in State.trucks) { t.wearAt = Since(t.wearAt); Trip(ref t.departedAt, ref t.returnsAt); }
+            foreach (var b in State.buildings)
+            {
+                b.lastCollectAt = Since(b.lastCollectAt);
+                Trip(ref b.builtAt, ref b.readyAt);
+                if (b.queue != null && b.queue.Count > 0 && b.queue[0].startsAt > late) { double d = b.queue[0].startsAt - now; foreach (var j in b.queue) { j.startsAt -= d; j.endsAt -= d; } }
+            }
+            State.story.usedAt = Since(State.story.usedAt);
+            foreach (var jobs in new[] { State.story.jobs, State.story.fitting })
+                if (jobs.Count > 0 && jobs.Min(j => j.startsAt) > late) { double d = jobs.Min(j => j.startsAt) - now; foreach (var j in jobs) { j.startsAt -= d; j.endsAt -= d; } }
+            State.platformReadyAt = Next(State.platformReadyAt, NextPlatformSeconds);
+            State.nextContractAt = Next(State.nextContractAt, Balance.ContractRefreshSeconds);
+            State.nextDeliveryAt = Next(State.nextDeliveryAt, Motor.DeliveryRefreshSeconds);
+            State.nextExpressAt = Next(State.nextExpressAt, Hooks.ExpressGap + Hooks.ExpressSeconds);
+            State.nextEventAt = Next(State.nextEventAt, Hooks.EventGapMax);
+            State.nextPeddlerAt = Next(State.nextPeddlerAt, Frontier.PeddlerGapMax + Frontier.PeddlerStay);
+            State.peddlerUntil = Next(State.peddlerUntil, Frontier.PeddlerStay);
+            State.christmas.nextWishAt = Next(State.christmas.nextWishAt, Christmas.WishGap);
+            State.comboUntil = Next(State.comboUntil, Frontier.ComboWindow);
+            foreach (var c in State.contracts) c.expiresAt = Next(c.expiresAt, c.rush ? 86400 : Hooks.ExpressSeconds);
+            State.events.RemoveAll(e => e.startsAt > now + Hooks.RumorMax + 5);
+        }
+
+        double _lastTick;
 
         // ---------------------------------------------------------------- Tick
 
@@ -171,6 +214,8 @@ namespace Ironhorse.Core
         {
             double now = Now;
             bool changed = false;
+            if (now < _lastTick - 60) { RepairClock(); RepairDays(); changed = true; }
+            _lastTick = now;
             foreach (var t in State.trains)
             {
                 if (!t.IsIdle && now >= t.arrivesAt && _arrivalSeen.Add(t.uid))
@@ -210,6 +255,7 @@ namespace Ironhorse.Core
             int season = State.passSeason;
             RollSeason();
             if (season != State.passSeason) changed = true;
+            if (_news.Count > 0) { foreach (var line in _news.ToList()) Notify?.Invoke(line); _news.Clear(); }
             if (changed) RaiseChanged();
         }
 

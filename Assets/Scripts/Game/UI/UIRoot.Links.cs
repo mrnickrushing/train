@@ -27,6 +27,7 @@ namespace Ironhorse.Game
 
         public void OnDeepLink(string url)
         {
+            _coldLink = url; // the scene built again must not open it a second time
             var parts = ParseLink(url);
             if (parts == null) return;
             string tab = parts.Length > 1 ? parts[1] : null;

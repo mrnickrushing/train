@@ -88,6 +88,7 @@ namespace Ironhorse.Core
                 // Wishes and presents don't outlast the event.
                 bool cleared = State.christmas.wishes.Count > 0;
                 State.christmas.wishes.Clear();
+                if (State.events.RemoveAll(e => e.kind == MapEventKind.Present) > 0) cleared = true;
                 return cleared;
             }
             int before = State.christmas.year;
@@ -268,7 +269,7 @@ namespace Ironhorse.Core
 
         public static string WishText(WishState w)
         {
-            return CapFirst(w.who) + " wishes for " + w.amount + " " + GameDatabase.Resource(w.resourceId).Name + " " + Christmas.WishReason(w.resourceId) + ".";
+            return CapFirst(w.who) + (w.who.EndsWith("children") ? " wish for " : " wishes for ") + w.amount + " " + GameDatabase.Resource(w.resourceId).Name + " " + Christmas.WishReason(w.resourceId) + ".";
         }
 
         static string CapFirst(string s) { return string.IsNullOrEmpty(s) ? s : char.ToUpperInvariant(s[0]) + s.Substring(1); }

@@ -239,7 +239,7 @@ namespace Ironhorse.Game
             {
                 double now = s.Now;
                 double total = t.arrivesAt - t.departedAt;
-                double elapsed = now - t.departedAt, remaining = t.arrivesAt - now;
+                double elapsed = System.Math.Max(0, now - t.departedAt), remaining = t.arrivesAt - now;
                 float depDur = (float)System.Math.Min(24, total * 0.45);
                 float arrDur = (float)System.Math.Min(28, total * 0.45);
                 float depLen = _path.Length - _park + 10;
@@ -352,14 +352,17 @@ namespace Ironhorse.Game
         public const string RouteId = "excursion";
         const float Speed = 9.5f;
         readonly Dictionary<int, ExcursionView> _views = new Dictionary<int, ExcursionView>();
+        readonly HashSet<int> _want = new HashSet<int>();
+        readonly List<Spot> _placed = new List<Spot>();
+        struct Spot { public string Route; public float At, Length; }
 
         void Update()
         {
             var s = G.Session;
             if (s == null) return;
             var loop = WorldLayout.ScenicLoop;
-            var want = new HashSet<int>();
-            int n = 0;
+            _want.Clear();
+            _placed.Clear();
             foreach (var t in s.State.trains)
             {
                 if (t.IsIdle || s.HasArrived(t)) continue;
@@ -376,13 +379,21 @@ namespace Ironhorse.Game
                 }
                 if (excursion)
                 {
-                    // Laps from the moment it left, each excursion train a third of the loop behind the one before.
-                    float sAt = (float)(s.Now - t.departedAt) * Speed + n * loop.Length / 3f;
+                    // Laps from the moment it left, held back while another train is on that stretch of the loop.
                     v.gameObject.SetActive(true);
                     v.Show(t, s);
-                    v.Run(loop, Mathf.Repeat(sAt, loop.Length));
-                    n++;
-                    want.Add(t.uid);
+                    float sAt = Mathf.Repeat((float)(s.Now - t.departedAt) * Speed, loop.Length);
+                    foreach (var o in _placed)
+                        if (o.Route == RouteId)
+                        {
+                            float behind = Mathf.Repeat(o.At - sAt, loop.Length);
+                            if (behind < o.Length + 6) sAt -= o.Length + 6 - behind;
+                            else if (loop.Length - behind < v.ConsistLength + 6) sAt -= loop.Length - behind + o.Length + 6;
+                        }
+                    sAt = Mathf.Repeat(sAt, loop.Length);
+                    v.Run(loop, sAt);
+                    _placed.Add(new Spot { Route = RouteId, At = sAt, Length = v.ConsistLength });
+                    _want.Add(t.uid);
                     continue;
                 }
                 // A spur trip: run out to the depot, stand at the platform loading, run back to the junction.
@@ -391,15 +402,20 @@ namespace Ironhorse.Game
                 double span = awayTo - awayFrom, at = s.Now - awayFrom;
                 var route = DestinationRoutes.Route(t.destinationId);
                 double run = System.Math.Min(route.Length / 11.0, span * 0.42);
-                want.Add(t.uid);
+                _want.Add(t.uid);
                 v.gameObject.SetActive(true);
                 v.Show(t, s);
-                if (at < run) v.Run(route, (float)(route.Length * Ease(at / run)));
-                else if (at > span - run) { var back = DestinationRoutes.Back(t.destinationId); v.Run(back, (float)(back.Length * Ease((at - (span - run)) / run))); }
-                else v.Run(route, route.Length - 6f);
+                // Another train is already at this depot: this one waits behind it.
+                float held = 0;
+                foreach (var o in _placed) if (o.Route == t.destinationId) held += o.Length + 4;
+                held = Mathf.Min(held, route.Length * 0.5f);
+                _placed.Add(new Spot { Route = t.destinationId, Length = v.ConsistLength });
+                if (at < run) v.Run(route, (float)((route.Length - held) * Ease(at / run)));
+                else if (at > span - run) { var back = DestinationRoutes.Back(t.destinationId); v.Run(back, (float)(held + (back.Length - held) * Ease((at - (span - run)) / run))); }
+                else v.Run(route, route.Length - 6f - held);
             }
             foreach (var uid in _views.Keys.ToList())
-                if (!want.Contains(uid)) { if (_views[uid] != null) Destroy(_views[uid].gameObject); _views.Remove(uid); }
+                if (!_want.Contains(uid)) { if (_views[uid] != null) Destroy(_views[uid].gameObject); _views.Remove(uid); }
         }
 
         /// <summary>Smooth start and stop for a run along a spur.</summary>
@@ -410,9 +426,12 @@ namespace Ironhorse.Game
     public sealed class ExcursionView : ConsistView
     {
         string _sig;
+        float _look;
 
         public void Show(TrainState t, GameSession s)
         {
+            if (_sig != null && Time.unscaledTime < _look) return; // a train on the line hardly ever changes
+            _look = Time.unscaledTime + 1;
             var wagons = s.WagonsOf(t).Select(w => GameDatabase.Wagon(w.defId)).ToList();
             string sig = t.defId + ":" + t.level + ":" + string.Join(",", wagons.Select(w => w.Id));
             if (sig == _sig) return;

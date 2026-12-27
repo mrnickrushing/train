@@ -394,6 +394,7 @@ namespace Ironhorse.Game
             t.font = UIKit.Display;
             t.fontStyle = FontStyle.Normal;
             UIKit.Anchor(t.gameObject, Vector2.zero, Vector2.one, new Vector2(2, 0), new Vector2(-6, 0));
+            t.horizontalOverflow = HorizontalWrapMode.Overflow; // "25,000" stays on one line
             UIKit.Stroke(t, new Color(0.15f, 0.08f, 0.03f, 0.95f), 2f);
             return tile.gameObject;
         }
@@ -425,10 +426,10 @@ namespace Ironhorse.Game
             var seal = UIKit.Node("Seal", card);
             seal.AddComponent<LayoutElement>().ignoreLayout = true;
             UIKit.Place(seal, new Vector2(0, 1), new Vector2(0.5f, 0.5f), new Vector2(84, -34), new Vector2(140, 140));
-            for (int k = 0; k < 3; k++)
+            for (int k = 0; k < 6; k++) // a dark twelve-pointed star, then the red one inside it
             {
-                var sq = UIKit.Panel(seal.transform, k == 0 ? Palette.Hex(0x7A1E12) : Palette.Hex(0xE0482E), "Burst", UIKit.RoundedSmall);
-                UIKit.Place(sq.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(k == 0 ? 126 : 116, k == 0 ? 126 : 116)).localRotation = Quaternion.Euler(0, 0, k * 30);
+                var sq = UIKit.Panel(seal.transform, k < 3 ? Palette.Hex(0x7A1E12) : Palette.Hex(0xE0482E), "Burst", UIKit.RoundedSmall);
+                UIKit.Place(sq.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * (k < 3 ? 124 : 114)).localRotation = Quaternion.Euler(0, 0, k * 30);
             }
             var bl = UIKit.Label(seal.transform, badge.Replace(" ", "\n"), 28, Color.white, TextAnchor.MiddleCenter, false, FontStyle.Bold);
             bl.font = UIKit.Display;
@@ -553,7 +554,7 @@ namespace Ironhorse.Game
 
         void MaybeShowFeaturedOffer()
         {
-            if (WindowOpen) return;
+            if (WindowOpen || !S.State.settings.tutorialDone) return; // nothing is sold over the first-launch guide
             var o = S.OfferToShow();
             if (o != null) ShowOfferPopup(o);
         }

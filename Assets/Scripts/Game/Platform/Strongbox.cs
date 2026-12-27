@@ -31,6 +31,7 @@ namespace Ironhorse.Game
         const string Key = "ironhorse.railroad";
         const string KnownPref = "ih.cloud.known", EmptyOwedPref = "ih.cloud.erase", CounterPref = "ih.cloud.counter";
         const string CutPref = "ih.cloud.cut";     // Android: crates numbered up to this were written before an erase
+        const string FloorPref = "ih.cloud.floor"; // Android: ... or before the railroad here was lost
         const float PutEvery = 60f;
 
         [Serializable]
@@ -60,11 +61,28 @@ namespace Ironhorse.Game
             _offerFor = Deferred ? Signalbox.PlayerId : null;
         }
 
-        /// <summary>Android: a crate this device has been asked to empty is never offered or taken.</summary>
-        static bool Doomed(Crate c) { return Deferred && c != null && Owed.Length > 0 && c.stamp == Owed; }
+        /// <summary>A crate this device has been asked to empty is never offered or taken.</summary>
+        static bool Doomed(Crate c) { return c != null && Owed.Length > 0 && c.stamp == Owed; }
         public static bool Ready { get { return Here && IHBoxReady(); } }
         static string Known { get { return PlayerPrefs.GetString(KnownPref, ""); } }
         static void Know(string stamp) { PlayerPrefs.SetString(KnownPref, stamp ?? ""); PlayerPrefs.Save(); }
+
+        /// <summary>A stamp this device has seen. On Android also one it wrote for this railroad whose confirmation it never heard
+        /// (the app was closed right after leaving it).</summary>
+        static bool Seen(string stamp)
+        {
+            int n;
+            return stamp == Known || Deferred && Mine(stamp, out n) && n > Mathf.Max(PlayerPrefs.GetInt(CutPref, 0), PlayerPrefs.GetInt(FloorPref, 0)) && n <= PlayerPrefs.GetInt(CounterPref, 0);
+        }
+
+        static bool Mine(string stamp, out int n)
+        {
+            string me = SystemInfo.deviceUniqueIdentifier + "#";
+            n = 0;
+            return stamp.StartsWith(me, StringComparison.Ordinal) && int.TryParse(stamp.Substring(me.Length), out n);
+        }
+
+        static bool _erased;    // the player has just erased the railroad here
 
         /// <summary>An offer that hasn't been put in front of the player yet (GameRoot asks every few seconds).</summary>
         public static Crate TakeNewOffer()
@@ -79,19 +97,32 @@ namespace Ironhorse.Game
         public static GameState Choose(GameState local, bool fresh, out Crate adopted)
         {
             adopted = null;
+            bool erased = _erased;
+            _erased = false;
+            // The railroad here is gone but the phone still remembers its copy: that copy is news again, not something to write over.
+            if (fresh) { Know(""); PlayerPrefs.SetInt(FloorPref, PlayerPrefs.GetInt(CounterPref, 0)); PlayerPrefs.Save(); }
             if (!Ready) return local;
             PayEmptyOwed();
             var crate = Read();
             if (crate == null) return local;
-            // No railroad here (new install, or the local save is gone): the iCloud copy, even one this device wrote.
-            if (fresh && !Deferred) { var mine = Open(crate); if (mine != null) { adopted = crate; return mine; } return local; }
-            if (crate.stamp == Known || Doomed(crate) || Open(crate) == null) return local;
+            // No railroad here (new install, or the local save is gone): the iCloud copy, even one this device wrote. After an
+            // erase another device's copy is only offered.
+            if (Doomed(crate)) return local;    // erased here, and iCloud hasn't been reached since
+            if (fresh && !Deferred && !erased) { var mine = Open(crate); if (mine != null) { adopted = crate; return mine; } return local; }
+            if (Seen(crate.stamp) || Open(crate) == null) return local;
             Propose(crate);
             return local;
         }
 
         /// <summary>The iCloud copy is now the railroad saved here: from now on it counts as seen.</summary>
-        public static void Accepted(Crate crate) { if (crate != null) { Know(crate.stamp); if (Offer == crate) Offer = null; } }
+        public static void Accepted(Crate crate)
+        {
+            if (crate == null) return;
+            // What this phone wrote before is another railroad now: found again (another Play account), it is offered, not written over.
+            PlayerPrefs.SetInt(FloorPref, PlayerPrefs.GetInt(CounterPref, 0));
+            Know(crate.stamp);
+            if (Offer == crate) Offer = null;
+        }
 
         /// <summary>After a save: the copy in iCloud, at most once a minute unless <paramref name="now"/>. False when it
         /// wasn't written (no iCloud, a choice waiting, or a newer copy from another device found).</summary>
@@ -103,7 +134,7 @@ namespace Ironhorse.Game
             PayEmptyOwed();
             if (Deferred && Owed.Length > 0) return false;      // the emptying goes first; it is confirmed later
             var there = Read();
-            if (there != null && there.stamp != Known && Open(there) != null) { Propose(there); return false; }
+            if (there != null && !Seen(there.stamp) && !Doomed(there) && Open(there) != null) { Propose(there); return false; }
             if (Deferred && Unreadable(there)) return false;
             return Write(s);
         }
@@ -127,7 +158,7 @@ namespace Ironhorse.Game
         public static bool KeepHere(GameState s, Crate offered)
         {
             var there = Read();
-            if (there != null && offered != null && there.stamp != offered.stamp && there.stamp != Known) { Propose(there); return false; }
+            if (there != null && offered != null && there.stamp != offered.stamp && !Seen(there.stamp)) { Propose(there); return false; }
             if (Deferred && Unreadable(there)) { Offer = null; return false; }
             Offer = null;
             // Android: the player chose to keep this railroad over that crate; the write is only confirmed later.
@@ -155,6 +186,7 @@ namespace Ironhorse.Game
         public static void Empty()
         {
             Offer = null;
+            _erased = true;
             if (Deferred)
             {
                 // A crate of the erased railroad still waiting is dropped; one already on its way is emptied when it lands.
@@ -190,7 +222,7 @@ namespace Ironhorse.Game
         /// version). It is never written over.</summary>
         static bool Unreadable(Crate there)
         {
-            if (there != null) return Open(there) == null && there.stamp != Known;
+            if (there != null) return Open(there) == null && !Seen(there.stamp);
             return !string.IsNullOrEmpty(IHBoxGet(Key));
         }
 
@@ -202,7 +234,7 @@ namespace Ironhorse.Game
             if (!Ready || Offer != null) return;
             PayEmptyOwed();
             var there = Read();
-            if (there != null && there.stamp != Known && !Doomed(there) && Open(there) != null) Propose(there);
+            if (there != null && !Seen(there.stamp) && !Doomed(there) && Open(there) != null) Propose(there);
         }
 
         /// <summary>Android: Play has the crate this device wrote (or the emptied saved game).</summary>
@@ -225,9 +257,8 @@ namespace Ironhorse.Game
         // This device's crate numbered at or before the last erase: the erased railroad.
         static bool WrittenBeforeErase(string stamp)
         {
-            string me = SystemInfo.deviceUniqueIdentifier + "#";
             int n;
-            return stamp.StartsWith(me, StringComparison.Ordinal) && int.TryParse(stamp.Substring(me.Length), out n) && n <= PlayerPrefs.GetInt(CutPref, 0);
+            return Mine(stamp, out n) && n <= PlayerPrefs.GetInt(CutPref, 0);
         }
 
         public static GameState Open(Crate crate)

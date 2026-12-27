@@ -91,6 +91,7 @@ namespace Ironhorse.Game
             _selDest = null;
             _selByUser = false;
             _wagonPick = 0;
+            _runKind = RunKind.Standard; // a risky run is chosen each time
             var view = TrainManager.Instance.View(uid);
             if (view != null && view.IsShownAtStation) CameraRig.Instance.FlyTo(view.LeadPosition, 70);
             ShowBoard("Send a Train", DispatchBoard);
@@ -190,7 +191,7 @@ namespace Ironhorse.Game
                 if (t.IsIdle && !S.HasArrived(t))
                 {
                     well.raycastTarget = true;
-                    Clickable(well.gameObject, () => Result(S.DetachWagon(wuid), Sfx.Click));
+                    Clickable(well.gameObject, Pressed(() => Result(S.DetachWagon(wuid), Sfx.Click), true));
                 }
             }
             for (int i = wagons.Count; i < d.Power; i++)
@@ -228,7 +229,7 @@ namespace Ironhorse.Game
                 if (sel != null) ScrollToDestination(sel.Id);
             }
 
-            var head = HBox(col, 14, 0, TextAnchor.MiddleLeft, -1, 68);
+            var head = HBox(col, 14, 0, TextAnchor.MiddleLeft, -1, 60);
             T(head.transform, "Choose a destination", 42, Color.white, TextAnchor.MiddleLeft, true);
             Flex(head.transform);
             T(head.transform, dests.Count(x => S.IsDestinationUnlocked(x)) + " of " + dests.Count + " unlocked  ·  swipe for more", 30, BLabel, TextAnchor.MiddleRight, false, UIKit.Heading);
@@ -280,7 +281,7 @@ namespace Ironhorse.Game
                     _selDest = null;
                     _selByUser = false;
                     RebuildWindow();
-                }, 380, 100, true, 46), "dispatch.send");
+                }, 380, 100, true, 46, true), "dispatch.send");
             else if (S.TripsLeft(t) <= 0) Big(bar.transform, "Repair", UIKit.Gold, () => OpenVehicle(VehicleKind.Train, uid), 380, 100, true, 44);
             else if (p.Reason != null && p.Reason.Contains("fuel")) Big(bar.transform, "Get fuel", FuelOrange, () => OpenFuel(), 380, 100, true, 44);
             else Big(bar.transform, "Get wagons", UIKit.WoodLight, () => OpenDepot("wagons"), 380, 100, true, 44);
@@ -314,7 +315,7 @@ namespace Ironhorse.Game
                 ring.effectDistance = new Vector2(5, -5);
             }
             int canes = locked ? 0 : S.DispatchCanes; // Christmas: a third row says what the run pays in candy canes
-            var ph = Photo(card.transform, Postcard(dest.Id), -1, canes > 0 ? 242 : 270, locked ? new Color(0.42f, 0.42f, 0.45f) : (Color?)null);
+            var ph = Photo(card.transform, Postcard(dest.Id), -1, canes > 0 ? 212 : 262, locked ? new Color(0.42f, 0.42f, 0.45f) : (Color?)null);
             if (S.ChristmasSeason) XmasSnowCap(ph.transform, DestWidth);
             Overlay(ph.transform, Fade(true), new Color(0.08f, 0.1f, 0.15f, 0.95f));
             var nm = T(ph.transform, dest.Name, 36, Color.white, TextAnchor.LowerLeft, true);
@@ -330,6 +331,8 @@ namespace Ironhorse.Game
                 bool on = S.SpecialLeft > 0;
                 var tag = Pill(ph.transform, null, on ? "SPECIAL +" + Mathf.RoundToInt((Standing.SpecialLoad - 1) * 100) + "% · " + Fmt.Time(S.SpecialLeft) : "SPECIAL IN " + Fmt.Time(S.SpecialStartsIn), 26,
                     BGold, on ? new Color(0.24f, 0.16f, 0.02f, 0.92f) : new Color(0.1f, 0.1f, 0.14f, 0.92f));
+                var words = tag.GetComponentInChildren<Text>();
+                Live(() => { if (words != null) words.text = S.SpecialLeft > 0 ? "SPECIAL +" + Mathf.RoundToInt((Standing.SpecialLoad - 1) * 100) + "% · " + Fmt.Time(S.SpecialLeft) : "SPECIAL IN " + Fmt.Time(S.SpecialStartsIn); });
                 Float(tag, new Vector2(0, 1), new Vector2(10, -64));
                 shown = true;
             }
@@ -338,6 +341,8 @@ namespace Ironhorse.Game
             {
                 bool strike = word.kind == MapEventKind.GoldStrike;
                 var tag = Pill(ph.transform, Ico(strike ? "gold_ore" : "bandit", 44), strike ? "STRIKE IN " + Fmt.Time(S.BrewLeft(word)) : "BANDITS IN " + Fmt.Time(S.BrewLeft(word)), 26, strike ? BGold : Color.white, new Color(0.1f, 0.1f, 0.14f, 0.92f));
+                var words = tag.GetComponentInChildren<Text>();
+                Live(() => { if (words != null) words.text = (strike ? "STRIKE IN " : "BANDITS IN ") + Fmt.Time(S.BrewLeft(word)); });
                 Float(tag, new Vector2(0, 1), new Vector2(10, shown ? -112 : -64));
             }
             if (!locked && (pv.Boom || pv.Bandits))
@@ -387,7 +392,7 @@ namespace Ironhorse.Game
             T(head.transform, "Couple a wagon", 42, Color.white, TextAnchor.MiddleLeft, true);
             Flex(head.transform);
             T(head.transform, have + " / " + d.Power + " wagons", 30, BLabel, TextAnchor.MiddleRight, false, UIKit.Heading);
-            Big(head.transform, "Done", BBlue, () => { _wagonPick = 0; RebuildWindow(); }, 170, 64, true, 34);
+            Tag(Big(head.transform, "Done", BBlue, () => { _wagonPick = 0; RebuildWindow(); }, 170, 64, true, 34), "couple.done");
 
             var grid = HBox(col, 0, 0, TextAnchor.UpperLeft, -1, 470);
             grid.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = true;
@@ -540,7 +545,7 @@ namespace Ironhorse.Game
             Stack(panel.gameObject, 0, new RectOffset(12, 12, 12, 12));
             var list = Scroller(panel.transform, "fleet", false, 12);
             foreach (var t in trains) FleetRow(list, t);
-            for (int i = trains.Count; i < S.FleetCapacity; i++) FreeRow(list, i);
+            for (int i = 0; i < S.FleetCapacity; i++) if (trains.All(t => t.platform != i)) FreeRow(list, i);
             if (!S.StationComplete) PlatformRow(list);
         }
 
@@ -682,13 +687,13 @@ namespace Ironhorse.Game
             UIKit.Stretch(row);
             Row(row, 12, new RectOffset(0, 0, 0, 0)).childForceExpandHeight = true;
             int ready = S.State.contracts.Count(c => S.CanDeliver(c));
+            if (_ordersTab == "story" && !S.StoryActive) _ordersTab = "orders";
             SideTabs(row.transform, 220, 200, new (string, Action<Transform>, bool, Action)[]
             {
                 ("Orders", Ico("nav_contracts", 110), _ordersTab != "projects" && _ordersTab != "story", () => _ordersTab = "orders"),
                 ("Projects", Ico("nav_territory", 110), _ordersTab == "projects", () => _ordersTab = "projects"),
             }.Concat(S.StoryActive ? new (string, Action<Transform>, bool, Action)[] { ("Story", Ico(EmblemOf(S.StorySeason), 116), _ordersTab == "story", () => _ordersTab = "story") }
                 : new (string, Action<Transform>, bool, Action)[0]).ToArray());
-            if (_ordersTab == "story" && !S.StoryActive) _ordersTab = "orders";
             var panel = Box(row.transform, BTile, -1, -1, "Panel");
             UIKit.Size(panel.gameObject, -1, -1, 1);
             Stack(panel.gameObject, 0, new RectOffset(14, 14, 14, 14));
@@ -762,7 +767,7 @@ namespace Ironhorse.Game
                 string mid = c.requirements.Where(r => S.Amount(r.id) < r.amount).Select(r => r.id).FirstOrDefault() ?? c.requirements[0].id;
                 Big(btns.transform, "Go", BBlue, () => GoGet(mid), 340, 82, true, 44);
             }
-            Big(btns.transform, c.express || c.rush ? "Pass" : "Skip", UIKit.WoodLight, () => Result(S.DiscardContract(uid), Sfx.Click), 146, 82, true, 32);
+            Big(btns.transform, c.express || c.rush ? "Pass" : "Skip", UIKit.WoodLight, () => Result(S.DiscardContract(uid), Sfx.Click), 146, 82, true, 32, true);
         }
 
         void ReqRow(Transform p, ResourceAmount r, float h)
@@ -775,7 +780,7 @@ namespace Ironhorse.Game
             UIKit.HStack(well.gameObject, 0, 0, TextAnchor.MiddleCenter);
             UIKit.ResIcon(well.transform, r.id, (h - 16) * 0.7f);
             if (ok) Float(CheckBadge(well.transform, 34), new Vector2(1, 0), new Vector2(4, -4));
-            var col = VBox(box.transform, 4, 0, TextAnchor.MiddleLeft, -1, -1, 1);
+            var col = VBox(box.transform, 0, 0, TextAnchor.MiddleLeft, -1, -1, 1);
             T1(col.transform, ResName(r.id), 26, UIKit.InkSoft, TextAnchor.MiddleLeft, false, UIKit.Heading);
             var line = HBox(col.transform, 0, 0, TextAnchor.MiddleLeft, -1, 40);
             UIKit.Size(T(line.transform, "Deliver", 34, UIKit.Ink).gameObject, -1, -1, 1);
@@ -1229,6 +1234,7 @@ namespace Ironhorse.Game
             var row = UIKit.Node("Row", body);
             UIKit.Stretch(row);
             Row(row, 12, new RectOffset(0, 0, 0, 0)).childForceExpandHeight = true;
+            if (_whTab == "story" && !S.StoryActive) _whTab = "raw";
             SideTabs(row.transform, 220, S.StoryActive ? 166 : 190, new (string, Action<Transform>, bool, Action)[]
             {
                 ("Raw", Ico("iron_ore", 100), _whTab == "raw", () => _whTab = "raw"),
@@ -1236,7 +1242,6 @@ namespace Ironhorse.Game
                 ("Parts", Ico("bearings", 100), _whTab == "parts", () => _whTab = "parts"),
             }.Concat(S.StoryActive ? new (string, Action<Transform>, bool, Action)[] { ("Story", Ico(S.StorySeason.RawId, 100), _whTab == "story", () => _whTab = "story") }
                 : new (string, Action<Transform>, bool, Action)[0]).ToArray());
-            if (_whTab == "story" && !S.StoryActive) _whTab = "raw";
             var panel = Box(row.transform, BTile, -1, -1, "Panel");
             UIKit.Size(panel.gameObject, -1, -1, 1);
             Row(panel.gameObject, 14, new RectOffset(14, 14, 14, 14)).childForceExpandHeight = true;

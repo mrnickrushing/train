@@ -10,6 +10,7 @@ Shader "Ironhorse/VertexLit"
         _MainTex ("Detail (grayscale)", 2D) = "white" {}
         _DetailScale ("Detail Scale", Float) = 0
         _DetailStrength ("Detail Strength", Range(0,1)) = 0
+        _Snow ("Takes snow", Range(0,1)) = 0
     }
 
     // ------------------------------------------------------------------ URP (Universal Render Pipeline)
@@ -25,7 +26,9 @@ Shader "Ironhorse/VertexLit"
             float4 _MainTex_ST;
             float _DetailScale;
             float _DetailStrength;
+            float _Snow;
         CBUFFER_END
+        float _SnowCover; // global, ChristmasWorld
         float _NightGlow;
         float4 _GlowColor;
         float _SurfaceDetailOn; // global, 1 once the detail array is bound
@@ -127,6 +130,16 @@ Shader "Ironhorse/VertexLit"
                     normalWS = normalize(normalWS + nxy.x * tWS + nxy.y * bWS);
                 }
 
+                // The same blanket of snow the models (ArtLit) and the ground wear: on faces open to the sky.
+                float snow = 0;
+                UNITY_BRANCH if (_SnowCover * _Snow > 0.001)
+                {
+                    float2 q = i.positionWS.xz;
+                    float drift = 0.5 + 0.25 * sin(q.x * 0.9 + sin(q.y * 0.7) * 1.7) + 0.25 * sin(q.y * 1.1 + sin(q.x * 0.5) * 2.1);
+                    snow = smoothstep(0.36, 0.66, normalWS.y + (drift - 0.5) * 0.3) * _SnowCover * _Snow;
+                    albedo = lerp(albedo, float3(0.78, 0.82, 0.88), snow);
+                }
+
                 InputData inputData = (InputData)0;
                 inputData.positionWS = i.positionWS;
                 inputData.normalWS = normalWS;
@@ -139,8 +152,8 @@ Shader "Ironhorse/VertexLit"
 
                 SurfaceData s = (SurfaceData)0;
                 s.albedo = albedo * (1 - glow * 0.6);
-                s.metallic = i.sm.y;
-                s.smoothness = i.sm.x;
+                s.metallic = lerp(i.sm.y, 0, snow);
+                s.smoothness = lerp(i.sm.x, 0.3, snow);
                 s.occlusion = occlusion;
                 s.alpha = 1;
                 s.emission = glow * _NightGlow * _GlowColor.rgb * (0.6 + albedo);

@@ -220,6 +220,7 @@ namespace Ironhorse.Game
         void UpgradeCard(Transform p, StorySeasonDef season, string id, string title, string unit)
         {
             var u = S.WorksUpgradeOf(id);
+            int bonus = id == Stories.Durability && S.State.story.premium ? Stories.PremiumUses : 0; // the workshop counts it too
             var job = S.Fitting(id);
             bool done = job != null && S.Now >= job.endsAt;
             var product = season.Products.FirstOrDefault(x => x.Id == id);
@@ -238,11 +239,11 @@ namespace Ironhorse.Game
                 T1(what.transform, "Batch size", 26, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
             }
             var step = HBox(what.transform, 14, 0, TextAnchor.MiddleLeft, -1, 62);
-            T1(step.transform, u.From + unit, 50, Color.white, TextAnchor.MiddleLeft, true);
+            T1(step.transform, u.From + bonus + unit, 50, Color.white, TextAnchor.MiddleLeft, true);
             if (!u.Full && !locked)
             {
                 T1(step.transform, "→", 44, Color.white, TextAnchor.MiddleCenter, true);
-                T1(step.transform, u.To + unit, 50, BGood, TextAnchor.MiddleLeft, true);
+                T1(step.transform, u.To + bonus + unit, 50, BGood, TextAnchor.MiddleLeft, true);
             }
 
             var act = VBox(card.transform, 8, 0, TextAnchor.MiddleRight, 270);

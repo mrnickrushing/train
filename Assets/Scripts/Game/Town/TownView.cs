@@ -249,7 +249,7 @@ namespace Ironhorse.Game
             }
             for (int i = 0; i < 2 + rng.Next(3); i++)
                 art.Add(("sage", new Vector3(rr(-h, h), 0, rr(-h, h)), rr(0.4f, 0.7f)));
-            if (w.VertexCount > 0) w.ToObject("Lot", _wild.transform);
+            if (w.VertexCount > 0) w.ToObject("Lot", _wild.transform, true, Materials.SnowField);
             foreach (var plant in art)
             {
                 if (Vegetation.HasArt(plant.kind)) Vegetation.Spawn(plant.kind, _wild.transform, plant.pos, plant.scale);

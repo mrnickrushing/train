@@ -234,7 +234,7 @@ namespace Ironhorse.Game
                 T(panel.transform, play ? "A saved railroad is in your Google Play Games" : "A newer railroad is in your iCloud", 52, Color.white, TextAnchor.MiddleCenter, true);
                 double ago = Math.Max(0, GameRoot.Instance.Clock.Now - crate.savedAt);
                 T(panel.transform, (string.IsNullOrEmpty(crate.townName) ? "A railroad" : crate.townName) + (play ? " in your Google account: level " : " from another device: level ") + crate.level + ", "
-                    + crate.trains + " train" + (crate.trains == 1 ? "" : "s") + ", saved " + Fmt.Time(ago) + " ago.\nThis one is level " + S.State.level + " with "
+                    + crate.trains + " train" + (crate.trains == 1 ? "" : "s") + ", saved " + (ago < 60 ? "just now" : Fmt.Time(ago) + " ago") + ".\nThis one is level " + S.State.level + " with "
                     + S.State.trains.Count + " train" + (S.State.trains.Count == 1 ? "" : "s") + ". The one you don't pick is replaced.", 32, Color.white, TextAnchor.MiddleCenter, false, UIKit.Heading);
                 Flex(panel.transform);
                 var row = HBox(panel.transform, 24, 0, TextAnchor.MiddleCenter, -1, 100);

@@ -50,7 +50,7 @@ namespace Ironhorse.Game
             BuildingHero(row.transform, b, d, ready);
             var panel = Box(row.transform, BTile, -1, -1, "Panel");
             UIKit.Size(panel.gameObject, -1, -1, 1);
-            Stack(panel.gameObject, 14, new RectOffset(26, 26, 20, 22));
+            Stack(panel.gameObject, 11, new RectOffset(26, 26, 18, 20));
 
             if (!ready) ConstructionPanel(panel.transform, b, uid);
             else if (d.Category == BuildingCategory.Production) FactoryPanel(panel.transform, b, d, uid);
@@ -67,9 +67,9 @@ namespace Ironhorse.Game
             var sky = UIKit.Node("Sky", card.transform).AddComponent<Image>();
             sky.sprite = Sky();
             sky.raycastTarget = false;
-            UIKit.Size(sky.gameObject, -1, 260);
-            var art = BuildingArt(sky.transform, d, 390, 244);
-            UIKit.Place(art.gameObject, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 8), new Vector2(390, 244));
+            UIKit.Size(sky.gameObject, -1, 218);
+            var art = BuildingArt(sky.transform, d, 390, 206);
+            UIKit.Place(art.gameObject, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 6), new Vector2(390, 206));
             if (!ready) art.color = new Color(0.62f, 0.6f, 0.58f);
 
             var lv = HBox(card.transform, 12, 0, TextAnchor.MiddleLeft, -1, 40);
@@ -77,7 +77,7 @@ namespace Ironhorse.Game
             int most = Mathf.Max(b.level, d.Effect == CivicEffect.ContractSlot ? Balance.MaxTelegraphLevel : Balance.MaxBuildingLevel);
             Segs(lv.transform, most, b.level, 0, 24);
             T(lv.transform, b.level + " / " + most, 32, Color.white, TextAnchor.MiddleRight, true).horizontalOverflow = HorizontalWrapMode.Overflow;
-            string about = d.Category == BuildingCategory.Residential ? "Home to " + Mathf.RoundToInt(d.Population * Balance.BuildingLevelMultiplier(b.level)) + " settlers who pay rent." : d.Blurb;
+            string about = d.Category == BuildingCategory.Residential ? "Home to " + Mathf.RoundToInt(d.Population * Balance.BuildingLevelMultiplier(b.level)) + " settlers who pay rent." : b.level > 1 && EffectText(d, b.level) != null ? EffectText(d, b.level) + " at this level." : About(b, d);
             var blurb = T(card.transform, about, 30, BLabel, TextAnchor.UpperLeft, false, UIKit.Heading);
             UIKit.Size(blurb.gameObject, -1, 76);
             Flex(card.transform);
@@ -101,7 +101,7 @@ namespace Ironhorse.Game
                 foreach (var r in res) Pill(cost.transform, Ico(r.id, 36), S.Amount(r.id) + " / " + r.amount, 28, S.Amount(r.id) >= r.amount ? Color.white : BBad);
             }
             int coins = S.BuildingUpgradeCoins(b);
-            bool can = S.Coins >= coins && res.All(r => S.Amount(r.id) >= r.amount);
+            bool can = b.queue.Count == 0 && S.Coins >= coins && res.All(r => S.Amount(r.id) >= r.amount);
             int uid = b.uid;
             PriceBtn(up.transform, "Upgrade", can ? UIKit.Green : UIKit.Disabled, t => UIKit.CoinIcon(t, 44), Fmt.Num(coins), () => Result(S.UpgradeBuilding(uid), Sfx.Build), -1, 88, true, 38);
         }
@@ -187,8 +187,8 @@ namespace Ironhorse.Game
         {
             var tile = Box(p, bg, 200, 176, "Res " + resId);
             Stack(tile.gameObject, 2, new RectOffset(8, 8, 10, 10), TextAnchor.MiddleCenter);
-            var ic = HBox(tile.transform, 0, 0, TextAnchor.MiddleCenter, -1, 90);
-            UIKit.ResIcon(ic.transform, resId, 80);
+            var ic = HBox(tile.transform, 0, 0, TextAnchor.MiddleCenter, -1, 70);
+            UIKit.ResIcon(ic.transform, resId, 70);
             T1(tile.transform, amount, 40, amountColor, TextAnchor.MiddleCenter, true);
             T1(tile.transform, GameDatabase.Resource(resId).Name, 26, BLabel, TextAnchor.MiddleCenter, false, UIKit.Heading);
             if (tapToGet)
@@ -269,11 +269,19 @@ namespace Ironhorse.Game
             Stack(card.gameObject, 14, new RectOffset(24, 24, 20, 24), TextAnchor.UpperLeft);
             T(card.transform, d.Category == BuildingCategory.Decoration ? "Town pride" : "Town effect", 34, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
             string now = EffectText(d, b.level);
-            T(card.transform, now ?? d.Blurb, now != null ? 64 : 40, BGold, TextAnchor.MiddleLeft, true);
-            if (now != null) T(card.transform, d.Blurb, 32, Color.white, TextAnchor.MiddleLeft, false, UIKit.Heading);
+            T(card.transform, now ?? About(b, d), now != null ? 64 : 40, BGold, TextAnchor.MiddleLeft, true);
+            if (now != null && b.level == 1) T(card.transform, d.Blurb, 32, Color.white, TextAnchor.MiddleLeft, false, UIKit.Heading);
             if (now != null && S.CanUpgradeBuilding(b)) T(card.transform, "Level " + (b.level + 1) + ": " + EffectText(d, b.level + 1), 32, BGood, TextAnchor.MiddleLeft, false, UIKit.Heading);
             if (d.Category == BuildingCategory.Decoration) T(card.transform, "Decorations make the town nicer to look at.", 32, Color.white, TextAnchor.MiddleLeft, false, UIKit.Heading);
             Flex(p);
+        }
+
+        /// <summary>The building's line in the catalogue; its number is for level 1, so an upgraded one gets its own.</summary>
+        static string About(BuildingState b, BuildingDef d)
+        {
+            if (b.level > 1 && d.Effect == CivicEffect.ContractSlot) return "+" + b.level + " contract slots";
+            if (b.level > 1 && d.Effect == CivicEffect.CoinCap) return "Homes store " + (Balance.BaseIncomeStorageSeconds / 3600.0 * Balance.BuildingLevelMultiplier(b.level)).ToString("0.#") + "h more rent";
+            return d.Blurb;
         }
 
         /// <summary>"+15% train speed" for percentage effects at a level; null for fixed or no effect.</summary>

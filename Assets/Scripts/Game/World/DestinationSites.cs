@@ -413,7 +413,7 @@ namespace Ironhorse.Game
                     if (!hero) PlaceAt("gristmill", At(16, -6), yaw + 90);
                     if (!hero) PlaceAt("freightbarn", At(-18, 6), yaw - 90);
                     PlaceAt("clapboard", At(18, 16), yaw + 90);
-                    Fields(mb, c + right * 2 + fwd * 34, fwd, right, 3);
+                    Fields(mb, c + right * 12 + fwd * 38, fwd, right, 2); // the opera house's road passes between them and the farm
                     PlaceAt("watertower", At(-6, -20), yaw);
                     break;
                 case Look.Ranch:
@@ -459,7 +459,7 @@ namespace Ironhorse.Game
                     Town(c, right, fwd, yaw, new[] { "clocktower", "grandhotel", "bank", "rowhouse", "rowhouse", "grandhotel", "boarding", "rowhouse", "fountain", "schoolhouse", "rowhouse" }, rng);
                     break;
             }
-            if (mb.VertexCount > 0) Station.Walkable(mb.ToObject(id + " site", transform));
+            if (mb.VertexCount > 0) Station.Walkable(mb.ToObject(id + " site", transform, true, Materials.SnowField));
         }
 
         bool _skipMain;

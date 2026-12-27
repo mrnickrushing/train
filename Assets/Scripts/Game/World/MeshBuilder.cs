@@ -299,7 +299,7 @@ namespace Ironhorse.Game
         }
 
         /// <summary>Creates a GameObject with this geometry and the shared world material.</summary>
-        public GameObject ToObject(string name, Transform parent, bool castShadows = true)
+        public GameObject ToObject(string name, Transform parent, bool castShadows = true, Material material = null)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -307,7 +307,7 @@ namespace Ironhorse.Game
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             go.AddComponent<MeshOwner>().Mesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = Materials.World;
+            mr.sharedMaterial = material != null ? material : Materials.World;
             mr.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
             return go;
         }

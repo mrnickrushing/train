@@ -48,7 +48,7 @@ namespace Ironhorse.Game
                     float jx = x + (float)rng.NextDouble() * 24 - 12, jz = z + (float)rng.NextDouble() * 16 - 8;
                     if (z == EdgeZ && rng.NextDouble() < 0.25) jz -= 14; // ragged front
                     for (int layer = 0; layer < 2; layer++)
-                        _puffs.Add(MakePuff(mat, rng, new Vector3(jx, 26 + layer * 9 + (float)rng.NextDouble() * 6, jz), 58 + (float)rng.NextDouble() * 34));
+                        _puffs.Add(MakePuff(mat, rng, new Vector3(jx, Mathf.Max(26, ValleyTerrain.Height(jx, jz) + 6) + layer * 9 + (float)rng.NextDouble() * 6, jz), 58 + (float)rng.NextDouble() * 34));
                 }
             _shown = true;
         }
@@ -85,6 +85,7 @@ namespace Ironhorse.Game
             for (int i = 0; i < _puffs.Count; i++)
             {
                 var p = _puffs[i];
+                if (!p.R.isVisible) continue; // hundreds of them, few in view
                 p.T.position = p.Home + new Vector3(Mathf.Sin(t * 0.05f + i) * 3f, 0, Mathf.Cos(t * 0.04f + i * 0.7f) * 2f);
             }
             _poll -= Time.unscaledDeltaTime;

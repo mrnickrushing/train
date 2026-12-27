@@ -25,6 +25,18 @@ namespace Ironhorse.Game
             }
         }
 
+        static Material _snowRock, _snowField;
+        /// <summary>The world material for open country: it is snowed on with the rest of the land in winter.</summary>
+        public static Material SnowRock { get { return _snowRock != null ? _snowRock : _snowRock = Snowy(1); } }
+        /// <summary>Crops, haystacks and camps: a dusting, so they stay what they are.</summary>
+        public static Material SnowField { get { return _snowField != null ? _snowField : _snowField = Snowy(0.6f); } }
+        static Material Snowy(float amount)
+        {
+            var m = new Material(World) { name = "World (snow)" };
+            m.SetFloat("_Snow", amount);
+            return m;
+        }
+
         public static Material Terrain
         {
             get

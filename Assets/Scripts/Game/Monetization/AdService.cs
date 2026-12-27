@@ -12,7 +12,7 @@ namespace Ironhorse.Game
         /// <summary>An advert is loaded and can play this moment.</summary>
         bool Loaded { get; }
         /// <summary>Shows a rewarded ad; calls back true only if it was watched to completion.</summary>
-        void ShowRewarded(Action<bool> done);
+        void ShowRewarded(Action<bool?> done); // true: watched, false: closed early, null: it could not be shown
     }
 
     public static class Ads
@@ -55,7 +55,7 @@ namespace Ironhorse.Game
         }
 
         /// <summary>Starts the advert network early, so the first advert is loaded by the time a Watch button is tapped.</summary>
-        public static void Warm() { var started = Current; }
+        public static void Warm() { var ready = Current.Loaded; }
 
         /// <summary>Shows an ad and, if completed, grants the reward through the simulation.</summary>
         public static void Watch(AdReward reward, int trainUid = 0, Action<ActionResult> done = null)
@@ -70,8 +70,10 @@ namespace Ironhorse.Game
             {
                 if (finished) return;
                 finished = true;
-                if (!ok) Ridership.Clip("advert.short", reward.ToString());     // a finished one is "advert", as it is rewarded
-                done?.Invoke(ok ? G.Session.RewardAd(reward, trainUid) : ActionResult.Fail("Watch the whole video to earn the reward."));
+                if (ok != true) Ridership.Clip(ok == null ? "advert.none" : "advert.short", (ok == null ? "failed:" : "") + reward);     // a finished one is "advert", as it is rewarded
+                var r = ok == true ? G.Session.RewardAd(reward, trainUid) : ActionResult.Fail(ok == null ? "That advert wouldn't play. Try again in a moment." : "Watch the whole video to earn the reward.");
+                if (r.Ok) GameRoot.Instance.Save(); // an earned reward is kept even if the app is closed now
+                done?.Invoke(r);
             });
         }
     }
@@ -82,7 +84,7 @@ namespace Ironhorse.Game
         public bool Available { get { return Application.isEditor || Debug.isDebugBuild; } }
         public bool Loaded { get { return true; } }
 
-        public void ShowRewarded(Action<bool> done)
+        public void ShowRewarded(Action<bool?> done)
         {
             UIRoot.Instance.ShowFakeAd(() => done(true));
         }

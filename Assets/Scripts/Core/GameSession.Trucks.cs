@@ -184,13 +184,15 @@ namespace Ironhorse.Core
             if (!HasGarage || State.deliveries.Count >= Motor.DeliverySlots) return false;
             if (!force && Now < State.nextDeliveryAt) return false;
             bool added = false;
+            double at = State.nextDeliveryAt;
             do
             {
                 var d = GenerateDelivery();
                 if (d == null) break;
                 State.deliveries.Add(d);
                 added = true;
-            } while (force && State.deliveries.Count < Motor.DeliverySlots);
+                at += Motor.DeliveryRefreshSeconds; // one for every wait that passed, also while the app was closed
+            } while ((force || at <= Now) && State.deliveries.Count < Motor.DeliverySlots);
             State.nextDeliveryAt = Now + Motor.DeliveryRefreshSeconds;
             return added;
         }

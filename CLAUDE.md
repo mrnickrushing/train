@@ -175,6 +175,9 @@ no longer started: it costs money per build minute. See README → "Building for
   read the numbers as typical. Add `-p:DefineConstants="HOOKS%3BPLATFORMS%3BHAULAGE%3BWAVES"` for a bot that also uses run kinds, the ledger,
   feats, the race, the pledge and the wagon works. One seed swings by several levels: run 10 seeds and compare medians
   (2026-12-25, day 30: level 32.5 before the three waves, 29.5 ignoring them, 30.5 using them).
+- **UI pictures** keep their own shape (`ArtImport`: no power-of-two scaling, ASTC 6x6 on Android too); scaling them squashed every one. The
+  cut-outs also open the backdrop seen through cab windows and trusses (`ui_cutouts.py`; white or bare-metal subjects are listed in `WHITE`).
+- **Snow on built scenery**: `Materials.SnowRock` / `SnowField` (`_Snow` in `VertexLit.shader`) for mesas, crops and camps.
 - **Audio**: recorded music, day/night ambience beds and effects (Higgsfield Sonilo, Mirelo, Seed Audio; raw takes in
   `art-src/audio`) are trimmed, levelled and looped by `Tools/art/audio.py` (free, ffmpeg) into `Resources/Audio/*.ogg`.
   `AudioManager` loads them and falls back to its synthesized sounds for any that are missing. Seed Audio's quoted
@@ -205,6 +208,14 @@ raycast, string lights on the eaves of every building model in `ModelRegistry.Li
 (`Props/sleigh`) crossing the view every night: `SleighMarker` lets it be caught once a day, `CatchSleigh`). `_SnowCover` is read by `Terrain.shader` and by `Shaders/ArtLit.shader`, which `ModelRegistry.Material` gives
 buildings, props and trees (URP Lit's lighting plus snow on faces open to the sky; `SnowFor` sets how much per category);
 locomotives, wagons and people stay on URP Lit. Music: `Resources/Audio/music_christmas.ogg` replaces `music` during the season.
+
+## What was earned is paid when its board turns over
+
+`SettlingTests` holds these rules. A Rail Pass season that ends pays its reached, untapped tiers (`RollSeason`, on the server's time: it waits
+while `AwaitingServerTime`); the daily and weekly jobs and chests pay at midnight and Monday (`SettleBoards`); each tells the player through
+`_news` at the first tick. The order and truck boards refill one per interval that passed, also while away. A clock that steps back is
+handled in `RepairClock`: **any new saved time (`...At`, `...Until`, `expiresAt`) must be added there**, or it stands still or lasts for weeks.
+A new-territory charter keeps the story, springs, hired crew, fuel and everything bought. Purchase markers use `StoryNow`.
 
 ## Story seasons (always on)
 

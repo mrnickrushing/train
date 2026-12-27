@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Ironhorse.Core;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -131,7 +133,7 @@ namespace Ironhorse.Game
             {
                 fresh = false;
                 if (SaveSystem.Save(state)) Strongbox.Accepted(adopted);
-                PendingWelcome = "Your railroad is back from iCloud. Welcome home, " + state.townName + "!";
+                PendingWelcome = "Your railroad is back from " + Strongbox.Cloud + ". Welcome home, " + state.townName + "!";
             }
             G.Session = new GameSession(state, Clock);
             Ridership.Attach(G.Session, fresh);
@@ -239,9 +241,9 @@ namespace Ironhorse.Game
         void Update()
         {
             _tickTimer -= Time.unscaledDeltaTime;
-            if (_tickTimer <= 0) { _tickTimer = 0.25f; G.Session.Tick(); if (G.Session.State.level >= 2) Ads.Warm(); }      // not in the very first minutes
+            if (_worldUp && _tickTimer <= 0) { _tickTimer = 0.25f; /* not before the screens listen: what finished while the app was closed is told in the first tick */ G.Session.Tick(); if (G.Session.State.level >= 2) Ads.Warm(); }      // not in the very first minutes
             _saveTimer -= Time.unscaledDeltaTime;
-            if (_saveTimer <= 0) { _saveTimer = 20f; Save(); }
+            if (_saveTimer <= 0) { _saveTimer = 20f; if (Save() && _reloadDue) Reload(); }
             // A newer railroad in iCloud (found at launch, or when iCloud caught up): put the question once the world is up.
             if (_worldUp && (_offerIn -= Time.unscaledDeltaTime) <= 0)
             {
@@ -252,6 +254,7 @@ namespace Ironhorse.Game
         }
 
         float _saveWarnedAt = -999;
+        bool _reloadDue;
         bool _worldUp;
         float _offerIn = 2.5f;
 
@@ -298,7 +301,7 @@ namespace Ironhorse.Game
         /// <summary>Saves and rebuilds the whole world from the save (after a new-territory charter).</summary>
         public void Reload()
         {
-            Save();
+            if (!Save()) { _reloadDue = true; return; } // the world would come back as it was before: again after the next save that works
             Instance = null;
             enabled = false;
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
@@ -308,9 +311,17 @@ namespace Ironhorse.Game
         public void Adopt(GameState state, Strongbox.Crate from)
         {
             state.lastSavedAt = Math.Max(state.lastSavedAt, Clock.Now);
-            if (!SaveSystem.Save(state)) { UIRoot.Instance.Toast("Couldn't load the iCloud railroad. Check your phone's free storage.", false); Strongbox.AskAgain(); return; }
+            // A payment still being approved (Ask to Buy) is owed to the player, whichever railroad they play.
+            var here = G.Session.State;
+            if (state.pendingPurchases == null) state.pendingPurchases = new List<PendingPurchase>();
+            if (state.transactions == null) state.transactions = new List<string>();
+            state.pendingPurchases.AddRange(here.pendingPurchases.Where(m => !state.pendingPurchases.Any(x => x.productId == m.productId && x.startedAt == m.startedAt)));
+            state.transactions.AddRange(here.transactions.Except(state.transactions).ToList());
+            new GameSession(state, Clock).RestoreNonConsumables(here.ownedProducts); // so are the one-time items
+            if (!SaveSystem.Save(state)) { UIRoot.Instance.Toast("Couldn't load the " + Strongbox.Cloud + " railroad. Check your phone's free storage.", false); Strongbox.AskAgain(); return; }
             Strongbox.Accepted(from);
-            PendingWelcome = "Your railroad from iCloud is here. Welcome back to " + state.townName + "!";
+            if (here.raceKey != state.raceKey) RaceWire.Leave(here); // the replaced railroad leaves the leaderboard
+            PendingWelcome = "Your railroad from " + Strongbox.Cloud + " is here. Welcome back to " + state.townName + "!";
             Instance = null;
             enabled = false;
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);

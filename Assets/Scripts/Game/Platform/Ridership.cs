@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using Ironhorse.Core;
@@ -56,6 +57,7 @@ namespace Ironhorse.Game
             session.PurchaseGranted += OnPurchase;
             session.AdRewarded += OnAdvert;
             _guideDone = session.State.settings.tutorialDone;
+            if (_territory > 0 && session.State.territory == _territory + 1) Note("charter", "territory" + session.State.territory); // the charter rebuilt the world
             _territory = session.State.territory;
 
             if (_driver == null)
@@ -160,7 +162,9 @@ namespace Ironhorse.Game
             _wiped = Allowed;    // counted once the new railroad is attached (Attach), if statistics were on
             Log.Stop();
             string old = PlayerPrefs.GetString(IdKey, "");
-            if (old.Length > 0) PlayerPrefs.SetString(ForgetKey, Hash(old)); // retried on later launches until it goes through
+            // Retried on later launches until it goes through; each is kept (a line each), so deleting twice offline loses neither.
+            string owed = PlayerPrefs.GetString(ForgetKey, "");
+            if (old.Length > 0) PlayerPrefs.SetString(ForgetKey, owed.Length > 0 ? owed + "\n" + Hash(old) : Hash(old));
             PlayerPrefs.DeleteKey(IdKey);
             PlayerPrefs.DeleteKey(QueueKey);
             PlayerPrefs.Save();
@@ -322,13 +326,15 @@ namespace Ironhorse.Game
 
         static IEnumerator SendForget()
         {
-            string hash = PlayerPrefs.GetString(ForgetKey, "");
-            if (hash.Length == 0) yield break;
+            while (_sending) yield return null; // a batch still on its way would arrive after the deletion
+            foreach (string hash in PlayerPrefs.GetString(ForgetKey, "").Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries))
             using (var req = Post("/v1/forget", "{\"player\":\"" + hash + "\"}"))
             {
                 yield return req.SendWebRequest();
                 // Only the deletion this request was for is ticked off: a newer one asked meanwhile stays owed.
-                if (req.result == UnityWebRequest.Result.Success && PlayerPrefs.GetString(ForgetKey, "") == hash) { PlayerPrefs.DeleteKey(ForgetKey); PlayerPrefs.Save(); }
+                if (req.result != UnityWebRequest.Result.Success) continue;
+                PlayerPrefs.SetString(ForgetKey, string.Join("\n", PlayerPrefs.GetString(ForgetKey, "").Split('\n').Where(x => x != hash)));
+                PlayerPrefs.Save();
             }
         }
 

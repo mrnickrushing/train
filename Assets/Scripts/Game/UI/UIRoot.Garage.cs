@@ -101,7 +101,8 @@ namespace Ironhorse.Game
             if (truck != null && haveGoods)
             {
                 int tuid = truck.uid;
-                Tag(Big(btns.transform, "Send truck", UIKit.Green, () => SendTruck(tuid, uid), 320, 82, true, 40), "garage.send");
+                if (S.TripsLeft(truck) <= 0) Big(btns.transform, "Repair", UIKit.Red, () => OpenVehicle(VehicleKind.Truck, tuid), 320, 82, true, 40);
+                else Tag(Big(btns.transform, "Send truck", UIKit.Green, () => SendTruck(tuid, uid), 320, 82, true, 40), "garage.send");
             }
             else if (!haveGoods) Big(btns.transform, "Go", BBlue, () => GoGet(d.resourceId), 320, 82, true, 44);
             else
@@ -109,7 +110,7 @@ namespace Ironhorse.Game
                 bool anyFits = S.State.trucks.Any(t => S.TruckLoad(t) >= d.amount);
                 Big(btns.transform, anyFits ? "Trucks are out" : "Needs a bigger truck", UIKit.Disabled, null, 320, 82, false, 30);
             }
-            Big(btns.transform, "Skip", UIKit.WoodLight, () => Result(S.SkipDelivery(uid), Sfx.Click), 146, 82, true, 32);
+            Big(btns.transform, "Skip", UIKit.WoodLight, () => Result(S.SkipDelivery(uid), Sfx.Click), 146, 82, true, 32, true);
         }
 
         void SendTruck(int truckUid, int deliveryUid)
@@ -187,10 +188,10 @@ namespace Ironhorse.Game
             var top = HBox(card.transform, 10, 0, TextAnchor.MiddleLeft, -1, 50);
             UIKit.Size(T1(top.transform, d.Name, 36, BGold, TextAnchor.MiddleLeft, true).gameObject, -1, -1, 1);
             Pill(top.transform, null, "LV " + t.level, 24, null, UIKit.RarityColor(d.Rarity));
-            var art = ModelIcons.Image(card.transform, ModelIcons.Truck(d), 420, 200);
-            UIKit.Size(art.gameObject, -1, 200);
+            var art = ModelIcons.Image(card.transform, ModelIcons.Truck(d), 420, 150);
+            UIKit.Size(art.gameObject, -1, 150);
             T1(card.transform, "Carries " + S.TruckLoad(t) + " · speed " + Mathf.RoundToInt(d.Speed * Motor.SpeedMultiplier(t.level)), 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
-            ConditionRow(card.transform, S.WearOf(t), t.durability, () => S.RepairTruck(uid), () => OpenVehicle(VehicleKind.Truck, uid), 32);
+            if (!S.TruckBack(t) && !S.TruckOut(t)) ConditionRow(card.transform, S.WearOf(t), t.durability, () => S.RepairTruck(uid), () => OpenVehicle(VehicleKind.Truck, uid), 32);
 
             if (S.TruckBack(t))
                 Big(card.transform, "Collect " + Fmt.Num(t.job.rewardCoins), UIKit.Gold, () => CollectTruck(uid), -1, 80, true, 36);

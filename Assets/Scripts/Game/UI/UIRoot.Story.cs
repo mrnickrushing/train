@@ -475,7 +475,7 @@ namespace Ironhorse.Game
             }
             else GoodsBox(card.transform, stage, pr.delivered + S.InFlight(def.Id), 122);
 
-            var idle = S.State.haulers.Where(h => { int l; double s; return S.CantHaul(h, def.Id, out l, out s) == null; }).ToList();
+            var idle = S.State.haulers.Where(h => h.IsIdle && S.TripsLeft(h) > 0 && Haulage.TripSeconds(Haulage.Hauler(h.defId), Haulage.Route(def.Id)) > 0).ToList();
             var facts = HBox(card.transform, 10, 0, TextAnchor.MiddleLeft, -1, 48);
             T(facts.transform, "Haulers ready", 27, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading).horizontalOverflow = HorizontalWrapMode.Overflow;
             Pill(facts.transform, null, idle.Count.ToString(), 28, idle.Count > 0 ? BGood : BBad);

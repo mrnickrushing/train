@@ -700,8 +700,9 @@ namespace Ironhorse.Game
     {
         public static string Num(long n)
         {
-            if (n >= 10_000_000) return (n / 1_000_000.0).ToString("0.#") + "M";
-            if (n >= 100_000) return (n / 1000.0).ToString("0") + "K";
+            if (n >= 10_000_000) return (n / 100_000 / 10.0).ToString("0.#") + "M"; // cut, not rounded: never more than you have
+            if (n >= 1_000_000) return (n / 10_000 / 100.0).ToString("0.##") + "M";
+            if (n >= 100_000) return n / 1000 + "K";
             return n.ToString("#,0");
         }
 

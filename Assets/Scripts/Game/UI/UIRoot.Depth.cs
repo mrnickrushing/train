@@ -99,7 +99,7 @@ namespace Ironhorse.Game
                 var le = chk.GetComponent<LayoutElement>();
                 if (le == null) le = chk.AddComponent<LayoutElement>();
                 le.ignoreLayout = true;
-                UIKit.Place(chk, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-12, -12), new Vector2(64, 64));
+                UIKit.Place(chk, new Vector2(1, 1), new Vector2(1, 1), new Vector2(ProjectSites.Instance != null && ProjectSites.Instance.HasSite(def.Id) ? -222 : -12, -9), new Vector2(64, 64));
             }
 
             if (ProjectSites.Instance != null && ProjectSites.Instance.HasSite(def.Id))

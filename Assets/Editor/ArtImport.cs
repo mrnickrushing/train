@@ -40,7 +40,7 @@ namespace Ironhorse.EditorTools
             if (!assetPath.StartsWith("Assets/Resources/Audio/")) return;
             var ai = (AudioImporter)assetImporter;
             string n = System.IO.Path.GetFileNameWithoutExtension(assetPath);
-            bool music = n == "music", bed = n.StartsWith("amb_");
+            bool music = n.StartsWith("music"), bed = n.StartsWith("amb_");
             var s = ai.defaultSampleSettings;
             s.loadType = music ? AudioClipLoadType.Streaming : bed ? AudioClipLoadType.CompressedInMemory : AudioClipLoadType.DecompressOnLoad;
             s.compressionFormat = AudioCompressionFormat.Vorbis;
@@ -66,6 +66,18 @@ namespace Ironhorse.EditorTools
                 t.SetPlatformTextureSettings(new TextureImporterPlatformSettings
                 {
                     name = "iPhone", overridden = true, maxTextureSize = 2048,
+                    format = TextureImporterFormat.ASTC_6x6, compressionQuality = 50,
+                });
+                return;
+            }
+            if (assetPath.StartsWith("Assets/Resources/UI/"))
+            {
+                // Pictures keep their own shape: rounded to powers of two they came out too wide or too thin on every board.
+                var ui = (TextureImporter)assetImporter;
+                ui.npotScale = TextureImporterNPOTScale.None;
+                ui.SetPlatformTextureSettings(new TextureImporterPlatformSettings
+                {
+                    name = "Android", overridden = true, maxTextureSize = ui.maxTextureSize, // ETC2 needs sides that divide by four
                     format = TextureImporterFormat.ASTC_6x6, compressionQuality = 50,
                 });
                 return;
