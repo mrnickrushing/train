@@ -311,13 +311,8 @@ namespace Ironhorse.Game
         public void Adopt(GameState state, Strongbox.Crate from)
         {
             state.lastSavedAt = Math.Max(state.lastSavedAt, Clock.Now);
-            // A payment still being approved (Ask to Buy) is owed to the player, whichever railroad they play.
             var here = G.Session.State;
-            if (state.pendingPurchases == null) state.pendingPurchases = new List<PendingPurchase>();
-            if (state.transactions == null) state.transactions = new List<string>();
-            state.pendingPurchases.AddRange(here.pendingPurchases.Where(m => !state.pendingPurchases.Any(x => x.productId == m.productId && x.startedAt == m.startedAt)));
-            state.transactions.AddRange(here.transactions.Except(state.transactions).ToList());
-            new GameSession(state, Clock).RestoreNonConsumables(here.ownedProducts); // so are the one-time items
+            new GameSession(state, Clock).CarryPurchases(here);
             if (!SaveSystem.Save(state)) { UIRoot.Instance.Toast("Couldn't load the " + Strongbox.Cloud + " railroad. Check your phone's free storage.", false); Strongbox.AskAgain(); return; }
             Strongbox.Accepted(from);
             if (here.raceKey != state.raceKey) RaceWire.Leave(here); // the replaced railroad leaves the leaderboard

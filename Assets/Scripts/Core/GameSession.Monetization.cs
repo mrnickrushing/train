@@ -24,6 +24,7 @@ namespace Ironhorse.Core
             if (State.seasonScore < State.passXp) State.seasonScore = State.passXp;
             if (State.ownedProducts == null) State.ownedProducts = new List<string>();
             if (State.transactions == null) State.transactions = new List<string>();
+            if (State.paid == null) State.paid = new List<PaidItem>();
             if (State.pendingPurchases == null) State.pendingPurchases = new List<PendingPurchase>();
             State.pendingPurchases.RemoveAll(p => p == null || Catalog.Product(p.productId) == null);
             if (State.offerPurchases == null) State.offerPurchases = new List<string>();
@@ -261,6 +262,7 @@ namespace Ironhorse.Core
 
             if (!string.IsNullOrEmpty(transactionId)) State.transactions.Add(transactionId); // kept for good: a few bytes a purchase
             if (p.Kind == ProductKind.NonConsumable) State.ownedProducts.Add(p.Id);
+            else State.paid.Add(new PaidItem { productId = p.Id, transactionId = transactionId, startedAt = marker != null ? marker.startedAt : 0 });
             var weekly = Catalog.Offers.FirstOrDefault(o => o.ProductId == p.Id && o.Schedule == OfferSchedule.Weekly);
             if (weekly != null) State.offerPurchases.Add(weekly.Id + "@" + WeekIndex);
             string text = Apply(grant);
@@ -355,6 +357,23 @@ namespace Ironhorse.Core
             // (Ask to Buy, days offline) is delivered above first.
             State.pendingPurchases.RemoveAll(m => StoryNow - m.startedAt > PendingPurchaseSeconds);
             return delivered;
+        }
+
+        /// <summary>This railroad, from the cloud, takes the place of <paramref name="old"/>: what was paid for there and isn't here comes along,
+        /// with the payments still being approved (Ask to Buy).</summary>
+        public void CarryPurchases(GameState old)
+        {
+            foreach (var x in old.paid.Where(o => !State.paid.Any(o.Same) && !State.transactions.Contains(o.transactionId)).ToList())
+            {
+                var p = Catalog.Product(x.productId);
+                if (p == null) continue;
+                Apply(PaidGrant(p));
+                State.paid.Add(x);
+            }
+            State.pendingPurchases.AddRange(old.pendingPurchases.Where(m => !State.pendingPurchases.Any(x => x.productId == m.productId && x.startedAt == m.startedAt)));
+            State.pendingPurchases.RemoveAll(m => State.paid.Any(x => x.Began(m.productId, m.startedAt))); // delivered on one of the two
+            State.transactions.AddRange(old.transactions.Except(State.transactions).ToList());
+            RestoreNonConsumables(old.ownedProducts);
         }
 
         /// <summary>Re-grants non-consumables reported by the store's restore flow.</summary>

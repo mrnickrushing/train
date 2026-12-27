@@ -34,7 +34,7 @@ namespace Ironhorse.Core
         void RepairDays()
         {
             int ahead = LocalDay + 2;
-            if (State.paydayLastDay > ahead) State.paydayLastDay = LocalDay;
+            if (State.paydayLastDay > PayDay + 2) SettlePaydays();
             if (State.crateDay > ahead) State.crateDay = LocalDay;
             if (State.dailyDay > ahead) State.dailyDay = LocalDay; // the board stays; a new one tomorrow (a fresh one at once could be farmed)
             if (State.weeklyWeek > LocalWeek + 1) State.weeklyWeek = LocalWeek;
@@ -54,12 +54,25 @@ namespace Ironhorse.Core
 
         int LocalDay { get { return (int)Math.Floor((Now + UtcOffsetSeconds) / 86400.0); } }
 
+        /// <summary>The day payday goes by: the server's when it has answered, so setting the phone's clock ahead pays nothing extra.</summary>
+        int PayDay { get { return (int)Math.Floor((StoryNow + UtcOffsetSeconds) / 86400.0); } }
+
+        /// <summary>Paydays claimed ahead of the calendar (offline, with the clock moved) are waited out: never more paydays than days.</summary>
+        void SettlePaydays()
+        {
+            int today = PayDay;
+            if (State.paydayLastDay > today)
+                State.paydayLastDay = today + Math.Min(30, Math.Max(0, State.paydayClaims - (today - State.paydayKnown)));
+            State.paydayKnown = Math.Max(State.paydayLastDay, today - 1); // a missed day isn't credit
+            State.paydayClaims = 0;
+        }
+
         /// <summary>Seconds until the next payday (local midnight).</summary>
-        public double NextPaydayIn { get { return (Math.Max(LocalDay, State.paydayLastDay) + 1) * 86400.0 - (Now + UtcOffsetSeconds); } }
+        public double NextPaydayIn { get { return (Math.Max(PayDay, State.paydayLastDay) + 1) * 86400.0 - (StoryNow + UtcOffsetSeconds); } }
 
-        public bool CanClaimPayday { get { return LocalDay > State.paydayLastDay; } }
+        public bool CanClaimPayday { get { return PayDay > State.paydayLastDay; } }
 
-        bool StreakAlive { get { return State.paydayLastDay >= LocalDay - 1 && State.paydayLastDay >= 0; } }
+        bool StreakAlive { get { return State.paydayLastDay >= PayDay - 1 && State.paydayLastDay >= 0; } }
 
         /// <summary>Consecutive days claimed, counting today once claimed (0 when the streak was broken).</summary>
         public int PaydayStreak { get { return StreakAlive ? State.paydayStreak : 0; } }
@@ -72,7 +85,7 @@ namespace Ironhorse.Core
         {
             get
             {
-                if (State.paydayLastDay >= LocalDay) return (State.paydayStreak - 1) % Hooks.PaydayDays + 1;
+                if (State.paydayLastDay >= PayDay) return (State.paydayStreak - 1) % Hooks.PaydayDays + 1;
                 return PaydayStreak % Hooks.PaydayDays + 1;
             }
         }
@@ -91,7 +104,8 @@ namespace Ironhorse.Core
             int day = PaydayDay;
             var grant = Hooks.PaydayReward(day, State.level, State.paydayWeeks);
             State.paydayStreak = PaydayStreak + 1;
-            State.paydayLastDay = LocalDay;
+            State.paydayLastDay = PayDay;
+            State.paydayClaims++;
             if (day == Hooks.PaydayDays) State.paydayWeeks++;
             string text = Apply(grant);
             RaiseChanged();
