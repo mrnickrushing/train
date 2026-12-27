@@ -474,7 +474,7 @@ namespace Ironhorse.Game
             return content.transform;
         }
 
-        /// <summary>Kit button whose caption sits beside a darker price chip (icon + amount).</summary>
+        /// <summary>Kit button whose caption sits beside the price (icon + amount).</summary>
         static Button PriceBtn(Transform p, string label, Color c, Action<Transform> icon, string amount, Action onClick, float w, float h, bool enabled = true, int px = 40)
         {
             var b = UIKit.Btn(p, "", c, onClick, 26, w, h, enabled);
@@ -482,8 +482,9 @@ namespace Ironhorse.Game
             var row = UIKit.Node("Price", face);
             UIKit.Anchor(row, Vector2.zero, Vector2.one, new Vector2(8, 14), new Vector2(-8, -4));
             Row(row, 8, new RectOffset(0, 0, 0, 0), TextAnchor.MiddleCenter);
-            var chip = Box(row.transform, new Color(0, 0, 0, 0.28f), -1, h * 0.62f, "Chip");
-            Row(chip.gameObject, 2, new RectOffset(2, 12, 0, 0), TextAnchor.MiddleCenter);
+            var chip = UIKit.Node("Chip", row.transform);
+            UIKit.Size(chip, -1, h * 0.62f);
+            Row(chip, 2, new RectOffset(2, 12, 0, 0), TextAnchor.MiddleCenter);
             icon(chip.transform);
             T(chip.transform, amount, px * 0.85f, Color.white, TextAnchor.MiddleCenter, true).horizontalOverflow = HorizontalWrapMode.Overflow;
             if (!string.IsNullOrEmpty(label))
