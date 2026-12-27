@@ -480,10 +480,7 @@ namespace Ironhorse.Core
         /// <summary>When the purchase began (its marker's time; 0 = unknown): the store's two lists may name one payment by two ids.</summary>
         public double startedAt;
 
-        public bool Same(PaidItem o)
-        {
-            return (!string.IsNullOrEmpty(transactionId) && transactionId == o.transactionId) || Began(o.productId, o.startedAt);
-        }
+        public bool SameId(PaidItem o) { return !string.IsNullOrEmpty(transactionId) && transactionId == o.transactionId; }
 
         public bool Began(string product, double at) { return at > 0 && productId == product && startedAt == at; }
     }

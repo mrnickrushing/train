@@ -250,6 +250,42 @@ namespace Ironhorse.Tests
         }
 
         [Test]
+        public void CloudRailroad_PaymentsUnderSwappedMarkers_AreNotPaidAThirdTime()
+        {
+            const string pack = "ironhorse.nuggets_550";
+            PaidItem P(string id, double at) { return new PaidItem { productId = pack, transactionId = id, startedAt = at }; }
+            var old = GameSession.NewGame(_clock.Now, 9);
+            old.paid.Add(P("b", 100)); old.paid.Add(P("b", 700));
+            _s.State.paid.Add(P("a", 100)); _s.State.paid.Add(P("b", 700));
+            int had = _s.Nuggets;
+            _s.CarryPurchases(old);
+            Assert.AreEqual(had, _s.Nuggets);
+            Assert.AreEqual(2, _s.State.paid.Count);
+        }
+
+        [Test]
+        public void CloudRailroad_WithAnEarlierTryStillWaiting_DoesNotGetACarriedPackAgain()
+        {
+            const string pack = "ironhorse.nuggets_550";
+            var a = _s.BeginPurchase(pack);
+            var cloud = GameSession.NewGame(_clock.Now, 9);
+            cloud.pendingPurchases.Add(new PendingPurchase { productId = pack, startedAt = a.startedAt });
+            var there = new GameSession(cloud, _clock);
+            int had = there.Nuggets;
+            _clock.Advance(600);
+            var b = _s.BeginPurchase(pack);
+            Assert.IsTrue(_s.GrantPurchase(pack, "store-b", b).Ok);
+            there.CarryPurchases(_s.State);
+            Assert.AreEqual(had + 550, there.Nuggets);
+            // RevenueCat names the same payment differently; the earlier try was never charged.
+            there.ReconcilePurchases(new[] { new StoreReceipt(pack, "rc-b", b.startedAt + 5) });
+            Assert.AreEqual(had + 550, there.Nuggets);
+            // It is approved after all: that one is owed.
+            there.ReconcilePurchases(new[] { new StoreReceipt(pack, "rc-b", b.startedAt + 5), new StoreReceipt(pack, "rc-a", b.startedAt + 90) });
+            Assert.AreEqual(had + 2 * 550, there.Nuggets);
+        }
+
+        [Test]
         public void Purchase_OnAPhoneWithItsClockAhead_AndNoServer_IsStillDelivered()
         {
             _clock.Advance(480);

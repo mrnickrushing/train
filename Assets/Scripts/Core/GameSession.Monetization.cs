@@ -363,18 +363,25 @@ namespace Ironhorse.Core
         /// with the payments still being approved (Ask to Buy).</summary>
         public void CarryPurchases(GameState old)
         {
-            var here = State.paid.ToList(); // each payment here answers for one there
-            foreach (var x in old.paid)
+            // Each payment here answers for one there: the surest pairs first (id and beginning), so a payment delivered under another's marker can't use up the wrong one.
+            var here = State.paid.ToList(); var missing = old.paid.ToList();
+            foreach (var match in new Func<PaidItem, PaidItem, bool>[] { (x, y) => x.SameId(y) && x.Began(y.productId, y.startedAt), (x, y) => x.SameId(y), (x, y) => x.Began(y.productId, y.startedAt) })
+                missing.RemoveAll(x => { var y = here.FirstOrDefault(o => match(x, o)); return y != null && here.Remove(y); });
+            // A waiting marker counts what was paid since it was set, also what the other railroad received.
+            void Settle(IEnumerable<PendingPurchase> markers, PaidItem x) { foreach (var m in markers) if (m.productId == x.productId && x.startedAt >= m.startedAt - PurchaseClockSlack) m.settled++; }
+            var waiting = old.pendingPurchases.Where(m => !State.pendingPurchases.Any(x => x.productId == m.productId && x.startedAt == m.startedAt))
+                .Select(m => new PendingPurchase { productId = m.productId, startedAt = m.startedAt, settled = m.settled }).ToList();
+            foreach (var y in here) Settle(waiting, y);
+            foreach (var x in missing)
             {
-                var same = here.FirstOrDefault(y => !string.IsNullOrEmpty(y.transactionId) && y.transactionId == x.transactionId) ?? here.FirstOrDefault(x.Same);
-                if (same != null) { here.Remove(same); continue; }
-                bool before = State.transactions.Contains(x.transactionId) && !State.paid.Any(y => y.transactionId == x.transactionId); // delivered here by an older version
+                bool before = State.transactions.Contains(x.transactionId) && !State.paid.Any(x.SameId); // delivered here by an older version
                 var p = Catalog.Product(x.productId);
                 if (p == null || before) continue;
                 Apply(PaidGrant(p));
                 State.paid.Add(x);
+                Settle(State.pendingPurchases, x);
             }
-            State.pendingPurchases.AddRange(old.pendingPurchases.Where(m => !State.pendingPurchases.Any(x => x.productId == m.productId && x.startedAt == m.startedAt)));
+            State.pendingPurchases.AddRange(waiting);
             State.pendingPurchases.RemoveAll(m => State.paid.Any(x => x.Began(m.productId, m.startedAt))); // delivered on one of the two
             State.transactions.AddRange(old.transactions.Except(State.transactions).ToList());
             RestoreNonConsumables(old.ownedProducts);
