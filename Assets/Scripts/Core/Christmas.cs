@@ -45,7 +45,7 @@ namespace Ironhorse.Core
         // Christmas Pass
         public const int Tiers = 25;
         public const int CanesPerTier = 120;
-        public const int PremiumNuggets = 450;
+        public const int PremiumNuggets = 600;
         /// <summary>The premium track hands over the Evergreen Express at this tier.</summary>
         public const int PremiumLocoTier = 12;
 

@@ -131,7 +131,7 @@ namespace Ironhorse.Core
             State.storyPast.Remove(back);
             while (State.storyPast.Count > PastStories) State.storyPast.RemoveAt(0);
             if (!State.storyRuns.Contains(run)) State.storyRuns.Add(run);
-            State.story = back ?? new StoryState { run = run };
+            State.story = back ?? new StoryState { run = run, level = State.level };
             State.story.medals = old.medals;
             State.story.extraSlots = old.extraSlots;
             State.story.report = old.report;
@@ -162,7 +162,7 @@ namespace Ironhorse.Core
                     if (CanClaimStory(t, premium)) { TakeStoryTier(t, premium); tiers++; }
             if (tiers > 0) lines.Add(tiers + " pass reward" + (tiers > 1 ? "s" : "") + " you hadn't collected");
             // An upgrade nobody can claim any more: its coins come back.
-            int refund = x.fitting.Sum(j => Stories.Upgrade(season, j.productId, WorksSteps(j.productId)).Coins);
+            int refund = x.fitting.Sum(j => Stories.Upgrade(season, j.productId, WorksSteps(j.productId), x.level).Coins);
             if (refund > 0) { State.coins += refund; lines.Add(refund.ToString("#,0") + " coins back for upgrades not claimed in time"); }
             x.fitting.Clear();
             string rank = SettleStoryRound();
@@ -363,7 +363,7 @@ namespace Ironhorse.Core
         int WorksSteps(string id) { return State.story.upgrades.Get(id); }
         /// <summary>One, and one more for every upgrade fitted.</summary>
         public int StoryWorksLevel { get { return 1 + State.story.upgrades.Sum(u => u.amount); } }
-        public WorksUpgrade WorksUpgradeOf(string id) { return Stories.Upgrade(StorySeason, id, WorksSteps(id)); }
+        public WorksUpgrade WorksUpgradeOf(string id) { return Stories.Upgrade(StorySeason, id, WorksSteps(id), State.story.level); }
         /// <summary>The upgrade being fitted (or waiting to be claimed), or null.</summary>
         public WorksJob Fitting(string id) { return State.story.fitting.FirstOrDefault(j => j.productId == id); }
         /// <summary>Upgrades finished and waiting to be claimed.</summary>

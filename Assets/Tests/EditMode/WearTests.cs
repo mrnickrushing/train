@@ -136,12 +136,26 @@ namespace Ironhorse.Tests
         [Test]
         public void WrenchPacks_AreWorthMoreThanTheSameMoneyInNuggets()
         {
-            var nuggets = new[] { 550, 1200, 2600 }; // the nugget packs at the same prices
+            var nuggets = new[] { 1200, 2600, 2 * 2600 }; // what $9.99, $19.99 and $39.99 buy as nuggets
+            var prices = new[] { "$9.99", "$19.99", "$39.99" };
             for (int i = 0; i < nuggets.Length; i++)
             {
                 var p = Catalog.Product(Catalog.WrenchPacks[i]);
-                Assert.AreEqual(Catalog.Product("ironhorse.nuggets_" + nuggets[i]).FallbackPrice, p.FallbackPrice);
-                Assert.Greater(p.Grant.Wrenches, nuggets[i] / Balance.WrenchPackNuggets * Balance.WrenchPack);
+                Assert.AreEqual(prices[i], p.FallbackPrice);
+                Assert.Greater(p.Grant.Wrenches, (float)nuggets[i] / Balance.WrenchPackNuggets * Balance.WrenchPack);
+            }
+        }
+
+        [Test]
+        public void HurryingCosts_MoreForLonger_AndLessPerMinute()
+        {
+            Assert.AreEqual(0, Balance.RushCost(0));
+            Assert.AreEqual(15, Balance.RushCost(5 * 60));
+            Assert.AreEqual(106, Balance.RushCost(3600));
+            for (int m = 1; m < 1440; m *= 2)
+            {
+                Assert.Greater(Balance.RushCost(m * 120), Balance.RushCost(m * 60));
+                Assert.LessOrEqual(Balance.RushCost(m * 120), 2 * Balance.RushCost(m * 60));
             }
         }
 

@@ -125,11 +125,13 @@ namespace Ironhorse.Core
         /// <summary>Residential output and production speed grow 25% per building level.</summary>
         public static float BuildingLevelMultiplier(int level) { return 1f + 0.25f * (level - 1); }
 
-        /// <summary>Nugget cost to finish a timer immediately.</summary>
+        /// <summary>Nugget cost to finish a timer immediately: 15 for five minutes, 106 for an hour, 1,345 for a day.</summary>
+        const double RushRate = 4;
+
         public static int RushCost(double remainingSeconds)
         {
             if (remainingSeconds <= 0) return 0;
-            return Math.Max(1, (int)Math.Ceiling(remainingSeconds / 90.0));
+            return Math.Max(1, (int)Math.Ceiling(RushRate * Math.Pow(remainingSeconds / 60.0, 0.8)));
         }
 
         public static int XpForCargo(ResourceDef res, int amount)
@@ -143,7 +145,7 @@ namespace Ironhorse.Core
 
         public const int FuelTankBonus = 50;
         public const double FuelRegenSeconds = 45;
-        public const int FuelPerNugget = 8;
+        public const int FuelPerNugget = 4;
         public const int AdFuel = 25;
 
         public static int MaxFuel(int level, bool tank) { return 60 + 4 * (level - 1) + (tank ? FuelTankBonus : 0); }
@@ -175,13 +177,13 @@ namespace Ironhorse.Core
         public static int DurabilityCoins(int durability) { return 1500 * (durability + 1); }
         /// <summary>Seconds for time alone to mend a worn-out engine or truck completely.</summary>
         public const double WearMendSeconds = 12 * 3600;
-        public const int WearFromLevel = 4, WrenchNuggets = 15, LevelUpWrenches = 2;
+        public const int WearFromLevel = 4, WrenchNuggets = 30, LevelUpWrenches = 2;
         /// <summary>Durability (out of 100) one wrench gives back: enough for a trip even with no upgrades.</summary>
         public const int WrenchPoints = 25;
         /// <summary>Free wrenches stop coming in at this many; bought ones and rewards always do.</summary>
         public const int WrenchesHeld = 30;
         /// <summary>The repair shop's nugget offers.</summary>
-        public const int WrenchPack = 10, WrenchPackNuggets = 120, SpringPack = 10, SpringPackNuggets = 60;
+        public const int WrenchPack = 10, WrenchPackNuggets = 250, SpringPack = 10, SpringPackNuggets = 100;
         /// <summary>Axle springs: the piece durability upgrades take. Crates and levels bring some.</summary>
         public const string Springs = "springs";
         public const int CrateSprings = 2, LevelUpSprings = 2;

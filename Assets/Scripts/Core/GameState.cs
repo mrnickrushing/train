@@ -158,6 +158,8 @@ namespace Ironhorse.Core
     {
         /// <summary>Which two-week slot this progress belongs to (-1 = never joined).</summary>
         public int run = -1;
+        /// <summary>The player's level when the season began: sets the coin prices in the works for all of it.</summary>
+        public int level;
         public int medals;
         public int renown;
         /// <summary>The three-day ranking round being played, and the renown earned in it.</summary>

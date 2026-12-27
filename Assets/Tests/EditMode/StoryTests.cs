@@ -397,5 +397,18 @@ namespace Ironhorse.Tests
             Assert.IsTrue(s.StoryActive);
             Assert.AreEqual(5, s.State.story.chapters.Count);
         }
+
+        [Test]
+        public void WorksPrices_GoByTheLevelTheSeasonBeganAt()
+        {
+            int first = _s.WorksUpgradeOf(Stories.Durability).Coins;
+            _s.State.level = 24;
+            Assert.AreEqual(first, _s.WorksUpgradeOf(Stories.Durability).Coins, "a level gained during the season doesn't raise them");
+            _clock.Advance(Stories.SeasonDays * Day);
+            _s.Tick();
+            Assert.AreEqual(4 * first, _s.WorksUpgradeOf(Stories.Durability).Coins);
+            St.level = 0; // a save from before the level was kept
+            Assert.AreEqual(first, _s.WorksUpgradeOf(Stories.Durability).Coins);
+        }
     }
 }

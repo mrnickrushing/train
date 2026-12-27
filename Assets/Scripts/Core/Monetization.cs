@@ -105,9 +105,9 @@ namespace Ironhorse.Core
             P(XmasPass, ProductKind.Consumable, "Christmas Pass", "$4.99", new Grant { XmasPremium = true }),
             P(CanesSmall, ProductKind.Consumable, "Bundle of Candy Canes", "$0.99", new Grant { Canes = Christmas.CanePackSmall }),
             P(CanesLarge, ProductKind.Consumable, "Sleigh-load of Candy Canes", "$2.99", new Grant { Canes = Christmas.CanePackLarge }),
-            P(WrenchPacks[0], ProductKind.Consumable, "Toolbox of Wrenches", "$4.99", new Grant { Wrenches = 50 }),
-            P(WrenchPacks[1], ProductKind.Consumable, "Crate of Wrenches", "$9.99", new Grant { Wrenches = 115 }),
-            P(WrenchPacks[2], ProductKind.Consumable, "Freight Load of Wrenches", "$19.99", new Grant { Wrenches = 260 }),
+            P(WrenchPacks[0], ProductKind.Consumable, "Toolbox of Wrenches", "$9.99", new Grant { Wrenches = 50 }),
+            P(WrenchPacks[1], ProductKind.Consumable, "Crate of Wrenches", "$19.99", new Grant { Wrenches = 115 }),
+            P(WrenchPacks[2], ProductKind.Consumable, "Freight Load of Wrenches", "$39.99", new Grant { Wrenches = 260 }),
             P("ironhorse.bundle_ironbison", ProductKind.Consumable, "Iron Bison Bundle", "$9.99",
                 new Grant { LocomotiveId = "ironbison", Coins = 15000, Fuel = 150, Resources = new[] { new ResourceAmount("steel", 40) } }),
             P("ironhorse.bundle_silverarrow", ProductKind.Consumable, "Silver Arrow Bundle", "$19.99",
@@ -126,10 +126,10 @@ namespace Ironhorse.Core
             new OfferDef { Id = "w_silverarrow", Title = "Silver Arrow Bundle", Subtitle = "Ride the Golden Age early: the stainless streamliner.", Badge = "+100% VALUE", Schedule = OfferSchedule.Weekly, ProductId = "ironhorse.bundle_silverarrow", UnlockLevel = 8 },
             new OfferDef { Id = "w_thunderhead", Title = "Legendary: Thunderhead Twin", Subtitle = "Two units, one roar. The mightiest hauler in the territory.", Badge = "LEGENDARY", Schedule = OfferSchedule.Weekly, ProductId = "ironhorse.bundle_thunderhead", UnlockLevel = 10 },
             new OfferDef { Id = "n_coal", Title = "Coal Car Delivery", Subtitle = "150 fuel for your fleet.", Schedule = OfferSchedule.Always, NuggetPrice = 30, Grant = new Grant { Fuel = 150 } },
-            new OfferDef { Id = "n_lumber", Title = "Lumber Shipment", Subtitle = "80 timber and 40 planks.", Schedule = OfferSchedule.Always, NuggetPrice = 25, Grant = new Grant { Resources = new[] { new ResourceAmount("timber", 80), new ResourceAmount("planks", 40) } } },
-            new OfferDef { Id = "n_steel", Title = "Steel Consignment", Subtitle = "40 steel straight from the mills back east.", Schedule = OfferSchedule.Always, NuggetPrice = 45, UnlockLevel = 4, Grant = new Grant { Resources = new[] { new ResourceAmount("steel", 40) } } },
-            new OfferDef { Id = "n_parts", Title = "Workshop Crate", Subtitle = "30 rivets, 20 bearings and 8 drive rods for locomotive overhauls.", Schedule = OfferSchedule.Always, NuggetPrice = 50, UnlockLevel = 2, Grant = new Grant { Resources = new[] { new ResourceAmount("rivets", 30), new ResourceAmount("bearings", 20), new ResourceAmount("rods", 8) } } },
-            new OfferDef { Id = "n_coins", Title = "Bank Draft", Subtitle = "10,000 coins.", Schedule = OfferSchedule.Always, NuggetPrice = 60, Grant = new Grant { Coins = 10000 } },
+            new OfferDef { Id = "n_lumber", Title = "Lumber Shipment", Subtitle = "80 timber and 40 planks.", Schedule = OfferSchedule.Always, NuggetPrice = 40, Grant = new Grant { Resources = new[] { new ResourceAmount("timber", 80), new ResourceAmount("planks", 40) } } },
+            new OfferDef { Id = "n_steel", Title = "Steel Consignment", Subtitle = "40 steel straight from the mills back east.", Schedule = OfferSchedule.Always, NuggetPrice = 75, UnlockLevel = 4, Grant = new Grant { Resources = new[] { new ResourceAmount("steel", 40) } } },
+            new OfferDef { Id = "n_parts", Title = "Workshop Crate", Subtitle = "30 rivets, 20 bearings and 8 drive rods for locomotive overhauls.", Schedule = OfferSchedule.Always, NuggetPrice = 80, UnlockLevel = 2, Grant = new Grant { Resources = new[] { new ResourceAmount("rivets", 30), new ResourceAmount("bearings", 20), new ResourceAmount("rods", 8) } } },
+            new OfferDef { Id = "n_coins", Title = "Bank Draft", Subtitle = "10,000 coins.", Schedule = OfferSchedule.Always, NuggetPrice = 100, Grant = new Grant { Coins = 10000 } },
         };
 
         static List<PassTier> _tiers;

@@ -8,6 +8,8 @@
 //
 //   BOT=casual dotnet run --project Tools/BalanceSim/current -c Release "-p:BotExtra=STORY%3BWAVES" -- 29 3
 //                                     # plays the story seasons too and prints how each chapter went (BOT=casual: two short sessions)
+//   PAY=2600/260/1 ...                # a paying player: nuggets / wrenches bought at the start of every season, and the premium
+//                                     # pass; spends them on whatever holds the story up. PAY=0/0/0 spends only what play earns.
 //
 // The bot plays like an engaged free player: five 12-minute sessions a day, everything collected,
 // every train kept busy, every free reward claimed, nuggets never spent.
@@ -147,6 +149,38 @@ static class Program
     static string _rounds = "", _last = "";
     static int _round = -1, _batches, _storyRun = -1, _tier, _medals, _bestRound, _worksCoins;
 
+    static readonly int[] _pay = (Environment.GetEnvironmentVariable("PAY") ?? "").Split('/', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray();
+    static readonly Dictionary<string, int> _spent = new Dictionary<string, int>();
+
+    static bool Spend(string what, int most, Func<ActionResult> buy)
+    {
+        int had = S.State.nuggets;
+        if (had < most || !buy().Ok) return false;
+        _spent[what] = _spent.TryGetValue(what, out int n) ? n + had - S.State.nuggets : had - S.State.nuggets;
+        return true;
+    }
+
+    /// <summary>A paying player: buys off whatever the story waits for.</summary>
+    static void Pay()
+    {
+        var st = S.State;
+        if (_pay.Length < 3 || !S.StoryActive) return;
+        if (_pay[2] == 1 && !st.story.premium) Spend("premium", Stories.PremiumNuggets, () => S.BuyStoryPremium());
+        var ch = S.CurrentStoryChapter;
+        if (ch == null) return; // nothing to hurry: keep the rest for the next chapter
+        if (st.wrenches < 4) Spend("wrenches", Balance.WrenchPackNuggets, () => S.BuyWrench(true));
+        if (S.Fuel < 12) Spend("fuel", 20, () => S.RefillFuelWithNuggets());
+        if (S.WorksRushCost > 0) Spend("bench", S.WorksRushCost, () => S.RushWorks());
+        foreach (var id in S.WorksUpgradeIds) if (S.FittingRushCost(id) > 0) Spend("fitting", S.FittingRushCost(id), () => S.RushWorksUpgrade(id));
+        foreach (var h in st.haulers.Where(h => !h.IsIdle && S.HaulRushCost(h) > 0).ToList()) Spend("haulers", S.HaulRushCost(h), () => S.RushHauler(h.uid));
+        foreach (var t in st.trains.ToList())
+        {
+            if (t.IsIdle && S.WearOf(t) > 0.76f && st.wrenches > 0) S.RepairTrain(t.uid);
+            if (S.IsEnRoute(t) && S.TrainRushCost(t) > 0) Spend("trains", S.TrainRushCost(t), () => S.RushTrain(t.uid));
+        }
+        if (st.coins < 5000) Spend("coins", 100, () => S.BuyNuggetOffer("n_coins"));
+    }
+
     /// <summary>Plays the season: makes what the chapter asks for, enlarges the works when an order is more than a batch, hauls, collects.</summary>
     static void Story()
     {
@@ -156,6 +190,8 @@ static class Program
         if (x.run != _storyRun)
         {
             if (_storyRun >= 0) _tale.Add("   season ended: pass tier " + _tier + " of " + Stories.Tiers + ", medallions " + _medals + ", renown by round" + _rounds + " " + _bestRound + ", last seen: " + _last + ", coins into the works " + _worksCoins);
+            if (_spent.Count > 0) { _tale.Add("   nuggets spent: " + string.Join(", ", _spent.Select(k => k.Key + " " + k.Value)) + "; left " + st.nuggets + ", wrenches left " + st.wrenches); _spent.Clear(); }
+            if (_pay.Length > 1) { st.nuggets += _pay[0]; st.wrenches += _pay[1]; }
             _storyRun = x.run; _bestRound = 0; _round = x.round; _rounds = ""; _tier = 0; _worksCoins = 0;
             _tale.Add("SEASON " + (x.run + 1) + " " + S.StorySeason.Name + ", player level " + S.Level + ", coins " + st.coins);
         }
@@ -291,6 +327,7 @@ static class Program
         foreach (var c in st.contracts.ToList())
             if (c.requirements.Any(r => !S.ObtainableResources().Contains(r.id))) S.DiscardContract(c.uid);
 #if STORY
+        Pay();
         Story();
 #endif
         foreach (var p in DepthContent.Projects)

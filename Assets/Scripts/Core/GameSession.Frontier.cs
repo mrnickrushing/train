@@ -319,7 +319,7 @@ namespace Ironhorse.Core
                 }
             }
             if (r < 0.55) deals.Add(new DealState { kind = DealKind.Blueprint, id = CrateBlueprintLoco(), amount = 1, coins = 5000 + 800 * lvl }); // rare
-            else deals.Add(new DealState { kind = DealKind.Fuel, amount = 80, nuggets = 8 });
+            else deals.Add(new DealState { kind = DealKind.Fuel, amount = 80, nuggets = 12 });
             return deals;
         }
 
