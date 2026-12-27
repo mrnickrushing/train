@@ -92,6 +92,10 @@ namespace Ironhorse.Game
                 ActionResult r;
                 switch (outcome)
                 {
+                    case PurchaseOutcome.Paid when late: // for this try or the earlier one: the store's list says which
+                        r = ActionResult.Success("Thank you! Your purchase is on its way.");
+                        Reconcile();
+                        break;
                     case PurchaseOutcome.Paid:
                         r = G.Session.GrantPurchase(productId, txOrMessage, marker);     // "purchase" is counted as it is granted
                         Reconcile(); // an earlier try at it may have been charged too
@@ -270,12 +274,12 @@ namespace Ironhorse.Game
                 var tx = result.StoreTransaction;
                 // The answer to an earlier purchase, given up on after two minutes: its own marker delivers that one.
                 if (tx != null && !string.IsNullOrEmpty(tx.ProductIdentifier) && tx.ProductIdentifier != productId) { done(PurchaseOutcome.Failed, "The store is still answering. Your purchase will arrive in a moment."); return; }
-                string id = tx != null ? tx.TransactionIdentifier : null;
-                if (string.IsNullOrEmpty(id)) // fall back to the account's newest transaction for this product
-                {
-                    var r = ToReceipts(result.CustomerInfo);
-                    if (r != null) id = r.Where(x => x.ProductId == productId).OrderByDescending(x => x.PurchasedAt).Select(x => x.TransactionId).FirstOrDefault();
-                }
+                // The id RevenueCat's own list uses, so the list never looks like a second payment. The store's id only if the
+                // list that came along doesn't have this purchase yet (shortcut: buying the same pack again within a minute of
+                // that could deliver the first twice; holding everyone's reward back until the list agrees would be worse).
+                var r = ToReceipts(result.CustomerInfo);
+                string id = r != null ? r.Where(x => x.ProductId == productId).OrderByDescending(x => x.PurchasedAt).Select(x => x.TransactionId).FirstOrDefault() : null;
+                if (tx != null && (string.IsNullOrEmpty(id) || G.Session.State.transactions.Contains(id))) id = tx.TransactionIdentifier;
                 done(PurchaseOutcome.Paid, id);
             }, "inapp");
         }

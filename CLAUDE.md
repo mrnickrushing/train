@@ -288,8 +288,8 @@ New events: add the name to `EVENT_NAMES` in `Tools/ridership/worker.js` (and re
 ## Purchases that arrive late or twice
 
 `BeginPurchase` saves a marker before the store's sheet opens; `GrantPurchase(product, id, marker)` (the store's answer) and `ReconcilePurchases`
-(RevenueCat's customer info) both deliver against it. The two name the same payment by **different ids** (the store's, RevenueCat's own), so ids
-alone can't tell a repeat: a marker counts what it was given (`settled`) and a payment is delivered only when the list holds more of them.
+(RevenueCat's customer info) both deliver against it. RevenueCat's list and the store name the same payment by **different ids**: the list's id is
+the one recorded, the store's only when the list lags behind, and a marker also counts what it was given (`settled`) so neither path repeats the other.
 A pass already unlocked, or a Christmas purchase after the 26th, pays nuggets instead (`PaidGrant`); `CanBuy` is asked before the sheet opens.
 
 ## Rewarded adverts

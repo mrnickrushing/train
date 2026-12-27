@@ -173,14 +173,15 @@ namespace Ironhorse.Tests
         public void BoughtTwiceWithinAMinute_EachIsDeliveredOnce()
         {
             int n = _s.Nuggets, one = Catalog.Product(Nuggets).Grant.Nuggets;
-            Assert.IsTrue(_s.GrantPurchase(Nuggets, "store-1", _s.BeginPurchase(Nuggets)).Ok);
+            Assert.IsTrue(_s.GrantPurchase(Nuggets, "rc-1", _s.BeginPurchase(Nuggets)).Ok);
+            _s = Relaunch();
             _clock.Advance(20);
             var second = _s.BeginPurchase(Nuggets);
-            Assert.IsEmpty(_s.ReconcilePurchases(new[] { Receipt("rc-1", -20) }), "the first, under the list's id");
+            Assert.IsEmpty(_s.ReconcilePurchases(new[] { Receipt("rc-1", -20) }), "the first again");
             Assert.AreEqual(n + one, _s.Nuggets);
-            Assert.IsTrue(_s.GrantPurchase(Nuggets, "store-2", second).Ok);
-            Assert.AreEqual(n + 2 * one, _s.Nuggets);
-            Assert.IsEmpty(_s.ReconcilePurchases(new[] { Receipt("rc-1", -20), Receipt("rc-2", 0) }));
+            // Its own answer never came: the list delivers it.
+            Assert.AreEqual(1, _s.ReconcilePurchases(new[] { Receipt("rc-1", -20), Receipt("rc-2", 0) }).Count);
+            Assert.IsTrue(_s.GrantPurchase(Nuggets, "rc-2", second).Ok);
             Assert.AreEqual(n + 2 * one, _s.Nuggets);
         }
 

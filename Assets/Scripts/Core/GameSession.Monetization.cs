@@ -235,7 +235,7 @@ namespace Ironhorse.Core
             // RevenueCat may report the purchase to its listener before it answers the buyer, under an id of its own: it was
             // delivered then, and the store's id must not deliver it again. A marker still standing is settled by the next
             // ReconcilePurchases, which counts.
-            if (marker != null && marker.settled > marker.before) return ActionResult.Success("Thank you! Your purchase has arrived.");
+            if (marker != null && marker.settled > 0) return ActionResult.Success("Thank you! Your purchase has arrived.");
             return Grant(productId, transactionId, marker ?? State.pendingPurchases.LastOrDefault(m => m.productId == productId), Now);
         }
 
@@ -248,7 +248,6 @@ namespace Ironhorse.Core
             State.pendingPurchases.Remove(marker);
             foreach (var m in State.pendingPurchases) if (m.productId == p.Id && paidAt >= m.startedAt - PurchaseClockSlack) m.settled++;
             if (marker != null) marker.settled++;
-            _paid.Add(new KeyValuePair<string, double>(p.Id, paidAt));
             if (p.Kind == ProductKind.NonConsumable && Owns(p.Id)) return ActionResult.Fail("Already owned");
             var grant = PaidGrant(p);
 
@@ -310,13 +309,10 @@ namespace Ironhorse.Core
         public bool HasPendingPurchases { get { return State.pendingPurchases.Count > 0; } }
 
         /// <summary>Records that a purchase is about to start. Save the game before opening the store.</summary>
-        readonly List<KeyValuePair<string, double>> _paid = new List<KeyValuePair<string, double>>();
-
         public PendingPurchase BeginPurchase(string productId)
         {
             // An earlier unanswered try at the same product keeps its own marker: it may still have been charged.
             var m = new PendingPurchase { productId = productId, startedAt = Now };
-            m.settled = m.before = _paid.Count(x => x.Key == productId && x.Value >= Now - PurchaseClockSlack); // the slack reaches back over these
             State.pendingPurchases.Add(m);
             return m;
         }
