@@ -233,6 +233,23 @@ namespace Ironhorse.Tests
         }
 
         [Test]
+        public void CloudRailroad_WithOneOfTwoPaymentsUnderTheOthersMarker_GetsBoth()
+        {
+            const string pack = "ironhorse.nuggets_550";
+            var a = _s.BeginPurchase(pack);
+            var cloud = GameSession.NewGame(_clock.Now, 9);
+            cloud.pendingPurchases.Add(new PendingPurchase { productId = pack, startedAt = a.startedAt });
+            var there = new GameSession(cloud, _clock);
+            int had = there.Nuggets;
+            _clock.Advance(600);
+            var b = _s.BeginPurchase(pack);
+            var paid = new[] { new StoreReceipt(pack, "rc-a", a.startedAt + 5), new StoreReceipt(pack, "rc-b", b.startedAt + 5) };
+            Assert.AreEqual(2, _s.ReconcilePurchases(paid).Count);
+            Assert.AreEqual(1, there.ReconcilePurchases(paid).Count); // takes the newest payment for its only marker
+            for (int again = 0; again < 2; again++) { there.CarryPurchases(_s.State); Assert.AreEqual(had + 2 * 550, there.Nuggets); }
+        }
+
+        [Test]
         public void Purchase_OnAPhoneWithItsClockAhead_AndNoServer_IsStillDelivered()
         {
             _clock.Advance(480);

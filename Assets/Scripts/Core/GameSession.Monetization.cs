@@ -363,10 +363,14 @@ namespace Ironhorse.Core
         /// with the payments still being approved (Ask to Buy).</summary>
         public void CarryPurchases(GameState old)
         {
-            foreach (var x in old.paid.Where(o => !State.paid.Any(o.Same) && !State.transactions.Contains(o.transactionId)).ToList())
+            var here = State.paid.ToList(); // each payment here answers for one there
+            foreach (var x in old.paid)
             {
+                var same = here.FirstOrDefault(y => !string.IsNullOrEmpty(y.transactionId) && y.transactionId == x.transactionId) ?? here.FirstOrDefault(x.Same);
+                if (same != null) { here.Remove(same); continue; }
+                bool before = State.transactions.Contains(x.transactionId) && !State.paid.Any(y => y.transactionId == x.transactionId); // delivered here by an older version
                 var p = Catalog.Product(x.productId);
-                if (p == null) continue;
+                if (p == null || before) continue;
                 Apply(PaidGrant(p));
                 State.paid.Add(x);
             }
