@@ -169,6 +169,8 @@ namespace Ironhorse.Core
             t.cargoId = d.ResourceId;
             t.cargoAmount = p.Amount;
             t.xpCargo = p.BaseAmount;
+            t.storyRaw = StoryRawFor(p);
+            if (StoryActive) EarnRenown(Stories.TripRenown(p.BaseAmount));
             _arrivalSeen.Remove(t.uid);
             State.stats.dispatches++;
             if (p.Set != null) State.stats.setRuns++;
@@ -214,7 +216,7 @@ namespace Ironhorse.Core
             if (t.xpCargo >= 0) t.xpCargo -= xpMoved;
             AddXp(Balance.XpForCargo(res, xpMoved));
 
-            string msg = "+" + moved + " " + res.Name;
+            string msg = "+" + moved + " " + res.Name + UnloadStoryRaw(t);
             if (t.cargoAmount <= 0)
             {
                 t.destinationId = "";
@@ -237,6 +239,7 @@ namespace Ironhorse.Core
         {
             int fare = FareFor(t);
             int pax = t.cargoAmount;
+            string raw = UnloadStoryRaw(t);
             EarnCoins(fare);
             AddXp(Balance.XpForCargo(GameDatabase.Resource("passengers"), pax));
             State.stats.passengers += pax;
@@ -244,7 +247,7 @@ namespace Ironhorse.Core
             t.cargoId = "";
             t.cargoAmount = 0;
             RaiseChanged();
-            return ActionResult.Success(pax + " passengers paid " + fare + " coins in fares");
+            return ActionResult.Success(pax + " passengers paid " + fare + " coins in fares" + raw);
         }
 
         public int TrainRushCost(TrainState t) { return Balance.RushCost(Remaining(t)); }

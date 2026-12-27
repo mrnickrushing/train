@@ -84,7 +84,7 @@ namespace Ironhorse.Core
         { return new HaulerDef { Id = id, Name = name, Kind = kind, Era = era, Rarity = r, Capacity = cap, Speed = speed, UnlockLevel = lvl, PriceCoins = coins, PriceNuggets = nuggets, Blurb = blurb }; }
 
         public static HaulerDef Hauler(string id) { return Haulers.FirstOrDefault(h => h.Id == id); }
-        public static SiteRoute Route(string projectId) { return Routes.FirstOrDefault(r => r.ProjectId == projectId); }
+        public static SiteRoute Route(string projectId) { return Routes.FirstOrDefault(r => r.ProjectId == projectId) ?? Stories.Route(projectId); }
 
         /// <summary>Goods per trip: +25% a level.</summary>
         public static int CapacityAt(HaulerDef d, int level) { return (int)(d.Capacity * (1 + 0.25f * (level - 1))); }

@@ -1,0 +1,394 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Ironhorse.Core
+{
+    // Story seasons: a new story, works and set of goods every 14 local days, a new chapter and ranking round every three. Chapters are
+    // delivered by the haulers (GameSession.Haulage) like territory projects. Content and tuning live in Stories.cs.
+    public sealed partial class GameSession
+    {
+        /// <summary>The last delivery of a chapter arrived.</summary>
+        public event Action<ChapterStory> StoryChapterFinished;
+        /// <summary>A new season took over from the last one.</summary>
+        public event Action<StorySeasonDef> StorySeasonStarted;
+
+        void RepairStory()
+        {
+            if (State.story == null) State.story = new StoryState();
+            var x = State.story;
+            if (x.claimedFree == null) x.claimedFree = new List<int>();
+            if (x.claimedPremium == null) x.claimedPremium = new List<int>();
+            if (x.chapters == null) x.chapters = new List<ProjectProgress>();
+            if (x.shop == null) x.shop = new List<ResourceAmount>();
+            if (x.jobs == null) x.jobs = new List<WorksJob>();
+            if (x.report == null) x.report = "";
+            x.worksLevel = Math.Max(1, Math.Min(Stories.MaxWorksLevel, x.worksLevel));
+            x.medals = Math.Max(0, x.medals);
+            x.used = Math.Max(0, x.used);
+            if (x.run < 0) return;
+            x.jobs.RemoveAll(j => j == null || StorySeason.Products.All(p => p.Id != j.productId));
+            x.chapters.RemoveAll(p => p == null || StorySeason.Chapters.All(c => c.Def.Id != p.id));
+            foreach (var c in StorySeason.Chapters)
+                if (x.chapters.All(p => p.id != c.Def.Id)) x.chapters.Add(new ProjectProgress { id = c.Def.Id });
+            // A chapter that lost a stage in an update must not point past its end.
+            foreach (var p in x.chapters) if (!p.done) p.stage = Math.Max(0, Math.Min(p.stage, Stories.Chapter(p.id).Def.Stages.Length - 1));
+        }
+
+        // ================================================================ Calendar
+
+        int StoryRunToday { get { return Math.Max(0, (LocalDay - Stories.FirstDay) / Stories.SeasonDays); } }
+        int StoryStartDay { get { return Stories.FirstDay + State.story.run * Stories.SeasonDays; } }
+
+        public bool StoryUnlocked { get { return State.level >= Stories.UnlockLevel && PastTutorial; } }
+
+        /// <summary>A season is running for this player: raw material comes home on the trains and the works is open.</summary>
+        public bool StoryActive { get { return StoryUnlocked && State.story.run >= 0; } }
+
+        /// <summary>The season on now (the one the calendar shows before the player has joined).</summary>
+        public StorySeasonDef StorySeason { get { return Stories.At(State.story.run >= 0 ? State.story.run : StoryRunToday); } }
+
+        public double StoryEndsIn { get { return Math.Max(0, (StoryStartDay + Stories.SeasonDays) * 86400.0 - (Now + UtcOffsetSeconds)); } }
+
+        // Ranking rounds: three days each from the season's first midnight; the season's end cuts the last one short.
+        int StoryRoundToday { get { return Math.Max(0, Math.Min(Stories.Rounds - 1, (LocalDay - StoryStartDay) / Stories.ChapterDays)); } }
+        int StoryRoundDays { get { return Math.Min(Stories.ChapterDays, Stories.SeasonDays - State.story.round * Stories.ChapterDays); } }
+        public double StoryRoundEndsIn { get { return Math.Max(0, (StoryStartDay + State.story.round * Stories.ChapterDays + StoryRoundDays) * 86400.0 - (Now + UtcOffsetSeconds)); } }
+        double StoryRoundShare { get { return Math.Max(0, 1 - StoryRoundEndsIn / (StoryRoundDays * 86400.0)); } }
+
+        /// <summary>Seconds until a chapter opens (0 = open).</summary>
+        public double ChapterOpensIn(ChapterStory c)
+        {
+            return Math.Max(0, (StoryStartDay + c.Index * Stories.ChapterDays) * 86400.0 - (Now + UtcOffsetSeconds));
+        }
+
+        public bool IsChapterOpen(ChapterStory c) { return StoryActive && StorySeason.Chapters.Contains(c) && ChapterOpensIn(c) <= 0; }
+
+        public IEnumerable<ChapterStory> OpenChapters { get { return StoryActive ? StorySeason.Chapters.Where(IsChapterOpen) : Enumerable.Empty<ChapterStory>(); } }
+
+        /// <summary>The chapter to work on: the first open one that isn't finished, or null.</summary>
+        public ChapterStory CurrentStoryChapter { get { return OpenChapters.FirstOrDefault(c => !Progress(c.Def.Id).done); } }
+
+        /// <summary>The next chapter that hasn't opened yet, or null.</summary>
+        public ChapterStory NextStoryChapter { get { return StoryActive ? StorySeason.Chapters.FirstOrDefault(c => ChapterOpensIn(c) > 0) : null; } }
+
+        int _worksReady;
+
+        bool TickStory()
+        {
+            if (!StoryUnlocked) return false;
+            bool finished = WorksReady > _worksReady; // a batch came off a bench: the open board shows Collect
+            _worksReady = WorksReady;
+            int today = StoryRunToday, run = State.story.run;
+            // One ahead can be a flight west over the season's last midnight; more than that is a clock that was set forward.
+            if (run >= today && run <= today + 1)
+            {
+                // Only ever forward: a clock set ahead and back can't play a round twice.
+                if (StoryRoundToday <= State.story.round) return finished;
+                string got = SettleStoryRound();
+                if (got != null) State.story.report = "Leaderboard results\n" + StorySeason.Name + "\n" + got;
+                State.story.round = StoryRoundToday;
+                return true;
+            }
+            if (run >= 0) SettleStory(); // also when the clock went back: what was earned is still paid
+            StartStory(today);
+            return true;
+        }
+
+        void StartStory(int run)
+        {
+            var old = State.story;
+            State.story = new StoryState
+            {
+                run = run, medals = old.medals, worksLevel = old.worksLevel, extraSlots = old.extraSlots, report = old.report,
+            };
+            foreach (var r in State.inventory.Where(r => GameDatabase.Resource(r.id)?.Season != null).ToList()) State.inventory.Change(r.id, -r.amount);
+            foreach (var t in State.trains) t.storyRaw = Math.Max(0, t.storyRaw); // still aboard: it is the new season's material when unloaded
+            RepairStory();
+            State.story.round = StoryRoundToday;
+            if (old.run < 0)
+                State.inventory.Change(StorySeason.RawId, Math.Min(Stories.LateRawMax, (LocalDay - StoryStartDay) * Stories.LateRawPerDay));
+            // The same theme comes round again: its story can be told again.
+            foreach (var c in StorySeason.Chapters) { State.storySeen.Remove("pitch_" + c.Def.Id); State.storySeen.Remove("finale_" + c.Def.Id); State.storySeen.Remove("news_" + c.Def.Id); }
+            StorySeasonStarted?.Invoke(StorySeason);
+        }
+
+        /// <summary>Pays out a season that ended: loads on the road, batches in the works (their material is spent), rewards not collected, the place
+        /// on the board, and the leftover goods.</summary>
+        void SettleStory()
+        {
+            var x = State.story;
+            var season = StorySeason;
+            foreach (var h in State.haulers)
+                if (!h.IsIdle && Stories.Chapter(h.projectId) != null) ArriveHauler(h);
+            CollectWorksJobs(true);
+            var lines = new List<string>();
+            int tiers = 0;
+            for (int t = 1; t <= StoryTier; t++)
+                foreach (bool premium in new[] { false, true })
+                    if (CanClaimStory(t, premium)) { TakeStoryTier(t, premium); tiers++; }
+            if (tiers > 0) lines.Add(tiers + " pass reward" + (tiers > 1 ? "s" : "") + " you hadn't collected");
+            string rank = SettleStoryRound();
+            if (rank != null) lines.Add(rank);
+            // Capped: the works must not become the best coin mill in the valley.
+            int sold = Math.Min(Stories.MaxLeftoverCoins, State.inventory.Where(r => GameDatabase.Resource(r.id)?.Season != null).Sum(r => r.amount * GameDatabase.Resource(r.id).Value));
+            if (sold > 0) { EarnCoins(sold); lines.Add("Leftover goods sold for " + sold.ToString("#,0") + " coins" + (sold == Stories.MaxLeftoverCoins ? " (the most a season pays)" : "")); }
+            x.report = lines.Count == 0 ? "" : "Season over\n" + season.Name + "\n" + string.Join("\n", lines);
+        }
+
+        /// <summary>Pays the place in the round being played and clears its score; null when nothing was earned in it.</summary>
+        string SettleStoryRound()
+        {
+            if (State.story.roundRenown <= 0) return null;
+            int place = StoryPlace(1);
+            State.story.roundRenown = 0;
+            return "Finished " + Ordinal(place) + " of " + (Stories.Rivals.Length + 1) + ": " + Apply(Stories.RankReward(place));
+        }
+
+        /// <summary>Renown climbs the pass for the whole season and the ranking for the round.</summary>
+        void EarnRenown(int n) { State.story.renown += n; State.story.roundRenown += n; }
+
+        public static string Ordinal(int n)
+        {
+            int t = n % 100;
+            return n + (t >= 11 && t <= 13 ? "th" : n % 10 == 1 ? "st" : n % 10 == 2 ? "nd" : n % 10 == 3 ? "rd" : "th");
+        }
+
+        public void DismissStoryReport() { State.story.report = ""; RaiseChanged(); }
+
+        // ================================================================ Chapters
+
+        /// <summary>The stage as it stands: at a choice, the need the player picked (the first one until they do).</summary>
+        public ProjectStage StageOf(ProjectDef def, ProjectProgress pr)
+        {
+            var st = def.Stages[pr.stage];
+            return st.Alt != null && pr.pick == 2 ? st.Alt : st;
+        }
+
+        public bool MustChoose(ProjectDef def, ProjectProgress pr) { return !pr.done && def.Stages[pr.stage].Alt != null && pr.pick == 0; }
+
+        /// <summary>Picks which of a stage's two needs to meet (1 or 2). It can't be changed afterwards.</summary>
+        public ActionResult ChooseStage(string chapterId, int pick)
+        {
+            var c = Stories.Chapter(chapterId);
+            if (c == null || !IsChapterOpen(c)) return ActionResult.Fail("That chapter isn't open");
+            var pr = Progress(chapterId);
+            if (!MustChoose(c.Def, pr) || pick < 1 || pick > 2) return ActionResult.Fail("Nothing to choose here");
+            pr.pick = pick;
+            RaiseChanged();
+            return ActionResult.Success(StageOf(c.Def, pr).Label);
+        }
+
+        void CreditStage(ProjectStage stage, ProjectProgress pr)
+        {
+            EarnRenown(stage.Renown);
+            State.story.medals += stage.Medals;
+            if (stage.Bonus != null) Apply(stage.Bonus);
+            pr.pick = 0;
+        }
+
+        /// <summary>Raw material a train brings home from a trip, beside its load.</summary>
+        public int StoryRawFor(DispatchPreview p)
+        {
+            if (!StoryActive) return 0;
+            return Math.Max(Stories.RawMin, (int)Math.Round(p.BaseAmount * Stories.RawShare * (State.story.premium ? Stories.PremiumRaw : 1)));
+        }
+
+        /// <summary>Takes the season's material off an unloading train; "" when it carries none.</summary>
+        string UnloadStoryRaw(TrainState t)
+        {
+            int n = t.storyRaw;
+            t.storyRaw = 0;
+            if (n <= 0 || !StoryActive) return "";
+            State.inventory.Change(StorySeason.RawId, n);
+            return ", +" + n + " " + GameDatabase.Resource(StorySeason.RawId).Name;
+        }
+
+        // ================================================================ The works
+
+        public int WorksSlots { get { int l = State.story.worksLevel; return Stories.BaseSlots + (l >= 3 ? 1 : 0) + (l >= 6 ? 1 : 0) + State.story.extraSlots; } }
+        public int WorksUses { get { return Stories.Uses + (State.story.premium ? Stories.PremiumUses : 0); } }
+
+        int WorksMended { get { return (int)Math.Max(0, Math.Floor((Now - State.story.usedAt) / Stories.UseMendSeconds)); } }
+        public int WorksUsesLeft { get { return Math.Max(0, WorksUses - Math.Max(0, State.story.used - WorksMended)); } }
+        /// <summary>Seconds until the works recovers one more batch (0 = in full repair).</summary>
+        public double WorksMendsIn
+        {
+            get
+            {
+                if (State.story.used - WorksMended <= 0) return 0;
+                return Stories.UseMendSeconds - (Now - State.story.usedAt) % Stories.UseMendSeconds;
+            }
+        }
+
+        public double WorksSeconds(WorksProduct p) { return p.Recipe.Seconds * Stories.WorksTime(State.story.worksLevel); }
+        public int WorksReady { get { return State.story.jobs.Count(j => Now >= j.endsAt); } }
+
+        public string CantProduceStory(WorksProduct p)
+        {
+            if (!StoryActive) return "The works opens at level " + Stories.UnlockLevel;
+            if (State.story.worksLevel < p.WorksLevel) return "Needs works level " + p.WorksLevel;
+            if (State.story.jobs.Count >= WorksSlots) return WorksReady > 0 ? "Collect the finished goods first" : "Every slot is busy";
+            if (WorksUsesLeft <= 0) return "The works needs repair";
+            return CanAfford(0, p.Recipe.Inputs) ? null : MissingText(0, p.Recipe.Inputs);
+        }
+
+        public ActionResult ProduceStory(string productId)
+        {
+            var p = StorySeason.Products.FirstOrDefault(x => x.Id == productId);
+            if (p == null) return ActionResult.Fail("The works doesn't make that");
+            string why = CantProduceStory(p);
+            if (why != null) return ActionResult.Fail(why);
+            Pay(0, p.Recipe.Inputs);
+            var s = State.story;
+            int mended = WorksMended;
+            if (s.used - mended <= 0) { s.used = 0; s.usedAt = Now; }
+            else { s.used -= mended; s.usedAt += mended * Stories.UseMendSeconds; }
+            s.used++;
+            double start = s.jobs.Count == 0 ? Now : Math.Max(Now, s.jobs[s.jobs.Count - 1].endsAt);
+            s.jobs.Add(new WorksJob { productId = productId, startsAt = start, endsAt = start + WorksSeconds(p) });
+            RaiseChanged();
+            return ActionResult.Success(p.Recipe.Output.amount + " " + GameDatabase.Resource(productId).Name + " on the bench");
+        }
+
+        string CollectWorksJobs(bool all)
+        {
+            var got = new List<ResourceAmount>();
+            foreach (var j in State.story.jobs.Where(j => all || Now >= j.endsAt).ToList())
+            {
+                var p = StorySeason.Products.First(x => x.Id == j.productId);
+                State.inventory.Change(p.Id, p.Recipe.Output.amount);
+                State.stats.produced.Change(p.Id, p.Recipe.Output.amount);
+                got.Change(p.Id, p.Recipe.Output.amount);
+                EarnRenown(Stories.RenownPerBatch);
+                State.story.jobs.Remove(j);
+            }
+            return string.Join(", ", got.Select(r => "+" + r.amount + " " + GameDatabase.Resource(r.id).Name));
+        }
+
+        public ActionResult CollectWorks()
+        {
+            string got = CollectWorksJobs(false);
+            if (got == "") return ActionResult.Fail("Nothing is finished yet");
+            RaiseChanged();
+            return ActionResult.Success(got);
+        }
+
+        public int WorksRushCost { get { var j = State.story.jobs; return j.Count == 0 ? 0 : Balance.RushCost(Math.Max(0, j[j.Count - 1].endsAt - Now)); } }
+
+        /// <summary>Finishes everything on the benches.</summary>
+        public ActionResult RushWorks()
+        {
+            if (State.story.jobs.All(j => Now >= j.endsAt)) return ActionResult.Fail("Nothing is being made");
+            var r = SpendNuggets(WorksRushCost);
+            if (!r) return r;
+            foreach (var j in State.story.jobs) { j.startsAt = Math.Min(j.startsAt, Now); j.endsAt = Math.Min(j.endsAt, Now); }
+            RaiseChanged();
+            return ActionResult.Success();
+        }
+
+        public ActionResult RepairWorks()
+        {
+            if (WorksUsesLeft >= WorksUses) return ActionResult.Fail("The works is in fine shape");
+            if (State.wrenches <= 0) return ActionResult.Fail("No wrench in the toolbox");
+            State.wrenches--;
+            State.story.used = 0;
+            State.stats.repairs++;
+            RaiseChanged();
+            return ActionResult.Success(StorySeason.WorksName + " is good as new");
+        }
+
+        public ActionResult UpgradeWorks()
+        {
+            var s = State.story;
+            if (!StoryActive) return ActionResult.Fail("The works opens at level " + Stories.UnlockLevel);
+            if (s.worksLevel >= Stories.MaxWorksLevel) return ActionResult.Fail("Fully upgraded");
+            int coins = Stories.WorksUpgradeCoins(s.worksLevel);
+            if (!CanAfford(coins, null)) return ActionResult.Fail(MissingText(coins, null));
+            Pay(coins, null);
+            s.worksLevel++;
+            RaiseChanged();
+            return ActionResult.Success(StorySeason.WorksName + " is now level " + s.worksLevel);
+        }
+
+        public ActionResult BuyWorksSlot()
+        {
+            if (State.story.extraSlots > 0) return ActionResult.Fail("You already have the extra bench");
+            var r = SpendNuggets(Stories.SlotNuggets);
+            if (!r) return r;
+            State.story.extraSlots = 1;
+            RaiseChanged();
+            return ActionResult.Success("A new bench, yours in every season");
+        }
+
+        // ================================================================ Pass
+
+        public int StoryTier { get { return Math.Min(Stories.Tiers, State.story.renown / Stories.RenownPerTier); } }
+
+        public bool CanClaimStory(int tier, bool premium)
+        {
+            if (tier < 1 || tier > StoryTier || (premium && !State.story.premium)) return false;
+            return !(premium ? State.story.claimedPremium : State.story.claimedFree).Contains(tier);
+        }
+
+        public int StoryClaimable
+        {
+            get
+            {
+                int n = 0;
+                for (int t = 1; t <= StoryTier; t++) n += (CanClaimStory(t, false) ? 1 : 0) + (CanClaimStory(t, true) ? 1 : 0);
+                return n;
+            }
+        }
+
+        string TakeStoryTier(int tier, bool premium)
+        {
+            (premium ? State.story.claimedPremium : State.story.claimedFree).Add(tier);
+            var t = Stories.Tier(tier);
+            return Apply(premium ? t.Premium : t.Free);
+        }
+
+        public ActionResult ClaimStory(int tier, bool premium)
+        {
+            if (!CanClaimStory(tier, premium)) return ActionResult.Fail(premium && !State.story.premium ? "Part of the premium pass" : "Not reached yet");
+            string got = TakeStoryTier(tier, premium);
+            RaiseChanged();
+            return ActionResult.Success(got);
+        }
+
+        public ActionResult BuyStoryPremium()
+        {
+            if (!StoryActive) return ActionResult.Fail("Opens at level " + Stories.UnlockLevel);
+            if (State.story.premium) return ActionResult.Fail("You already have it");
+            var r = SpendNuggets(Stories.PremiumNuggets);
+            if (!r) return r;
+            State.story.premium = true;
+            RaiseChanged();
+            return ActionResult.Success("Premium pass active until the season ends");
+        }
+
+        // ================================================================ Shop and rivals
+
+        public int StoryStock(StoryShopItem i) { return i.Stock - State.story.shop.Get(i.Id); }
+
+        public ActionResult BuyStoryItem(string id)
+        {
+            var i = Stories.Shop.FirstOrDefault(x => x.Id == id);
+            if (i == null || !StoryActive) return ActionResult.Fail("Not for sale");
+            if (StoryStock(i) <= 0) return ActionResult.Fail("Sold out this season");
+            if (State.story.medals < i.Medals) return ActionResult.Fail("Need " + (i.Medals - State.story.medals) + " more medallions");
+            State.story.medals -= i.Medals;
+            State.story.shop.Change(i.Id, 1);
+            string got = Apply(i.Grant(StorySeason));
+            RaiseChanged();
+            return ActionResult.Success(got);
+        }
+
+        /// <summary>A rival's renown in this round so far (index into <see cref="Stories.Rivals"/>).</summary>
+        public int RivalRenown(int rival) { return RivalRenown(rival, StoryRoundShare); }
+        int RivalRenown(int rival, double share) { return (int)(Stories.RivalFinal(rival, State.story.round) * Math.Pow(share, Stories.Rivals[rival].Pace)); }
+
+        int StoryPlace(double share) { return 1 + Stories.Rivals.Where((r, i) => RivalRenown(i, share) > State.story.roundRenown).Count(); }
+        public int StoryPlaceNow { get { return StoryPlace(StoryRoundShare); } }
+    }
+}

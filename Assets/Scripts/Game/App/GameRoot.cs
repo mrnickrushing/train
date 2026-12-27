@@ -180,6 +180,7 @@ namespace Ironhorse.Game
             Child<DestinationSites>("Destinations");
             Child<RegionFog>("Region Fog");
             Child<Museum>("Museum");
+            Child<StoryWorks>("Story Works");
             Child<ChristmasWorld>("Christmas");
             Child<PostFx>("Post FX");
             Child<Life>("Townsfolk");
@@ -347,12 +348,29 @@ namespace Ironhorse.Game
         /// <summary>Battery saver: thinner distant scenery, shorter shadows, a slightly lower render resolution.</summary>
         public static bool Lite { get; private set; }
 
+        static float _shadowFar;
+
+        /// <summary>Shadows reach a little past what the camera sees, so zooming in spends the whole shadow map on the
+        /// town in view and its edges sharpen. Moves in 20 m steps: every change re-fits the map.</summary>
+        public static void FitShadows(float cameraDistance)
+        {
+            float far = Mathf.Round(Mathf.Clamp(cameraDistance * 1.7f + 50, 80, Lite ? 150 : 260) / 20) * 20;
+            if (far == _shadowFar) return;
+            _shadowFar = far;
+            QualitySettings.shadowDistance = far;
+#if IRONHORSE_URP && !UNITY_EDITOR // see SetLite
+            var urp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+            if (urp != null) urp.shadowDistance = far;
+#endif
+        }
+
         /// <summary>Automatic means battery saver on phones with under about 3.5 GB of memory (iPhone X and older).</summary>
         public static bool WantsLite(Settings s) { return s.graphics == 2 || (s.graphics == 0 && SystemInfo.systemMemorySize > 0 && SystemInfo.systemMemorySize < 3500); }
 
         public static void SetLite(bool lite)
         {
             Lite = lite;
+            _shadowFar = 0; // FitShadows sets it again
             QualitySettings.shadowDistance = lite ? 150 : 260;
             QualitySettings.antiAliasing = lite ? 2 : 4;
             QualitySettings.shadowResolution = lite ? ShadowResolution.Medium : ShadowResolution.High;

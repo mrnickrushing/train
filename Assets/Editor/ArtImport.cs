@@ -56,7 +56,7 @@ namespace Ironhorse.EditorTools
             if (assetPath.StartsWith(Models))
             {
                 var t = (TextureImporter)assetImporter;
-                bool normal = assetPath.EndsWith("_normal.jpg") || assetPath.EndsWith("_normal.png"), data = assetPath.EndsWith("_ms.png");
+                bool normal = assetPath.EndsWith("_normal.jpg") || assetPath.EndsWith("_normal.png"), data = assetPath.EndsWith("_ms.png") || assetPath.EndsWith("_mask.jpg");
                 t.textureType = normal ? TextureImporterType.NormalMap : TextureImporterType.Default;
                 t.sRGBTexture = !normal && !data;
                 t.mipmapEnabled = true;
@@ -74,6 +74,21 @@ namespace Ironhorse.EditorTools
             var ti = (TextureImporter)assetImporter;
             string file = System.IO.Path.GetFileNameWithoutExtension(assetPath);
             int cols, rows;
+            if (file == "sky_clouds")
+            {
+                ti.sRGBTexture = false;
+                ti.mipmapEnabled = false; // the seam behind the camera would show in the mips
+                ti.wrapModeU = TextureWrapMode.Repeat;
+                ti.wrapModeV = TextureWrapMode.Clamp;
+                ti.maxTextureSize = 2048;
+                ti.textureCompression = TextureImporterCompression.CompressedHQ;
+                ti.SetPlatformTextureSettings(new TextureImporterPlatformSettings
+                {
+                    name = "iPhone", overridden = true, maxTextureSize = 2048,
+                    format = TextureImporterFormat.ASTC_6x6, compressionQuality = 50,
+                });
+                return;
+            }
             switch (file)
             {
                 case "TerrainAlbedo": cols = 3; rows = 2; ti.sRGBTexture = true; break;

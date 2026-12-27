@@ -62,7 +62,7 @@ namespace Ironhorse.Game
             var col = UIKit.Node("Col", item.transform);
             UIKit.VStack(col, 2, 0, TextAnchor.MiddleLeft);
             UIKit.Size(col, -1, -1, 1);
-            var stored = UIKit.Label(col.transform, res.IsPart ? "In the workshop" : "In storage", 24, UIKit.InkSoft, TextAnchor.MiddleLeft);
+            var stored = UIKit.Label(col.transform, res.Season != null ? "In the season store" : res.IsPart ? "In the workshop" : "In storage", 24, UIKit.InkSoft, TextAnchor.MiddleLeft);
             UIKit.Size(stored.gameObject, -1, 32);
             var amount = UIKit.Label(col.transform, res.Name + ": " + Fmt.Num(S.Amount(res.Id)), 48, UIKit.Ink, TextAnchor.MiddleLeft);
             amount.font = UIKit.Display;
@@ -103,7 +103,14 @@ namespace Ironhorse.Game
                 sources++;
             }
 
-            if (res.IsPart)
+            if (res.Season != null)
+            {
+                bool made = res.Manufactured;
+                Source(how.transform, made ? "PRODUCED AT" : "OBTAIN FROM", made ? S.StorySeason.WorksName : "Every train", made ? "Made while this story season runs" : "Comes home beside the load while this story season runs",
+                    !S.StoryActive ? null : made ? "Open" : "Send a train", () => { CloseResourceInfo(); GoGet(res.Id); });
+                sources++;
+            }
+            else if (res.IsPart)
             {
                 Source(how.transform, "EARNED FROM", "Contracts & Projects", "Workshop parts come as contract rewards and from territory projects",
                     "Contract board", () => { CloseResourceInfo(); OpenContracts(); });

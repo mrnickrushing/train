@@ -136,9 +136,44 @@ namespace Ironhorse.Core
 
         // Christmas on the Frontier (see GameSession.Christmas.cs)
         public ChristmasState christmas = new ChristmasState();
+        public StoryState story = new StoryState();
 
         public Stats stats = new Stats();
         public Settings settings = new Settings();
+    }
+
+    /// <summary>The story season being played (Stories.cs). The medallions and the works' level carry over; the rest starts over.</summary>
+    [Serializable]
+    public class StoryState
+    {
+        /// <summary>Which two-week slot this progress belongs to (-1 = never joined).</summary>
+        public int run = -1;
+        public int medals;
+        public int renown;
+        /// <summary>The three-day ranking round being played, and the renown earned in it.</summary>
+        public int round;
+        public int roundRenown;
+        public bool premium;
+        public List<int> claimedFree = new List<int>();
+        public List<int> claimedPremium = new List<int>();
+        public List<ProjectProgress> chapters = new List<ProjectProgress>();
+        public List<ResourceAmount> shop = new List<ResourceAmount>();
+        public int worksLevel = 1;
+        public int extraSlots;
+        /// <summary>Batches made since the works was last in full repair, as it stood at <see cref="usedAt"/>.</summary>
+        public int used;
+        public double usedAt;
+        public List<WorksJob> jobs = new List<WorksJob>();
+        /// <summary>What the ranking round or season that just ended paid out (heading, title, lines), until the player has seen it.</summary>
+        public string report = "";
+    }
+
+    [Serializable]
+    public class WorksJob
+    {
+        public string productId;
+        public double startsAt;
+        public double endsAt;
     }
 
     /// <summary>This Christmas's event progress. Starts over each year (see <see cref="year"/>).</summary>
@@ -270,6 +305,8 @@ namespace Ironhorse.Core
         /// <summary>Cargo on this trip that earns XP: the normal load, without Full Steam, engineer or gold-strike
         /// extras (those pay in goods, not levels). -1 for trips from older saves: all of it counts.</summary>
         public int xpCargo = -1;
+        /// <summary>The story season's raw material aboard, unloaded with the cargo.</summary>
+        public int storyRaw;
         /// <summary>How this trip was run, and whether a risky one got through (told when it arrives).</summary>
         public RunKind run;
         public bool riskyClean;
@@ -382,6 +419,8 @@ namespace Ironhorse.Core
         public int stage;
         public int delivered;
         public bool done;
+        /// <summary>Story chapters: which of a stage's two needs was picked (0 = not yet).</summary>
+        public int pick;
     }
 
     [Serializable]

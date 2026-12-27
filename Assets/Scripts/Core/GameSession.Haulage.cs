@@ -46,7 +46,7 @@ namespace Ironhorse.Core
             var def = DepthContent.Project(projectId);
             var pr = Progress(projectId);
             if (def == null || pr.done) return 0;
-            return Math.Max(0, def.Stages[pr.stage].Amount - pr.delivered - InFlight(projectId));
+            return Math.Max(0, StageOf(def, pr).Amount - pr.delivered - InFlight(projectId));
         }
 
         public HaulerState[] HaulersTo(string projectId) { return State.haulers.Where(h => h.projectId == projectId).ToArray(); }
@@ -68,7 +68,8 @@ namespace Ironhorse.Core
             if (seconds <= 0) return hd.OnWater ? def.Name + " isn't on the water: send a wagon" : hd.OnRail ? "No rails reach " + def.Name + ": send a wagon" : "No road reaches " + def.Name;
             int need = StillToSend(projectId);
             if (need <= 0) return "The last batch is on its way";
-            var stage = def.Stages[pr.stage];
+            if (MustChoose(def, pr)) return "Choose which need to meet first";
+            var stage = StageOf(def, pr);
             int have = Amount(stage.ResourceId);
             if (have <= 0) return "No " + GameDatabase.Resource(stage.ResourceId).Name + " in the warehouse";
             load = Math.Min(Math.Min(have, need), HaulCapacity(h));
@@ -83,7 +84,7 @@ namespace Ironhorse.Core
             string why = CantHaul(h, projectId, out load, out seconds);
             if (why != null) return ActionResult.Fail(why);
             var pr = Progress(projectId);
-            var stage = DepthContent.Project(projectId).Stages[pr.stage];
+            var stage = StageOf(DepthContent.Project(projectId), pr);
             State.inventory.Change(stage.ResourceId, -load);
             h.projectId = projectId;
             h.resourceId = stage.ResourceId;
@@ -120,7 +121,7 @@ namespace Ironhorse.Core
                 int give = 0;
                 if (!pr.done && pr.stage == h.stage)
                 {
-                    give = Math.Min(h.amount, def.Stages[pr.stage].Amount - pr.delivered);
+                    give = Math.Min(h.amount, StageOf(def, pr).Amount - pr.delivered);
                     if (give > 0) msg = CreditProject(def, pr, give);
                 }
                 if (h.amount > give) State.inventory.Change(h.resourceId, h.amount - give);

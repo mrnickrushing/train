@@ -4,6 +4,7 @@
 //   _BaseMap / _BaseColor   albedo
 //   _BumpMap (_NORMALMAP)   tangent-space normals
 //   _MetallicGlossMap (_METALLICSPECGLOSSMAP) metal in r, gloss in a (times _Smoothness)
+//   _MaskMap                baked ambient occlusion in r, gloss against the model's average in g (when _MaskOn is 1)
 Shader "Ironhorse/ArtLit"
 {
     Properties
@@ -13,6 +14,8 @@ Shader "Ironhorse/ArtLit"
         _BumpMap ("Normal Map", 2D) = "bump" {}
         _BumpScale ("Normal Scale", Float) = 1
         _MetallicGlossMap ("Metallic (R) Gloss (A)", 2D) = "white" {}
+        _MaskMap ("Occlusion (R) Gloss (G)", 2D) = "white" {}
+        _MaskOn ("Mask", Float) = 0
         _Metallic ("Metallic", Range(0,1)) = 0
         _Smoothness ("Smoothness", Range(0,1)) = 0.22
         _Snow ("Snow", Range(0,1)) = 1
@@ -28,6 +31,7 @@ Shader "Ironhorse/ArtLit"
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
         TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap);
         TEXTURE2D(_MetallicGlossMap); SAMPLER(sampler_MetallicGlossMap);
+        TEXTURE2D(_MaskMap);
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST;
             half4 _BaseColor;
@@ -35,6 +39,7 @@ Shader "Ironhorse/ArtLit"
             half _Metallic;
             half _Smoothness;
             half _Snow;
+            half _MaskOn;
         CBUFFER_END
         float _SnowCover; // global, ChristmasWorld
         ENDHLSL
@@ -119,6 +124,13 @@ Shader "Ironhorse/ArtLit"
                     metallic = ms.r; smoothness = ms.a * _Smoothness;
                 #endif
                 float3 albedo = base.rgb;
+                half2 mask = SAMPLE_TEXTURE2D(_MaskMap, sampler_BaseMap, i.uv).rg;
+                half ao = lerp(1, mask.r, _MaskOn);
+                smoothness *= lerp(1, mask.g * 2, _MaskOn);
+                // Grime gathers where the light doesn't reach: the baked occlusion also deepens the paint a little.
+                albedo *= lerp(1, lerp(0.8, 1, ao), _MaskOn);
+                // Scenery weathers unevenly: soft patches a few metres wide, so repeated buildings don't match.
+                albedo *= 1 + (ValueNoise(i.positionWS.xz * 0.23 + i.positionWS.y * 0.31) - 0.5) * 0.12 * step(0.001, _Snow);
 
                 // Snow: on faces open to the sky (the baked normal map adds shingle and branch detail), thinning
                 // out in soft drifts; bright, matte and smooth-surfaced where it lies thick.
@@ -149,7 +161,7 @@ Shader "Ironhorse/ArtLit"
                 s.albedo = albedo;
                 s.metallic = metallic;
                 s.smoothness = smoothness;
-                s.occlusion = 1;
+                s.occlusion = ao;
                 s.alpha = 1;
 
                 half4 c = UniversalFragmentPBR(inputData, s);

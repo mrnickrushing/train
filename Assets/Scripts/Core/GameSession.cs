@@ -161,6 +161,7 @@ namespace Ironhorse.Core
             RepairPlatforms();
             RepairHaulage();
             RepairTrucks();
+            RepairStory();
         }
 
         // ---------------------------------------------------------------- Tick
@@ -205,6 +206,7 @@ namespace Ironhorse.Core
             if (TickPlatforms()) changed = true;
             if (TickHaulage()) changed = true;
             if (TickTrucks()) changed = true;
+            if (TickStory()) changed = true;
             int season = State.passSeason;
             RollSeason();
             if (season != State.passSeason) changed = true;

@@ -12,6 +12,12 @@ namespace Ironhorse.Core
         public int Amount;
         public int Coins;
         public int Xp;
+        // Story chapters only (Stories.cs): renown and medallions paid, and the other need the player may pick instead.
+        public int Renown;
+        public int Medals;
+        public string Label;
+        public Grant Bonus;
+        public ProjectStage Alt;
     }
 
     /// <summary>A big multi-stage build in the territory. Stages are filled by partial deliveries.</summary>
@@ -219,6 +225,7 @@ namespace Ironhorse.Core
         static TaskSetDef Set(int i, string title, string quote, TaskDef[] tasks, Grant reward)
         { return new TaskSetDef { Index = i, Title = title, Quote = quote, Tasks = tasks, Reward = reward }; }
 
-        public static ProjectDef Project(string id) { return Projects.FirstOrDefault(p => p.Id == id); }
+        /// <summary>A territory project or a story chapter.</summary>
+        public static ProjectDef Project(string id) { return Projects.FirstOrDefault(p => p.Id == id) ?? Stories.Chapter(id)?.Def; }
     }
 }

@@ -48,6 +48,8 @@ namespace Ironhorse.Core
         public bool Manufactured;
         /// <summary>Locomotive workshop part: stored outside the warehouse limit, never requested by orders.</summary>
         public bool IsPart;
+        /// <summary>Story season this good belongs to (Stories), or null. Season goods take no warehouse space, like parts.</summary>
+        public string Season;
         /// <summary>Passengers: unloaded as fares, never stored.</summary>
         public bool IsPassenger;
         public uint ColorRgb;

@@ -480,6 +480,7 @@ namespace Ironhorse.Core
             State.comboUntil = 0;
             State.hiredCrew = 0;
             State.projects.Clear();
+            foreach (var h in State.haulers) if (Stories.Chapter(h.projectId) != null) ArriveHauler(h); // the story carries on
             ResetHaulers();
             foreach (var p in DepthContent.Projects) State.projects.Add(new ProjectProgress { id = p.Id });
             State.chaptersClaimed.Clear();
@@ -493,6 +494,7 @@ namespace Ironhorse.Core
                 t.boom = false;
                 t.combo = 0;
                 t.curio = "";
+                t.storyRaw = 0;
             }
             // Trucks stay with the company and wait for the new town's garage; their loads and the board are gone.
             foreach (var t in State.trucks) { t.job = new DeliveryState(); t.departedAt = t.returnsAt = 0; }

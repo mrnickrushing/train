@@ -93,6 +93,13 @@ namespace Ironhorse.Game
                 StoryDirector.Instance.OnProject(p); // the characters' finale scene, then the cinematic
                 Celebrations.Instance.Play("project", "Project Complete!", p.Name + " is finished. The whole territory feels it.", force: true);
             };
+            S.StoryChapterFinished += c =>
+            {
+                CloseProjectSite();
+                if (ProjectSites.Instance != null) ProjectSites.Instance.Show(c.Def.Id);
+                StoryDirector.Instance.OnChapter(c);
+                Celebrations.Instance.Confetti();
+            };
             S.PlatformOpened += i => { AudioManager.Play(Sfx.LevelUp); Celebrations.Instance.Confetti(); };
             S.LocomotiveAdded += t => Celebrations.Instance.Play("newloco", "New Locomotive!", GameDatabase.Locomotive(t.defId).Name + " joins your fleet.", force: true);
             S.TaskSetCompleted += ts => Celebrations.Instance.Confetti();
@@ -900,6 +907,7 @@ namespace Ironhorse.Game
             UpdateProjectPins(mapView);
             if (mapView)
             {
+                WorksMarker();
                 foreach (var t in S.State.trains)
                 {
                     var view = TrainManager.Instance != null ? TrainManager.Instance.View(t.uid) : null;

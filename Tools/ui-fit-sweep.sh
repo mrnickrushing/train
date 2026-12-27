@@ -33,7 +33,7 @@ fi
 nap() { local e=$((SECONDS + $1)); while [ $SECONDS -lt $e ]; do sleep 0.5; done; }
 ev() { "${U[@]}" script eval --result-only "$1" 2>&1 | grep -v "claude-code-hint" | tr -d '\n' | cut -c1-900; echo; }
 UI='var u = Ironhorse.Game.UIRoot.Instance; var st = Ironhorse.Game.G.Session.State;'
-NOXMAS='var f = typeof(Ironhorse.Game.UIRoot).GetField("_xmasWelcome", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance); var w = f.GetValue(u) as UnityEngine.GameObject; if (w != null) UnityEngine.Object.Destroy(w);'
+NOXMAS='var f = typeof(Ironhorse.Game.UIRoot).GetField("_welcomeCard", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance); var w = f.GetValue(u) as UnityEngine.GameObject; if (w != null) UnityEngine.Object.Destroy(w);'
 SCREENS=(
  "hud|if (u.WindowOpen) u.CloseWindow();"
  "dispatch|u.OpenTrain(st.trains[0].uid);"
@@ -61,6 +61,12 @@ SCREENS=(
  "christmas|u.OpenChristmas(null);"
  "christmas_advent|u.OpenChristmas(\"advent\");"
  "christmas_market|u.OpenChristmas(\"market\");"
+ "story|u.OpenStory(\"overview\");"
+ "story_pass|u.OpenStory(\"pass\");"
+ "story_shop|u.OpenStory(\"shop\");"
+ "story_rank|u.OpenStory(\"rank\");"
+ "works|u.OpenWorks();"
+ "story_site|u.OpenProjectSite(Ironhorse.Game.G.Session.StorySeason.Chapters[0].Def.Id);"
  "site|u.OpenProjectSite(Ironhorse.Core.DepthContent.Projects[0].Id);"
  "ledger|typeof(Ironhorse.Game.UIRoot).GetMethod(\"OpenProgress\", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(u, null);"
  "feats|typeof(Ironhorse.Game.UIRoot).GetMethod(\"OpenFeats\", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(u, null);"

@@ -25,9 +25,10 @@ namespace Ironhorse.Core
 
         // ================================================================ Territory projects
 
-        public ProjectProgress Progress(string projectId) { return State.projects.First(p => p.id == projectId); }
+        public ProjectProgress Progress(string projectId) { return State.projects.FirstOrDefault(p => p.id == projectId)
+            ?? State.story.chapters.FirstOrDefault(p => p.id == projectId) ?? new ProjectProgress { id = projectId, done = true }; } // a chapter of a past season
 
-        public bool IsProjectUnlocked(ProjectDef p) { return State.level >= p.UnlockLevel && RequirementMet(p); }
+        public bool IsProjectUnlocked(ProjectDef p) { var c = Stories.Chapter(p.Id); return c != null ? IsChapterOpen(c) : State.level >= p.UnlockLevel && RequirementMet(p); }
 
         bool RequirementMet(ProjectDef p) { return p.Requires == null || State.projects.Any(x => x.id == p.Requires && x.done); }
 
@@ -37,6 +38,8 @@ namespace Ironhorse.Core
         /// <summary>Why a project isn't open yet, for pins and buttons.</summary>
         public string ProjectLockText(ProjectDef p)
         {
+            var chapter = Stories.Chapter(p.Id);
+            if (chapter != null) return ChapterOpensIn(chapter) > 0 ? "This chapter hasn't opened yet" : "This story is over";
             if (!RequirementMet(p)) return "Finish " + DepthContent.Project(p.Requires).Name + " first";
             return "Opens at level " + p.UnlockLevel;
         }
@@ -44,7 +47,7 @@ namespace Ironhorse.Core
         public ProjectStage CurrentStage(ProjectDef def)
         {
             var pr = Progress(def.Id);
-            return pr.done ? null : def.Stages[pr.stage];
+            return pr.done ? null : StageOf(def, pr);
         }
 
         float ProjectPerk(CivicEffect fx)
@@ -83,7 +86,8 @@ namespace Ironhorse.Core
             if (!IsProjectUnlocked(def)) return ActionResult.Fail(ProjectLockText(def));
             var pr = Progress(projectId);
             if (pr.done) return ActionResult.Fail("Already complete");
-            var stage = def.Stages[pr.stage];
+            if (MustChoose(def, pr)) return ActionResult.Fail("Choose which need to meet first");
+            var stage = StageOf(def, pr);
             int give = Math.Min(Amount(stage.ResourceId), stage.Amount - pr.delivered);
             var res = GameDatabase.Resource(stage.ResourceId);
             if (give <= 0) return ActionResult.Fail("No " + res.Name + " in the warehouse");
@@ -97,7 +101,7 @@ namespace Ironhorse.Core
         /// and finishes the project. Returns what happened, for a toast.</summary>
         string CreditProject(ProjectDef def, ProjectProgress pr, int give)
         {
-            var stage = def.Stages[pr.stage];
+            var stage = StageOf(def, pr);
             var res = GameDatabase.Resource(stage.ResourceId);
             give = Math.Min(give, stage.Amount - pr.delivered);
             pr.delivered += give;
@@ -108,6 +112,7 @@ namespace Ironhorse.Core
                 EarnCoins(stage.Coins);
                 AddXp(stage.Xp);
                 AddPassXp(Balance.PassXpContract);
+                CreditStage(stage, pr);
                 pr.stage++;
                 pr.delivered = 0;
                 msg = "Stage " + pr.stage + "/" + def.Stages.Length + " of " + def.Name + " done! +" + stage.Coins + " coins";
@@ -115,8 +120,10 @@ namespace Ironhorse.Core
                 {
                     pr.done = true;
                     string reward = Apply(def.Reward);
-                    msg = def.Name + " complete! " + def.PerkText + ". " + reward;
-                    ProjectCompleted?.Invoke(def);
+                    var chapter = Stories.Chapter(def.Id);
+                    msg = def.Name + " complete! " + (chapter == null ? def.PerkText + ". " : "") + reward;
+                    if (chapter != null) StoryChapterFinished?.Invoke(chapter);
+                    else ProjectCompleted?.Invoke(def);
                 }
             }
             return msg;

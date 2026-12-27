@@ -62,9 +62,16 @@ namespace Ironhorse.Game
             {
                 m = new Material(template) { name = id };
                 // Scenery takes the snow in December (Ironhorse/ArtLit: URP Lit's lighting plus _SnowCover);
-                // vehicles and people keep URP Lit.
+                // people keep URP Lit.
                 float snow = SnowFor(category, id);
-                if (snow > 0 && Snowy != null) { m.shader = Snowy; m.SetFloat("_Snow", snow); }
+                // Models with a baked mask (ambient occlusion, gloss) use it too, vehicles included.
+                var mask = Resources.Load<Texture2D>("Models/" + key + "_mask");
+                if ((snow > 0 || mask != null) && Snowy != null)
+                {
+                    m.shader = Snowy;
+                    m.SetFloat("_Snow", snow);
+                    if (mask != null) { m.SetTexture("_MaskMap", mask); m.SetFloat("_MaskOn", 1); }
+                }
                 m.SetTexture("_BaseMap", albedo);
                 m.SetColor("_BaseColor", new Color(1.14f, 1.1f, 1.04f)); // AI albedo maps run a bit dark next to the sunlit world
                 // Per-model corrections: the boulders' sandstone came out hot orange in the sun, and the new lumber

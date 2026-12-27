@@ -53,6 +53,12 @@ namespace Ironhorse.Game
             { "telegraph", new[] { V(-64, 46), V(-56, 34), V(-50, 14), V(-50, -8), V(-55, -20), V(-55, -64), V(-40, -80), V(0, -88), V(36, -98), V(56, -108) } },
             // The same crossing, then west along the old wagon trail to the spike plaza.
             { "goldenspike", new[] { V(-64, 46), V(-56, 34), V(-50, 14), V(-50, -8), V(-55, -20), V(-55, -64), V(-72, -76), V(-92, -78), V(-106, -74) } },
+            // The story season's five places (ProjectSites.StorySpots); Stories.SiteMeters holds their lengths.
+            { "story0", new[] { V(-64, 46), V(-62, 64), V(-56, 100), V(-46, 116), V(-32, 122) } },
+            { "story1", new[] { V(-64, 46), V(-56, 38), V(-20, 38), V(20, 38), V(56, 38), V(80, 42), V(106, 46), V(138, 62), V(148, 76), V(138, 84) } },
+            { "story2", new[] { V(-64, 46), V(-56, 34), V(-50, 14), V(-50, -8), V(-55, -20), V(-55, -64), V(-40, -80), V(-10, -87), V(8, -80) } },
+            { "story3", new[] { V(-64, 46), V(-76, 52), V(-90, 54), V(-114, 54), V(-128, 58), V(-133, 68), V(-132, 79) } },
+            { "story4", new[] { V(-64, 46), V(-62, 64), V(-56, 100), V(-46, 116), V(-24, 117), V(4, 118), V(34, 121) } },
         };
 
         static Vector3 V(float x, float z) { return new Vector3(x, 0, z); }
@@ -65,6 +71,8 @@ namespace Ironhorse.Game
         /// <summary>The road from the yard gate to a project (null when no road goes there).</summary>
         public static TrackPath Road(string projectId)
         {
+            var chapter = Stories.Chapter(projectId);
+            if (chapter != null) return Road("story" + chapter.Site);
             TrackPath p;
             if (_roads.TryGetValue(projectId, out p)) return p;
             Vector3[] pts;
