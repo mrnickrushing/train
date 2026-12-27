@@ -95,9 +95,9 @@
       "id": "ironhorse.ach.golden_spike",
       "points": 50,
       "stat": "chapters",
-      "goal": 7,
+      "goal": 9,
       "name": "The Golden Spike",
-      "before": "Complete all seven chapters.",
+      "before": "Complete the Golden Spike chapter.",
       "after": "Drove the golden spike."
     },
     {

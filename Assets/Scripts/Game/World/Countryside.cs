@@ -157,13 +157,14 @@ namespace Ironhorse.Game
                 }
             }
             Outskirts(mb);
-            if (mb.VertexCount > 0) mb.ToObject("Countryside", root);
+            if (mb.VertexCount > 0) mb.ToObject("Countryside", root, true, Materials.SnowField);
         }
 
         /// <summary>Houses, sheds and kitchen gardens on the edge of town, outside the building plots, so the town
         /// reads as lived-in from the first minute.</summary>
         static void Outskirts(MeshBuilder mb)
         {
+            _outskirts.Clear(); // the world is built again after a charter or another railroad
             var rng = new System.Random(515);
             var t = WorldLayout.TownRect;
             float px0 = WorldLayout.PlotOriginX - WorldLayout.PlotPitchX, px1 = WorldLayout.PlotOriginX + WorldLayout.PlotCols * WorldLayout.PlotPitchX;

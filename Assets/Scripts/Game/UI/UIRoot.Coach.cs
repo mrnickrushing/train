@@ -88,6 +88,7 @@ namespace Ironhorse.Game
                     }
                     // Timber spent on something else: fetch more first.
                     if (st.buildings.All(b => b.defId != "sawmill") && GameDatabase.Building("sawmill").CostResources.Any(r => S.Amount(r.id) < r.amount)) return TrainSteps(g.Id, dusty, title);
+                    if (S.State.buildings.All(b => b.defId != "sawmill") && S.Coins < GameDatabase.Building("sawmill").CostCoins) return OrderSteps(g.Id, dusty, title); // coins spent on something else: earn some
                     if (title == "Build")
                         return _buildTab != BuildingCategory.Production
                             ? Step("g3.tab", "Mills and smelters are under <b>Industry</b>. Tap that tab.", "tab.Industry", true)
@@ -98,17 +99,23 @@ namespace Ironhorse.Game
                 case "g4":
                     return MillSteps(title, dusty);
                 default:
-                {
-                    if (title == null) S.PostTutorialOrder(); // make sure there's an order the player can fill
-                    if (title != "Contracts" && !S.State.contracts.Any(S.CanDeliver)) return TrainSteps(g.Id, dusty, title); // nothing in the warehouse
-                    if (title == "Contracts")
-                        return S.State.contracts.Any(S.CanDeliver)
-                            ? Step("g5.deliver", "Mayor Quill needs goods you've got in the warehouse. Tap <b>Deliver</b> and collect your pay!", "contract.deliver")
-                            : Step("g5.wait", "No order you can fill yet. Close this and keep hauling.", "board.close");
-                    if (title != null) return Step("g5.close", "Let's close this for now.", "board.close");
-                    return Point("g5", "Townsfolk post orders on the <b>Contracts</b> board. Fill one for coins, XP and gold nuggets. Tap <b>Contracts</b>.", Nav("Contracts"));
-                }
+                    return OrderSteps(g.Id, dusty, title);
             }
+        }
+
+        /// <summary>Fill an order from the warehouse (goal 5, or earlier when the coins have run out).</summary>
+        CoachStep OrderSteps(string goal, TrainState dusty, string title)
+        {
+            if (title == null) S.PostTutorialOrder(); // make sure there's an order the player can fill
+            var order = S.State.contracts.FirstOrDefault(S.CanDeliver);
+            if (title != "Contracts" && order == null) return TrainSteps(goal, dusty, title); // nothing in the warehouse
+            if (title == "Contracts" && _ordersTab != "orders") return Step(goal + ".orders", "Orders from townsfolk are under <b>Orders</b>. Tap that tab.", "tab.Orders");
+            if (title == "Contracts")
+                return order != null
+                    ? Step(goal + ".deliver", order.client + " needs goods you've got in the warehouse. Tap <b>Deliver</b> and collect your pay!", "contract.deliver")
+                    : Step(goal + ".wait", "No order you can fill yet. Close this and keep hauling.", "board.close");
+            if (title != null) return Step(goal + ".closeorders", "Let's close this for now.", "board.close");
+            return Point(goal + ".board", "Townsfolk post orders on the <b>Contracts</b> board. Fill one for coins, XP and gold nuggets. Tap <b>Contracts</b>.", Nav("Contracts"));
         }
 
         /// <summary>Send Dusty for timber and unload her when she's home (goals 1 and 2).</summary>
@@ -119,17 +126,17 @@ namespace Ironhorse.Game
             if (S.HasArrived(dusty))
             {
                 if (title == "Send a Train") return Step(goal + ".unload", "She's home with a full load. Tap <b>Unload</b>!", "dispatch.unload");
-                if (title == "Trains on the Line") return Step(goal + ".collect", "Tap <b>Collect</b> to unload Dusty's timber into the warehouse.", "fleet.collect." + dusty.uid);
+                if (title == "Trains on the Line") return Step(goal + ".collect", "Tap <b>Collect</b> to unload Dusty's cargo into the warehouse.", "fleet.collect." + dusty.uid);
                 if (title != null) return Step(goal + ".close2", "Dusty's back! Close this and we'll unload her.", "board.close");
                 var view = TrainManager.Instance != null ? TrainManager.Instance.View(dusty.uid) : null;
                 if (view != null && view.Current == TrainView.Phase.Arrived)
-                    return World(goal + ".marker", "Dusty's home! Tap the timber floating over her to unload it.", view.LeadPosition + Vector3.up * 7);
+                    return World(goal + ".marker", "Dusty's home! Tap the cargo floating over her to unload it.", view.LeadPosition + Vector3.up * 7);
                 return Info(goal + ".pulling", "Here she comes, pulling into the station now...");
             }
             if (S.IsEnRoute(dusty))
             {
                 if (title != null) return null;
-                return Info(goal + ".wait", "Dusty's on her way to Pinecrest. Every trip shows a timer, and she'll whistle when she's back. Hang tight!");
+                return Info(goal + ".wait", "Dusty's on her way to " + GameDatabase.Destination(dusty.destinationId).Name + ". Every trip shows a timer, and she'll whistle when she's back. Hang tight!");
             }
             // Idle at the platform: send her (again).
             string go = first ? "Howdy, boss! I'm Hank, your foreman. Old Dusty's fired up at the platform. Tap <b>Trains</b> to send her out."
@@ -138,8 +145,13 @@ namespace Ironhorse.Game
             if (title == "Send a Train")
             {
                 if (_selectedTrain != dusty.uid) return Step(goal + ".close3", "Let's close this and pick Dusty.", "board.close");
+                if (!S.WagonsOf(dusty).Any(w => GameDatabase.Wagon(w.defId).Cargo == CargoClass.Flat))
+                {
+                    if (_wagonPick != dusty.uid && S.WagonsOf(dusty).Count < GameDatabase.Locomotive(dusty.defId).Power) return Step(goal + ".wagon", "Dusty needs her flatcar to haul logs. Tap the empty spot and couple it again.", "wagon.add");
+                    return _wagonPick != dusty.uid ? null : Step(goal + ".couple", "There's the flatcar. Put it on the train.", S.DepotWagons().Any(w => w.defId == "flatcar") ? "wagon.couple.flatcar" : "wagon.buy.flatcar");
+                }
+                if (_wagonPick == dusty.uid) return Step(goal + ".picked", "That's the flatcar on. Tap <b>Done</b>.", "couple.done");
                 if (_selDest != "pinecrest") return Step(goal + ".dest", "<b>Pinecrest Logging Camp</b> has the timber we need. Tap its postcard.", "dest.pinecrest");
-                if (S.WagonsOf(dusty).Count == 0) return Step(goal + ".wagon", "Dusty needs her flatcar to haul logs. Tap the empty spot and couple it again.", "wagon.add");
                 if (!S.PreviewDispatch(dusty, GameDatabase.Destination("pinecrest")).Possible) return null; // the board says why (fuel)
                 return Step(goal + ".go", "Dusty's flatcar hauls logs. Tap <b>Send Train</b> and off she goes!", "dispatch.send");
             }

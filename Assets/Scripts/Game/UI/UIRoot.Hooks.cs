@@ -237,16 +237,18 @@ namespace Ironhorse.Game
         }
 
         /// <summary>Big icons for a reward, and its caption ("+1,000", "2 Sundown plans").</summary>
-        static string GrantArt(Transform p, Grant g, float size)
+        static string GrantArt(Transform p, Grant g, float size, bool spell = false)
         {
             if (g.BlueprintLoco != null && g.Blueprints > 0)
             {
                 var loco = GameDatabase.Locomotive(g.BlueprintLoco);
                 LocoArt(p, loco, size * 1.5f, size * 0.8f);
-                return g.Blueprints + " " + ShortLoco(loco) + (g.Blueprints == 1 ? " plan" : " plans");
+                string plans = g.Blueprints + " " + ShortLoco(loco) + (g.Blueprints == 1 ? " plan" : " plans");
+                if (spell) foreach (var r in g.Resources) { UIKit.ResIcon(p, r.id, size * 0.6f); plans += " + " + r.amount + " " + ResName(r.id); }
+                return plans;
             }
             var parts = new List<string>();
-            if (g.Coins > 0) { if (UIKit.Icon(p, "shop_coins", size) == null) UIKit.CoinIcon(p, size); parts.Add(Fmt.Num(g.Coins)); }
+            if (g.Coins > 0) { if (UIKit.Icon(p, "shop_coins", size) == null) UIKit.CoinIcon(p, size); parts.Add(Fmt.Num(g.Coins) + (spell ? " coins" : "")); }
             if (g.Nuggets > 0) { if (UIKit.Icon(p, g.Nuggets >= 10 ? "shop_nuggets_2" : "shop_nuggets_1", g.Fuel > 0 ? size * 0.75f : size) == null) UIKit.NuggetIcon(p, size); parts.Add(g.Nuggets + " nuggets"); }
             if (g.Fuel > 0) { if (UIKit.Icon(p, g.Nuggets > 0 ? "fuel" : "shop_fuel", g.Nuggets > 0 ? size * 0.75f : size) == null) FuelIcon(p, size); parts.Add(g.Fuel + " fuel"); }
             foreach (var r in g.Resources) { UIKit.ResIcon(p, r.id, size * 0.85f); parts.Add(r.amount + " " + ResName(r.id)); }
@@ -335,6 +337,7 @@ namespace Ironhorse.Game
             AudioManager.Play(Sfx.LevelUp);
             Fx.Burst(at, 50);
             var g = S.LastCrate;
+            if (g.Coins > 0 || g.Blueprints > 0) Celebrations.Instance.Confetti();
             ShowBoard("Mystery Crate!", (body, right) => CrateBoard(body, g), 1100, 760);
         }
 
@@ -356,14 +359,12 @@ namespace Ironhorse.Game
                 EngineerPortrait(holder.transform, S.LastShardsEngineer, 230);
                 caption = S.LastCrateShards.TrimStart('+');
             }
-            else caption = GrantArt(holder.transform, g, 230);
-            if (g.Coins > 0 && g.Nuggets == 0 && g.Fuel == 0) caption += " coins";
+            else caption = GrantArt(holder.transform, g, 230, true);
             bool jackpot = g.Coins > 0 || g.Blueprints > 0;
             T1(panel.transform, jackpot ? "Jackpot!" : "Inside the crate:", 36, BGold, TextAnchor.MiddleCenter, true);
             T1(panel.transform, caption, 54, Color.white, TextAnchor.MiddleCenter, true);
             var bar = HBox(panel.transform, 0, 0, TextAnchor.MiddleCenter, -1, 100);
             Big(bar.transform, "Collect", UIKit.Green, CloseWindow, 420, 96, true, 44);
-            if (jackpot) Celebrations.Instance.Confetti();
         }
 
         /// <summary>Where a train's crate marker floats: over the middle of the consist.</summary>

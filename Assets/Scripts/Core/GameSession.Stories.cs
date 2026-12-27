@@ -44,6 +44,7 @@ namespace Ironhorse.Core
         // ================================================================ Calendar
 
         double _serverAhead;
+        bool _serverHeard;
         /// <summary>The app is asking the server for the time: no season or round turns over until it answers or gives up.</summary>
         public bool AwaitingServerTime { get; set; }
 
@@ -54,6 +55,7 @@ namespace Ironhorse.Core
         public void ServerTime(double now)
         {
             _serverAhead = now - Now;
+            _serverHeard = true;
             State.serverSeen = now;
             AwaitingServerTime = false;
         }
@@ -62,7 +64,7 @@ namespace Ironhorse.Core
         int StoryRunToday { get { return Math.Max(0, (StoryDay - Stories.FirstDay) / Stories.SeasonDays); } }
         int StoryStartDay { get { return Stories.FirstDay + State.story.run * Stories.SeasonDays; } }
 
-        public bool StoryUnlocked { get { return State.level >= Stories.UnlockLevel && PastTutorial; } }
+        public bool StoryUnlocked { get { return (State.level >= Stories.UnlockLevel || State.territory > 1) && PastTutorial; } }
 
         /// <summary>A season is running for this player: raw material comes home on the trains and the works is open.</summary>
         public bool StoryActive { get { return StoryUnlocked && State.story.run >= 0; } }

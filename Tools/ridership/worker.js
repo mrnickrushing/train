@@ -82,7 +82,9 @@ async function plays(request, env) {
   const test = body.test === 1 || body.test === true ? 1 : 0;
   const country = typeof request.cf?.country === "string" && /^[A-Z]{2}$/.test(request.cf.country) ? request.cf.country : null;
   const insert = env.DB.prepare(
-    "INSERT INTO plays (player, name, at, day, os, version, test, country, level, minutes, detail) VALUES (?,?,?,?,?,?,?,?,?,?,?)"
+    // A phone that never heard the answer sends the same batch again: what is already here stays as it is.
+    "INSERT INTO plays (player, name, at, day, os, version, test, country, level, minutes, detail) SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11 " +
+    "WHERE NOT EXISTS (SELECT 1 FROM plays WHERE player = ?1 AND at = ?3 AND name = ?2 AND level IS ?9 AND minutes IS ?10 AND detail IS ?11)"
   );
   await env.DB.batch(events.map((e) =>
     insert.bind(body.player, e.name, e.at, e.day, os, version, test, country, e.level, e.minutes, e.detail)));
@@ -337,12 +339,18 @@ async function prune(env) {
   await env.DB.prepare("DELETE FROM race WHERE run < ?").bind(roundNow(unixNow()).run - 4).run();   // two months of boards
 }
 
+let swept = 0;
+
 export default {
   async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
+    // Lapsed sign-in answers go with whatever request comes next, at most once a minute per copy of the worker.
+    if (Date.now() - swept > 60000) { swept = Date.now(); ctx?.waitUntil(sweepMail(env).catch(() => {})); }
+    // Apple posts sign-in answers from its page in the player's browser, so the address is the player's here too.
+    if (request.method === "POST" && !pathname.startsWith("/v1/race") && env.RACE_GATE
+      && !(await env.RACE_GATE.limit({ key: "post:" + (request.headers.get("cf-connecting-ip") || "") })).success) return reply(429, { error: "slow down" });
     if (request.method === "POST" && pathname === "/v1/plays") {
       if (Math.random() < 1 / 500) ctx.waitUntil(prune(env));
-      if (Math.random() < 1 / 10) ctx.waitUntil(sweepMail(env).catch(() => {}));   // copies play often: lapsed answers go soon
       return plays(request, env);
     }
     if (request.method === "POST" && pathname === "/v1/forget") return forget(request, env);

@@ -243,11 +243,14 @@ namespace Ironhorse.Game
             var now = GroundPoint(screen);
             var delta = _lastWorldDrag - now;
             delta.y = 0;
+            var from = _focusTarget;
             _focusTarget += delta;
+            _focusTarget.x = Mathf.Clamp(_focusTarget.x, Bounds.xMin, Bounds.xMax);
+            _focusTarget.z = Mathf.Clamp(_focusTarget.z, Bounds.yMin, Bounds.yMax);
             Focus = _focusTarget; // no smoothing while dragging, so the grabbed point tracks the finger
             _velocity = Vector3.Lerp(_velocity, delta / Mathf.Max(Time.deltaTime, 0.001f), 0.3f);
-            // Re-project after moving so the grabbed point stays under the finger.
-            _lastWorldDrag = now + delta;
+            // Re-project after moving so the grabbed point stays under the finger (also at the edge, where the map stops).
+            _lastWorldDrag = now + (Focus - from);
         }
 
         Vector3 GroundPoint(Vector2 screen)

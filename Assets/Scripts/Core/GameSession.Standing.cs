@@ -87,7 +87,7 @@ namespace Ironhorse.Core
         // ---------------------------------------------------------------- Blackwell's race
 
         public bool RaceOpen { get { return State.level >= Standing.RaceLevel; } }
-        public int RaceScore { get { return State.raceWeek == LocalWeek ? State.raceScore : 0; } }
+        public int RaceScore { get { return State.raceWeek >= LocalWeek ? State.raceScore : 0; } }
         public double RaceLeft { get { return WeeklyResetIn; } }
         /// <summary>Blackwell's loads so far: a steady climb to the week's target.</summary>
         public int RivalScore { get { return State.raceSpan <= 0 ? 0 : (int)(State.raceGoal * Math.Max(0, Math.Min(1, 1 - RaceLeft / State.raceSpan))); } }
@@ -106,7 +106,7 @@ namespace Ironhorse.Core
         void CountRace(int loads)
         {
             if (!RaceOpen) return;
-            if (State.raceWeek != LocalWeek) TurnRace(); // unloaded before the week's first tick
+            if (State.raceWeek < LocalWeek) TurnRace(); // unloaded before the week's first tick; flying west into last week changes nothing
             State.raceScore += loads;
         }
 
@@ -117,7 +117,7 @@ namespace Ironhorse.Core
             {
                 bool won = State.raceScore >= State.raceGoal;
                 if (won) State.racePrizes++;
-                Notify?.Invoke(won ? "You out-hauled Blackwell this week! Your prize is in the Ledger." : "Blackwell's syndicate out-hauled you this week. A new race starts today.");
+                Notify?.Invoke(won ? "You out-hauled Blackwell this week! Your prize is in the Ledger." : "Blackwell's syndicate out-hauled you this week." + (RaceOpen ? " A new race starts today." : ""));
             }
             if (RaceOpen) StartRace(); else State.raceWeek = 0;
         }

@@ -98,19 +98,19 @@ namespace Ironhorse.Core
 
         public static readonly List<DestinationDef> Destinations = new List<DestinationDef>
         {
-            D("pinecrest",   "Pinecrest Logging Camp", "timber",     1,  90,   1.0f, "Sawdust and pine sap on the high ridges.",           0.18f, 0.72f),
-            D("blackhollow", "Black Hollow Mine",      "coal",       1,  120,  1.0f, "A dark seam beneath the badlands.",                   0.30f, 0.40f),
+            D("pinecrest",   "Pinecrest Logging Camp", "timber",     1,  90,   1.0f, "Sawdust and pine sap on the high ridges.",           0.14f, 0.76f),
+            D("blackhollow", "Black Hollow Mine",      "coal",       1,  120,  1.0f, "A dark seam beneath the badlands.",                   0.20f, 0.46f),
             D("willowflats", "Willow Flats Farms",     "grain",      2,  150,  1.0f, "Golden wheat as far as the eye can see.",             0.52f, 0.78f),
             D("rattlesnake", "Rattlesnake Ranch",      "cattle",     3,  240,  1.0f, "Longhorns, dust and a cook who never sleeps.",        0.70f, 0.62f),
-            D("ironback",    "Ironback Ridge",         "iron_ore",   4,  300,  1.0f, "Red rock streaked with rich iron ore.",               0.40f, 0.18f),
-            D("fortcalder",  "Fort Calder",            "mail",       6,  420,  1.1f, "Cavalry outpost hungry for news from back east.",     0.84f, 0.30f),
+            D("ironback",    "Ironback Ridge",         "iron_ore",   4,  300,  1.0f, "Red rock streaked with rich iron ore.",               0.38f, 0.18f),
+            D("fortcalder",  "Fort Calder",            "mail",       6,  420,  1.1f, "Cavalry outpost hungry for news from back east.",     0.80f, 0.30f),
             D("coppertop",   "Coppertop Diggings",     "copper_ore", 8,  600,  1.0f, "Green-stained hills and a boomtown of tents.",        0.62f, 0.12f),
-            D("eldorado",    "Eldorado Gulch",         "gold_ore",   12, 1200, 0.9f, "Where fortunes are made... and lost.",                0.12f, 0.20f),
+            D("eldorado",    "Eldorado Gulch",         "gold_ore",   12, 1200, 0.9f, "Where fortunes are made... and lost.",                0.12f, 0.17f),
             D("blackgold",   "Black Gold Fields",      "oil",        15, 1500, 1.0f, "Derricks rising where the buffalo roamed.",           0.90f, 0.82f),
             // Passenger towns
             // The scenic loop north of town: sightseers ride a few laps and pay their fares back at the station.
-            D("excursion",     "Scenic Excursion",     "passengers", 6,  210,  1.25f, "Sightseers ride the loop past the meadows, the river and the mesas.", 0.47f, 0.58f),
-            D("silversprings", "Silver Springs",       "passengers", 6,  360,  1.0f, "A spa town where folks take the waters.",            0.30f, 0.90f),
+            D("excursion",     "Scenic Excursion",     "passengers", 6,  210,  1.25f, "Sightseers ride the loop past the meadows, the river and the mesas.", 0.35f, 0.66f),
+            D("silversprings", "Silver Springs",       "passengers", 6,  360,  1.0f, "A spa town where folks take the waters.",            0.30f, 0.95f),
             D("prosperity",    "Prosperity City",      "passengers", 11, 720,  1.3f, "Brick, bustle and a brass band at every arrival.",   0.75f, 0.92f),
             D("capitaljct",    "Capital Junction",     "passengers", 16, 1080, 1.7f, "The territorial capital. Everyone wants a ticket.",  0.95f, 0.50f),
         };

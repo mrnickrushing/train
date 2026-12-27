@@ -477,7 +477,7 @@ namespace Ironhorse.Game
         static float _pressedAt = -1;
 
         /// <summary>Boards rebuild after a press, and what comes up under the finger may cost something: the second tap of a double
-        /// tap is ignored on a button with a price.</summary>
+        /// tap is ignored on a button with a price, and on those that send, skip or uncouple something.</summary>
         static Action Pressed(Action onClick, bool priced)
         {
             if (onClick == null) return null;
@@ -514,9 +514,9 @@ namespace Ironhorse.Game
         }
 
         /// <summary>A big kit button with an exact caption size.</summary>
-        static Button Big(Transform p, string text, Color c, Action onClick, float w, float h, bool enabled = true, int px = 42)
+        static Button Big(Transform p, string text, Color c, Action onClick, float w, float h, bool enabled = true, int px = 42, bool guard = false)
         {
-            var b = UIKit.Btn(p, text, c, Pressed(onClick, false), 26, w, h, enabled);
+            var b = UIKit.Btn(p, text, c, Pressed(onClick, guard), 26, w, h, enabled);
             var t = b.GetComponentInChildren<Text>();
             t.fontSize = px;
             t.resizeTextMaxSize = px;

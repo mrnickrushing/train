@@ -52,6 +52,7 @@ namespace Ironhorse.Core
         bool TickDaily()
         {
             bool changed = false;
+            if (LocalDay > State.dailyDay || LocalWeek > State.weeklyWeek) SettleBoards();
             if (LocalWeek > State.weeklyWeek)
             {
                 State.weeklyWeek = LocalWeek;
@@ -68,12 +69,30 @@ namespace Ironhorse.Core
             return changed;
         }
 
+        /// <summary>Jobs finished and chests reached before midnight are paid even if nobody tapped them in time.</summary>
+        void SettleBoards()
+        {
+            int n = 0;
+            if (LocalDay > State.dailyDay)
+            {
+                for (int i = 0; i < State.dailyTasks.Count; i++) if (ClaimDailyTask(i)) n++;
+                foreach (int at in Frontier.DailyChestAt) if (ClaimDailyChest(at)) n++;
+            }
+            if (LocalWeek > State.weeklyWeek) foreach (int at in Frontier.WeeklyChestAt) if (ClaimWeeklyChest(at)) n++;
+            if (n > 0) _news.Add("The dispatcher paid out " + n + (n > 1 ? " rewards" : " reward") + " left on the last board.");
+        }
+
         void NewDailyBoard()
         {
             State.dailyDay = LocalDay;
             PostRushOrder();
             State.dailyPoints = 0;
             State.dailyChests.Clear();
+            RollDailyTasks();
+        }
+
+        void RollDailyTasks()
+        {
             State.dailyTasks.Clear();
             var rng = new Random(unchecked(State.rngSeed * 31 + LocalDay * 7919));
             var pool = new List<DailyKind> { DailyKind.Collect, DailyKind.Contracts, DailyKind.Rent, DailyKind.EarnCoins };
@@ -304,7 +323,7 @@ namespace Ironhorse.Core
                 deals.Add(new DealState { kind = DealKind.Goods, id = gid, amount = amt, coins = (int)Math.Round(gr.Value * amt * 0.8) });
             }
 
-            string[] parts = lvl < 4 ? new[] { "rivets" } : lvl < 8 ? new[] { "rivets", "bearings" } : new[] { "bearings", "rods", "gauges" };
+            var parts = Balance.PartsAt(lvl);
             int pa = 6 + lvl / 2;
             deals.Add(new DealState { kind = DealKind.Parts, id = parts[rng.Next(parts.Length)], amount = pa, coins = pa * 90 });
 
@@ -447,13 +466,23 @@ namespace Ironhorse.Core
 
         /// <summary>
         /// Starts over in a new town with a permanent bonus. The town, level, coins, goods, orders and projects
-        /// reset; locomotives, wagons, trucks, purchases, nuggets, blueprints, engineers, the album and curios stay.
+        /// reset; locomotives, wagons, trucks, hired crew, fuel, nuggets, blueprints, engineers, the album, curios and the story stay.
         /// </summary>
         public ActionResult CharterNewTerritory()
         {
             if (!CanCharter) return ActionResult.Fail("Drive the Golden Spike first");
             double now = Now;
             int standing = EmpireScore; // banked in empireBest before the town starts over
+            // The story, and what was bought for it, comes along: its goods, the springs and the fuel in hand.
+            foreach (var t in State.trains) UnloadStoryRaw(t);
+            foreach (var h in State.haulers) if (Stories.Chapter(h.projectId) != null) ArriveHauler(h);
+            var kept = State.inventory.Where(r => r.id == Balance.Springs || GameDatabase.Resource(r.id)?.Season != null).ToList();
+            int fuel = Fuel, jobsDone = State.dailyTasks.Count(t => t.claimed), untapped = State.dailyTasks.Count(t => !t.claimed && IsDailyDone(t));
+            // Jobs finished and not tapped yet count too; the points stay on the board for its chests.
+            State.dailyPoints += untapped * Frontier.DailyTaskPoints;
+            State.weeklyPoints += untapped * Frontier.DailyTaskPoints;
+            EarnCanes(untapped * Christmas.DailyTaskCanes);
+            jobsDone += untapped;
             State.territory++;
             State.townName = Frontier.TownName(State.territory);
             State.coins = Balance.StartCoins;
@@ -463,6 +492,7 @@ namespace Ironhorse.Core
             State.warehouseLevel = 1;
             State.unlockedPlots = Balance.StartPlots;
             State.inventory.Clear();
+            State.inventory.AddRange(kept);
             State.inventory.Change("timber", 10);
             State.inventory.Change("rivets", 12);
             State.buildings.Clear();
@@ -478,9 +508,8 @@ namespace Ironhorse.Core
             State.nextPeddlerAt = 0;
             State.comboCount = 0;
             State.comboUntil = 0;
-            State.hiredCrew = 0;
             State.projects.Clear();
-            foreach (var h in State.haulers) if (Stories.Chapter(h.projectId) != null) ArriveHauler(h); // the story carries on
+            State.story.level = 1; // the works charges what the new town can pay
             ResetHaulers();
             foreach (var p in DepthContent.Projects) State.projects.Add(new ProjectProgress { id = p.Id });
             State.chaptersClaimed.Clear();
@@ -494,13 +523,12 @@ namespace Ironhorse.Core
                 t.boom = false;
                 t.combo = 0;
                 t.curio = "";
-                t.storyRaw = 0;
             }
             // Trucks stay with the company and wait for the new town's garage; their loads and the board are gone.
             foreach (var t in State.trucks) { t.job = new DeliveryState(); t.departedAt = t.returnsAt = 0; }
             State.deliveries.Clear();
             State.nextDeliveryAt = 0;
-            State.fuel = MaxFuel;
+            State.fuel = Math.Max(fuel, MaxFuel);
             State.fuelAt = now;
             _arrivalSeen.Clear();
             _truckSeen.Clear();
@@ -508,6 +536,8 @@ namespace Ironhorse.Core
             _productionSeen.Clear();
             foreach (var b in State.buildings) _constructionSeen.Add(b.uid);
             ResetTaskBaselines();
+            RollDailyTasks(); // jobs the new town can do; the ones already paid stay paid
+            for (int i = 0; i < jobsDone && i < State.dailyTasks.Count; i++) State.dailyTasks[i].claimed = true;
             FillContracts(force: true);
             RaiseChanged();
             return ActionResult.Success("Welcome to " + State.townName + "! Every town here earns " + (int)Math.Round(Frontier.CharterBonus * 100 * (State.territory - 1)) + "% more.");

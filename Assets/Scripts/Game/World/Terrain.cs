@@ -80,7 +80,18 @@ namespace Ironhorse.Game
                 float rd = Mathf.Sqrt(WorldLayout.River.SqrDistanceXZ(x, z));
                 valley = (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(28, 80, rd))) * Mathf.SmoothStep(0, 1, Mathf.InverseLerp(200, 260, z));
             }
-            return Mathf.Max(basin, valley);
+            return Mathf.Max(basin, Mathf.Max(valley, Pass(x, z)));
+        }
+
+        /// <summary>The gaps in the ridges that haul roads go through (HaulRoutes): to the winery's vineyard and the old mission.</summary>
+        static float Pass(float x, float z)
+        {
+            Vector2 a, ab;
+            if (x > -30 && x < 130 && z > 370 && z < 460) { a = new Vector2(0, 407); ab = new Vector2(96, 17); }
+            else if (x > -190 && x < -90 && z > -265 && z < -195) { a = new Vector2(-124, -222); ab = new Vector2(-32, -10); }
+            else return 0;
+            float u = Mathf.Clamp01(Vector2.Dot(new Vector2(x, z) - a, ab) / ab.sqrMagnitude);
+            return 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(7, 30, Vector2.Distance(new Vector2(x, z), a + ab * u)));
         }
 
         public static float Height(float x, float z)

@@ -27,15 +27,15 @@ namespace Ironhorse.Core
         /// </summary>
         public Advice NextAction()
         {
-            var home = State.trains.Where(HasArrived).OrderBy(t => t.arrivesAt).FirstOrDefault();
+            bool Fits(TrainState t) { var r = GameDatabase.Resource(t.cargoId); return r == null || r.IsPassenger || t.cargoAmount <= 0 || WarehouseFree > 0; }
+            var home = State.trains.Where(HasArrived).OrderBy(t => Fits(t) ? 0 : 1).ThenBy(t => t.arrivesAt).FirstOrDefault();
             if (home != null)
             {
                 var res = GameDatabase.Resource(home.cargoId);
-                bool fits = res == null || res.IsPassenger || home.cargoAmount <= 0 || WarehouseFree > 0;
-                if (fits)
+                if (Fits(home))
                     return new Advice { Kind = AdviceKind.Unload, Uid = home.uid, Icon = res != null ? res.Id : null, Text = "Unload " + ShortName(home),
                                         Detail = res != null && home.cargoAmount > 0 ? "+" + home.cargoAmount + " " + res.Name : "" };
-                return new Advice { Kind = AdviceKind.WarehouseFull, Text = "Warehouse full", Detail = ShortName(home) + " can't unload: upgrade or sell goods" };
+                if (!State.contracts.Any(CanDeliver)) return new Advice { Kind = AdviceKind.WarehouseFull, Text = "Warehouse full", Detail = ShortName(home) + " can't unload: upgrade or sell goods" };
             }
 
             var truckBack = State.trucks.Where(TruckBack).OrderBy(t => t.returnsAt).FirstOrDefault();
@@ -68,7 +68,7 @@ namespace Ironhorse.Core
             if (CanLayPlatform().Ok)
                 return new Advice { Kind = AdviceKind.LayPlatform, Text = "Lay platform " + (PlatformsBuilt + 1), Detail = "Room for one more engine" };
 
-            var idle = State.trains.Where(t => t.IsIdle && WagonsOf(t).Count > 0 && TripsLeft(t) > 0).OrderBy(t => t.platform).FirstOrDefault();
+            var idle = State.trains.Where(t => t.IsIdle && WagonsOf(t).Count > 0 && GameDatabase.Destinations.Any(d => PreviewDispatch(t, d).Possible)).OrderBy(t => t.platform).FirstOrDefault();
             if (idle != null) return new Advice { Kind = AdviceKind.Dispatch, Uid = idle.uid, Text = "Send " + ShortName(idle) + " out", Detail = "Idle at platform " + (idle.platform + 1) };
 
             TruckState truck;

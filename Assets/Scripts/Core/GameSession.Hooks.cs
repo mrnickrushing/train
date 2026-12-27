@@ -36,9 +36,9 @@ namespace Ironhorse.Core
             int ahead = LocalDay + 2;
             if (State.paydayLastDay > ahead) State.paydayLastDay = LocalDay;
             if (State.crateDay > ahead) State.crateDay = LocalDay;
-            if (State.dailyDay > ahead) State.dailyDay = LocalDay - 1; // a fresh board at once
+            if (State.dailyDay > ahead) State.dailyDay = LocalDay; // the board stays; a new one tomorrow (a fresh one at once could be farmed)
             if (State.weeklyWeek > LocalWeek + 1) State.weeklyWeek = LocalWeek;
-            if (State.adDay > Today + 1) State.adDay = -1;
+            if (State.adDay > Today + 1) State.adDay = Today;
         }
 
         bool TickHooks()
@@ -145,6 +145,7 @@ namespace Ironhorse.Core
                 if (r) trains++;
                 if (!t.IsIdle) left++;
             }
+            foreach (var t in State.trucks.ToList()) if (TruckBack(t)) CollectTruck(t.uid);
             CollectAllRent();
             foreach (var b in State.buildings.ToList())
             {
@@ -237,7 +238,7 @@ namespace Ironhorse.Core
             if (CrewUnlocked && r < 0.12) return new Grant(); // engineer shards, handed out by OpenCrateOn
             if (r < 0.45)
             {
-                string[] parts = lvl < 4 ? new[] { "rivets" } : lvl < 8 ? new[] { "rivets", "bearings" } : new[] { "bearings", "rods", "gauges" };
+                var parts = Balance.PartsAt(lvl);
                 return new Grant { Resources = new[] { new ResourceAmount(parts[rng.Next(parts.Length)], 3 + rng.Next(3) + lvl / 3) } };
             }
             if (r < 0.72) return new Grant { Nuggets = 2 + rng.Next(5) };

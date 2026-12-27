@@ -46,8 +46,8 @@ namespace Ironhorse.Core
                 return true;
             }
             if (Now < State.nextContractAt) return false;
-            // Afterwards orders trickle in one at a time.
-            State.contracts.Add(GenerateContract());
+            // Afterwards orders trickle in one at a time, also while the app is closed.
+            for (double at = State.nextContractAt; at <= Now && RegularContracts < ContractSlots; at += Balance.ContractRefreshSeconds) State.contracts.Add(GenerateContract());
             State.nextContractAt = Now + Balance.ContractRefreshSeconds;
             return true;
         }
@@ -78,7 +78,7 @@ namespace Ironhorse.Core
             c.rewardNuggets = rng.NextDouble() < 0.15 ? 1 + rng.Next(3) : 0;
             if (rng.NextDouble() < Balance.ContractPartsChance)
             {
-                string[] parts = State.level < 4 ? new[] { "rivets" } : State.level < 8 ? new[] { "rivets", "bearings" } : new[] { "bearings", "rods", "gauges" };
+                var parts = Balance.PartsAt(State.level);
                 c.rewardParts.Add(new ResourceAmount(parts[rng.Next(parts.Length)], 2 + rng.Next(2 + State.level / 2)));
             }
             return c;

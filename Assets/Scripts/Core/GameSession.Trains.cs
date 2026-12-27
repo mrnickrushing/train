@@ -192,6 +192,8 @@ namespace Ironhorse.Core
             if (t.IsIdle) return ActionResult.Fail("Nothing to unload");
             if (!HasArrived(t)) return ActionResult.Fail("Still on the line");
 
+            CollectCurio(t, true); // unloaded in the moment before the tick that would have found it
+
             var cargoDef = GameDatabase.Resource(t.cargoId);
             if (cargoDef == null)
             {

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Ironhorse.Core;
 using UnityEngine;
 
@@ -26,6 +27,7 @@ namespace Ironhorse.Game
             public readonly List<(Transform t, float len)> Cars = new List<(Transform, float)>();
             public float LastS = float.NaN;
             public MapSound Sound;
+            public float Pace = -1;
             public void OnTapped()
             {
                 AudioManager.Play(Sfx.Click);
@@ -57,10 +59,8 @@ namespace Ironhorse.Game
             if (s == null) return;
             foreach (var h in s.State.haulers)
                 if (!_views.ContainsKey(h.uid)) _views[h.uid] = Spawn(h);
-            var gone = new List<int>();
-            foreach (var kv in _views)
-                if (s.Hauler(kv.Key) == null) { Destroy(kv.Value.gameObject); gone.Add(kv.Key); }
-            foreach (var id in gone) _views.Remove(id);
+            if (_views.Count > s.State.haulers.Count)
+                foreach (int id in _views.Keys.Where(k => s.Hauler(k) == null).ToList()) { Destroy(_views[id].gameObject); _views.Remove(id); }
 
             int parked = 0, moored = 0, sided = 0;
             foreach (var h in s.State.haulers)
@@ -181,8 +181,9 @@ namespace Ironhorse.Game
         static void SetPace(View v, float speed)
         {
             if (v.Sound != null) v.Sound.Active = speed > 0.3f;
-            foreach (var a in v.Team)
+            if (v.Pace != speed) foreach (var a in v.Team)
                 foreach (AnimationState st in a) st.speed = speed / 1.4f; // one stride ≈ 1.4 m; standing still when parked
+            v.Pace = speed;
             if (v.Paddle != null) v.Paddle.Rotate(Vector3.right, speed * 40f * Time.deltaTime, Space.Self);
         }
 
@@ -200,6 +201,12 @@ namespace Ironhorse.Game
             // Hooves and creaking wheels for the horse-drawn ones, the paddle wheel for boats (only while moving).
             if (d.OnWater) v.Sound = MapSound.Attach(go, "loop_paddle", 70, 0.45f);
             else if (d.Kind == HaulKind.Wagon) v.Sound = MapSound.Attach(go, "loop_wagon", 55, 0.5f);
+            if (v.Cars.Count > 0)
+            {
+                // The cars turn one by one, so each has its own box to tap.
+                foreach (var (t, len) in v.Cars) { var box = t.gameObject.AddComponent<BoxCollider>(); box.center = Vector3.up * 2; box.size = new Vector3(4.5f, 5.5f, len + 1); }
+                return v;
+            }
             var b = ModelRegistry.RendererBounds(go);
             var col = go.AddComponent<BoxCollider>();
             col.center = go.transform.InverseTransformPoint(b.center);

@@ -336,8 +336,8 @@ namespace Ironhorse.Game
         {
             var t = Box(p, BCardDeep, -1, 190, "Stat");
             UIKit.Size(t.gameObject, -1, 190, 1);
-            Stack(t.gameObject, 2, new RectOffset(10, 10, 14, 14), TextAnchor.MiddleCenter);
-            var ic = HBox(t.transform, 0, 0, TextAnchor.MiddleCenter, -1, 80);
+            Stack(t.gameObject, 2, new RectOffset(10, 10, 8, 8), TextAnchor.MiddleCenter);
+            var ic = HBox(t.transform, 0, 0, TextAnchor.MiddleCenter, -1, 78);
             icon(ic.transform);
             T1(t.transform, value, 52, Color.white, TextAnchor.MiddleCenter, true);
             T1(t.transform, label, 26, BLabel, TextAnchor.MiddleCenter, false, UIKit.Heading);

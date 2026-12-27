@@ -98,6 +98,8 @@ namespace Ironhorse.Game
         {
             get
             {
+                // Google's adverts lapse an hour after loading, and only say so when they are shown.
+                if (_ad != null && (DateTime.UtcNow - _loadedAt).TotalMinutes > 55) { _ad.Destroy(); _ad = null; Load(); }
                 if (_ad != null && _ad.CanShowAd()) return true;
                 // A load that failed is tried again a minute later, the next time someone asks.
                 if (_sdkUp && _ad == null && !_loading && _retryAt > 0 && Time.unscaledTime >= _retryAt) Load();
@@ -106,6 +108,8 @@ namespace Ironhorse.Game
                 return false;
             }
         }
+
+        DateTime _loadedAt;
 
         void Load()
         {
@@ -120,17 +124,18 @@ namespace Ironhorse.Game
                 if (error != null || ad == null) { _retryAt = Time.unscaledTime + 60; return; }
                 if (round != _privacyRound) { ad.Destroy(); _retryAt = Time.unscaledTime + 2; return; }   // fetched before the choices changed
                 _ad = ad;
+                _loadedAt = DateTime.UtcNow;
             });
         }
 
-        public void ShowRewarded(Action<bool> done)
+        public void ShowRewarded(Action<bool?> done)
         {
-            if (_ad == null || !_ad.CanShowAd()) { done(false); return; }
+            if (_ad == null || !_ad.CanShowAd()) { done(null); return; }
             var ad = _ad; _ad = null;
-            bool earned = false, told = false;
+            bool? earned = false; bool told = false;
             Action finish = () => { if (told) return; told = true; ad.Destroy(); Load(); done(earned); };
             ad.OnAdFullScreenContentClosed += finish;
-            ad.OnAdFullScreenContentFailed += _ => finish();
+            ad.OnAdFullScreenContentFailed += _ => { if (earned == false) earned = null; finish(); };
             ad.Show(_ => earned = true);
         }
     }

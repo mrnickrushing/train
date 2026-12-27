@@ -31,7 +31,6 @@ namespace Ironhorse.Core
             if (State.passClaimedPremium == null) State.passClaimedPremium = new List<int>();
             if (State.adCounts == null) State.adCounts = new List<ResourceAmount>();
             if (State.fuel < 0) { State.fuel = MaxFuel; State.fuelAt = Now; }
-            RollSeason();
         }
 
         // ================================================================ Fuel
@@ -115,19 +114,28 @@ namespace Ironhorse.Core
 
         /// <summary>The season in play. It follows the calendar but never steps back behind the saved one: a wrong date,
         /// later corrected, would otherwise wipe a paid pass and its claims.</summary>
-        public int CurrentSeason { get { return Math.Max((int)Math.Floor((Now - Balance.SeasonEpoch) / Balance.SeasonSeconds), State.passSeason); } }
-        public double SeasonEndsIn { get { return Balance.SeasonEpoch + (CurrentSeason + 1) * Balance.SeasonSeconds - Now; } }
+        public int CurrentSeason { get { return Math.Max((int)Math.Floor((StoryNow - Balance.SeasonEpoch) / Balance.SeasonSeconds), State.passSeason); } }
+        public double SeasonEndsIn { get { return Balance.SeasonEpoch + (CurrentSeason + 1) * Balance.SeasonSeconds - StoryNow; } }
 
         void RollSeason()
         {
             int season = CurrentSeason;
-            if (State.passSeason == season) return;
+            if (State.passSeason == season || AwaitingServerTime) return; // a phone's clock alone doesn't end a season that may be paid for
+            // What was reached and never tapped is paid now: a season ending overnight must not take a paid track with it.
+            var due = new List<Grant>();
+            for (int t = 1; t <= PassTier; t++)
+            {
+                if (CanClaimPass(t, false)) due.Add(Catalog.PassTiers[t - 1].Free);
+                if (CanClaimPass(t, true)) due.Add(Catalog.PassTiers[t - 1].Premium);
+            }
             State.passSeason = season;
             State.passXp = 0;
             State.seasonScore = 0;
             State.passPremium = false;
             State.passClaimedFree.Clear();
             State.passClaimedPremium.Clear();
+            foreach (var g in due) Apply(g);
+            if (due.Count > 0) _news.Add("The rail season is over: " + due.Count + (due.Count > 1 ? " pass rewards" : " pass reward") + " you hadn't collected " + (due.Count > 1 ? "were" : "was") + " paid out.");
         }
 
         public int PassTier { get { return Math.Min(Balance.PassTiers, State.passXp / Balance.PassXpPerTier); } }
@@ -236,7 +244,7 @@ namespace Ironhorse.Core
             // delivered then, and the store's id must not deliver it again. A marker still standing is settled by the next
             // ReconcilePurchases, which counts.
             if (marker != null && marker.settled > 0) return ActionResult.Success("Thank you! Your purchase has arrived.");
-            return Grant(productId, transactionId, marker ?? State.pendingPurchases.LastOrDefault(m => m.productId == productId), Now);
+            return Grant(productId, transactionId, marker ?? State.pendingPurchases.LastOrDefault(m => m.productId == productId), StoryNow);
         }
 
         ActionResult Grant(string productId, string transactionId, PendingPurchase marker, double paidAt)
@@ -305,6 +313,7 @@ namespace Ironhorse.Core
         public const double PendingPurchaseSeconds = 3 * 86400;
         /// <summary>Tolerated difference between this device's clock and the store's purchase time.</summary>
         public const double PurchaseClockSlack = 60;
+        const double UnsureClock = 900;
 
         public bool HasPendingPurchases { get { return State.pendingPurchases.Count > 0; } }
 
@@ -312,7 +321,7 @@ namespace Ironhorse.Core
         public PendingPurchase BeginPurchase(string productId)
         {
             // An earlier unanswered try at the same product keeps its own marker: it may still have been charged.
-            var m = new PendingPurchase { productId = productId, startedAt = Now };
+            var m = new PendingPurchase { productId = productId, startedAt = StoryNow - (_serverHeard ? 0 : UnsureClock) }; // the server's time; without it the phone's clock may be ahead
             State.pendingPurchases.Add(m);
             return m;
         }
@@ -344,7 +353,7 @@ namespace Ironhorse.Core
             }
             // Only now, with the receipts looked at, do old unanswered markers lapse: a purchase approved late
             // (Ask to Buy, days offline) is delivered above first.
-            State.pendingPurchases.RemoveAll(m => Now - m.startedAt > PendingPurchaseSeconds);
+            State.pendingPurchases.RemoveAll(m => StoryNow - m.startedAt > PendingPurchaseSeconds);
             return delivered;
         }
 
@@ -401,8 +410,10 @@ namespace Ironhorse.Core
                     break;
                 case AdReward.Advent:
                     var door = OpenAdventDoor(trainUid, false);
-                    if (!door) return door;
-                    msg = door.Message;
+                    // Christmas ended while the advert played: it was watched all the same.
+                    if (!door && ChristmasActive) return door;
+                    if (!door) { AddFuel(Balance.AdFuel); msg = "+" + Balance.AdFuel + " fuel"; }
+                    else msg = door.Message;
                     break;
                 case AdReward.Story:
                     State.story.medals += Stories.AdMedals;

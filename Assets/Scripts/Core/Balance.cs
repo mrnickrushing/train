@@ -22,6 +22,13 @@ namespace Ironhorse.Core
         public const double RentPerSettlerPerMinute = 0.6;
         public const int MaxLocoLevel = 10;
         public const int MaxWarehouseLevel = 20;
+        /// <summary>Spare parts that orders, crates and the peddler bring at a level. Rivets never stop: every engine's first
+        /// overhauls take them.</summary>
+        public static string[] PartsAt(int level)
+        {
+            return level < 4 ? new[] { "rivets" } : level < 8 ? new[] { "rivets", "bearings" } : new[] { "rivets", "bearings", "rods", "gauges" };
+        }
+
         public const int MaxBuildingLevel = 5;
         /// <summary>The Telegraph Office: a contract slot a level.</summary>
         public const int MaxTelegraphLevel = 2;

@@ -72,7 +72,7 @@ namespace Ironhorse.Core
                 {
                     if (!IsProjectUnlocked(p)) continue;
                     var st = CurrentStage(p);
-                    if (st != null && Amount(st.ResourceId) > 0) n++;
+                    if (st != null && Amount(st.ResourceId) > 0 && StillToSend(p.Id) > 0) n++;
                 }
                 return n;
             }

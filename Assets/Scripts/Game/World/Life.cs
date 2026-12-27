@@ -231,6 +231,7 @@ namespace Ironhorse.Game
                 foreach (AnimationState st in anim) { st.wrapMode = WrapMode.Loop; st.time = R(0, st.length); }
                 anim.Play();
                 c.Team.Add(anim);
+                foreach (AnimationState st in anim) st.speed = c.Speed / 1.4f; // one stride ≈ 1.4 m
             }
             _carts.Add(c);
         }
@@ -284,8 +285,6 @@ namespace Ironhorse.Game
                 dir.y = 0;
                 if (dir.sqrMagnitude > 0.001f) c.T.rotation = Quaternion.Slerp(c.T.rotation, Quaternion.LookRotation(dir.normalized), dt * 4f);
                 if (c.Horse != null) c.Horse.localPosition = new Vector3(0, Mathf.Abs(Mathf.Sin(c.S * 2.2f)) * 0.08f, 3.1f);
-                foreach (var a in c.Team)
-                    foreach (AnimationState st in a) st.speed = c.Speed / 1.4f; // one stride ≈ 1.4 m
             }
         }
     }

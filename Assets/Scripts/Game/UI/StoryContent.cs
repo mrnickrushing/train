@@ -89,7 +89,7 @@ namespace Ironhorse.Game
             ["resupply"] = (new[]
             {
                 L("clara", "Winter's coming early. Fort Calder will be snowed in by month's end."),
-                L("hank", "Provisions, flour, coal. Whatever they need, we'll roll it up there before the passes close."),
+                L("hank", "Provisions, flour, tools. Whatever they need, we'll roll it up there before the passes close."),
             }, new[]
             {
                 L("clara", "The fort's stocked through spring. The colonel sent his thanks, and a promise."),
@@ -161,7 +161,7 @@ namespace Ironhorse.Game
             ["capitol"] = (new[]
             {
                 L("silas", "The legislature has chosen {town} for the capitol. A dome you'll see from the mountains."),
-                L("clara", "It will take more steel than the trestle, the dam and the spike together."),
+                L("clara", "It will take almost as much steel as the trestle, the dam and the spike together."),
                 L("hank", "Then we'd best get hauling."),
             }, new[]
             {
@@ -231,9 +231,9 @@ namespace Ironhorse.Game
         void Start()
         {
             if (S.State.level <= 1 && S.State.storySeen.Count == 0) Invoke(nameof(Intro), 2.4f);
-            // Catch up on pitches for projects already unlocked in older saves.
+            // Projects finished in older saves have no story left to tell; the others keep their NEW pin until it is tapped.
             foreach (var p in DepthContent.Projects)
-                if (S.State.level >= p.UnlockLevel && !Seen("pitch_" + p.Id) && !S.State.storySeen.Contains("finale_" + p.Id)) MarkSeen("pitch_" + p.Id);
+                if (S.Progress(p.Id).done && !Seen("pitch_" + p.Id)) MarkSeen("pitch_" + p.Id);
         }
 
         void Intro() { Beat("intro"); }

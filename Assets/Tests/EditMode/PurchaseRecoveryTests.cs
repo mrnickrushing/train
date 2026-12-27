@@ -83,6 +83,7 @@ namespace Ironhorse.Tests
         [Test]
         public void OnlyPurchasesMadeAfterTheMarker_AndOnlyThisProduct()
         {
+            _s.ServerTime(_clock.Now); // the server has told the time, as it has on any phone that is online
             _s.BeginPurchase(Nuggets);
             int n = _s.Nuggets;
             var older = Receipt("tx-old", -(GameSession.PurchaseClockSlack + 120)); // bought earlier (or on another device)

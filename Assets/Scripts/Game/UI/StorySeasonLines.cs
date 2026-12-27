@@ -80,7 +80,7 @@ namespace Ironhorse.Game
             {
                 L("otto", "Otto Lindqvist, aeronaut. Before one flies, one should eat. I have counted the bakeries. There is one."),
                 L("clara", "Ten thousand tickets are sold and we can feed perhaps four hundred."),
-                L("otto", "Shade for the tables, flour for the ovens. A hungry crowd looks down at its feet, never up at balloons."),
+                L("otto", "Shade for the tables, grain for the ovens. A hungry crowd looks down at its feet, never up at balloons."),
             }, new[]
             {
                 L("otto", "I have eaten nine pretzels. For testing. They pass."),

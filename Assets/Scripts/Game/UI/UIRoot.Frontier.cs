@@ -129,7 +129,7 @@ namespace Ironhorse.Game
             UIKit.SetBar(fill, Mathf.Min(1, points / (float)max));
             var mt = T(fill.transform.parent, Mathf.Min(points, max) + " / " + max, 24, Color.white, TextAnchor.MiddleCenter, true);
             UIKit.Stretch(mt.gameObject);
-            var chests = HBox(card.transform, 10, 0, TextAnchor.MiddleCenter, -1, weekly ? 206 : 250);
+            var chests = HBox(card.transform, 10, 0, TextAnchor.MiddleCenter, -1, weekly ? 204 : 238);
             chests.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = true;
             foreach (int at in steps)
             {
@@ -440,7 +440,11 @@ namespace Ironhorse.Game
         void OnCurioFound(CurioDef c)
         {
             AudioManager.Play(Sfx.LevelUp);
-            if (WindowOpen) return;
+            _welcome.Enqueue(() => CurioBoard(c)); // waits for the site view, a window or a celebration to finish
+        }
+
+        void CurioBoard(CurioDef c)
+        {
             ShowBoard("A Curio!", (body, right) =>
             {
                 _boardSub = "From " + GameDatabase.Destination(c.DestinationId).Name;
@@ -486,8 +490,8 @@ namespace Ironhorse.Game
             int next = now + Mathf.RoundToInt(Frontier.CharterBonus * 100);
             UIKit.Size(T(col.transform, "The spike is driven. Head west and found a new town.", 38, Color.white, TextAnchor.MiddleLeft, true).gameObject, -1, 56);
             CharterLine(col.transform, BGood, "Forever bonus", "+" + next + "% income, cargo and XP" + (now > 0 ? " (now +" + now + "%)" : "") + ", plus " + Frontier.CharterNuggets + " nuggets");
-            CharterLine(col.transform, Color.white, "You keep", "every locomotive and wagon, nuggets, blueprints, engineers, the album, the museum and your purchases");
-            CharterLine(col.transform, BBad, "Starts over", "your town, level, coins, goods, orders, chapters and territory projects");
+            CharterLine(col.transform, Color.white, "You keep", "locomotives, wagons, trucks, nuggets, blueprints, engineers, hired crew, axle springs, the album, the museum and the season's story");
+            CharterLine(col.transform, BBad, "Starts over", "your town and its conveyors, level, coins, goods, orders, chapters and territory projects");
             Flex(col.transform);
             var btns = HBox(col.transform, 16, 0, TextAnchor.MiddleLeft, -1, 104);
             if (!_charterArmed) Big(btns.transform, "Charter " + S.NextTownName, UIKit.Gold, () => { _charterArmed = true; RebuildWindow(); }, 560, 100, true, 42);
@@ -499,7 +503,7 @@ namespace Ironhorse.Game
                     if (!r.Ok) { Result(r); return; }
                     GameRoot.PendingWelcome = r.Message;
                     CloseWindow();
-                    GameRoot.Instance.Reload();
+                    GameRoot.Instance.Reload(); // stays on the old map until it can be saved; the next save says why
                 }, 460, 100, true, 42);
                 Big(btns.transform, "Not yet", UIKit.WoodLight, () => { _charterArmed = false; RebuildWindow(); }, 260, 100, true, 38);
             }

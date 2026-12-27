@@ -108,9 +108,12 @@ namespace Ironhorse.Game
             using (ask)
             {
                 ask.timeout = 20;
+                var asked = DateTime.UtcNow;
                 yield return ask.SendWebRequest();
                 var board = Read<Board>(ask);
                 if (s != _session) { _busy = false; yield break; } // another railroad took over meanwhile
+                // An answer read long after it was sent (the app slept in between) tells the wrong time: ask again instead.
+                if (board != null && Math.Abs((DateTime.UtcNow - asked).TotalSeconds) > 40) board = null;
                 if (board != null && board.now > 1e9)
                 {
                     s.ServerTime(board.now);
