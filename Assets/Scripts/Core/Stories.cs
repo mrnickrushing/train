@@ -7,9 +7,24 @@ namespace Ironhorse.Core
     /// <summary>One thing the season's works makes from its raw material and a common good.</summary>
     public sealed class WorksProduct
     {
+        /// <summary>The recipe; its output is the batch before any upgrade.</summary>
         public Recipe Recipe;
+        /// <summary>The works level that can first make it.</summary>
         public int WorksLevel;
+        /// <summary>How much every batch upgrade adds.</summary>
+        public int Step;
+        public int Batch(int upgrades) { return Recipe.Output.amount + Step * upgrades; }
         public string Id { get { return Recipe.Output.id; } }
+    }
+
+    /// <summary>One line of the works' upgrades as it stands: what the next step changes, and what it takes.</summary>
+    public sealed class WorksUpgrade
+    {
+        /// <summary><see cref="Stories.Durability"/>, <see cref="Stories.Mend"/> or a product's id (its batch size).</summary>
+        public string Id;
+        public int Steps, Max, From, To, Coins, Raw;
+        public double Seconds;
+        public bool Full { get { return Steps >= Max; } }
     }
 
     /// <summary>A story chapter: a contract of a few stages, delivered by haulers like a territory project.</summary>
@@ -53,45 +68,66 @@ namespace Ironhorse.Core
     }
 
     /// <summary>
-    /// Story seasons: every 14 local days the story, the works in the valley and everything it makes change; within a
+    /// Story seasons: every 14 days the story, the works in the valley and everything it makes change; within a
     /// season a new chapter opens, and the ranking starts again, every three days. The rules are in GameSession.Stories.cs, the dialogue in
     /// UI/StorySeasonLines.cs, the art in Tools/art/ai_story.py.
     /// </summary>
     public static class Stories
     {
         public const int SeasonDays = 14, ChapterDays = 3;
-        /// <summary>Local day (days since 1970) the first season starts: 27 December 2026.</summary>
+        /// <summary>Day (UTC, days since 1970) the first season starts: 27 December 2026. The leaderboard server counts from the same one.</summary>
         public const int FirstDay = 20814;
         public const int UnlockLevel = 4;
 
         // ---- earning
-        public const float RawShare = 0.35f, PremiumRaw = 1.25f;
-        public const int RawMin = 5, RenownPerBatch = 3;
+        public const float PremiumRaw = 1.25f;
+        /// <summary>Raw material a trip brings: a little more for a big train, never so much that an old railroad has it for nothing.</summary>
+        public const int RawMin = 5, RawMax = 12, RawPerLoad = 20;
+        public const int RenownPerBatch = 3;
         /// <summary>Raw material for each day already gone when a railroad first joins, so a late start can catch up.</summary>
-        public const int LateRawPerDay = 15, LateRawMax = 100;
+        public const int LateRawPerDay = 25, LateRawMax = 200;
         /// <summary>Renown for a trip goes by its load, so short empty runs can't climb the board.</summary>
         public static int TripRenown(int load) { return Math.Min(4, load / 12); }
 
-        // ---- the works (its level stays from season to season)
-        public const int MaxWorksLevel = 10, BaseSlots = 3, SlotNuggets = 50;
-        public const int Uses = 8, PremiumUses = 4;
-        public const double UseMendSeconds = 15 * 60;
-        public static int WorksUpgradeCoins(int level) { return (int)(Math.Round(8 * Math.Pow(level, 1.6)) * 100); }
-        public static float WorksTime(int level) { return 1 - 0.05f * (level - 1); }
+        // ---- the works: a new one every season, starting at level 1; each upgrade fitted (durability, repair time, a product's batch)
+        // is a level. Orders grow with the batches the story expects by then, so a works that isn't upgraded needs a second batch, and
+        // the later goods can't be made at all.
+        public const string Durability = "durability", Mend = "mend";
+        public const int BaseSlots = 3, SlotNuggets = 50, SlotLevelA = 4, SlotLevelB = 8;
+        /// <summary>Upgrades that can be fitted at the same time.</summary>
+        public const int WorksCrews = 2;
+        public const int UpgradeSteps = 6;
+        /// <summary>Batches before the works needs repair, and how long one takes to mend by itself.</summary>
+        public const int Uses = 4, PremiumUses = 2, MendMinutes = 60, MendStepMinutes = 5;
+        static int UpgradeCoins(int first, int steps) { return (int)Math.Round(first * Math.Pow(steps + 1, 1.4) / 100) * 100; }
+        /// <summary>A little quicker with every works level.</summary>
+        public static float WorksTime(int level) { return Math.Max(0.5f, 1 - 0.02f * (level - 1)); }
+
+        /// <summary>The next step of an upgrade that has had this many.</summary>
+        public static WorksUpgrade Upgrade(StorySeasonDef season, string id, int steps)
+        {
+            if (id == Durability)
+                return new WorksUpgrade { Id = id, Steps = steps, Max = UpgradeSteps, From = Uses + steps, To = Uses + steps + 1, Coins = UpgradeCoins(1500, steps), Raw = 15 + 10 * steps, Seconds = 1800 * (steps + 1) };
+            if (id == Mend)
+                return new WorksUpgrade { Id = id, Steps = steps, Max = UpgradeSteps, From = MendMinutes - MendStepMinutes * steps, To = MendMinutes - MendStepMinutes * (steps + 1), Coins = UpgradeCoins(1000, steps), Raw = 10 + 10 * steps, Seconds = 1200 * (steps + 1) };
+            int tier = Array.FindIndex(season.Products, x => x.Id == id);
+            var p = season.Products[tier];
+            return new WorksUpgrade { Id = id, Steps = steps, Max = UpgradeSteps, From = p.Batch(steps), To = p.Batch(steps + 1), Coins = UpgradeCoins(800 + 400 * tier, steps), Raw = 20 + 10 * steps, Seconds = 300 * (steps + 1) * (tier + 1) };
+        }
 
         // ---- the pass
-        public const int Tiers = 20, RenownPerTier = 80, PremiumNuggets = 300;
+        public const int Tiers = 20, RenownPerTier = 100, PremiumNuggets = 300;
         public const int AdMedals = 25;
         public const int MaxLeftoverCoins = 3000;
 
         /// <summary>Road distance from the freight yard to each story site, metres (HaulRoutes "story0".."story4").</summary>
         public static readonly float[] SiteMeters = { 89, 243, 189, 96, 154 };
 
-        static WorksProduct Make(string raw, int rawAmt, string good, int goodAmt, string output, int amount, int seconds, int level)
+        static WorksProduct Make(string raw, int rawAmt, string good, int goodAmt, string output, int amount, int step, int seconds, int level)
         {
             return new WorksProduct
             {
-                WorksLevel = level,
+                WorksLevel = level, Step = step,
                 Recipe = new Recipe { Inputs = new[] { new ResourceAmount(raw, rawAmt), new ResourceAmount(good, goodAmt) }, Output = new ResourceAmount(output, amount), Seconds = seconds },
             };
         }
@@ -103,9 +139,9 @@ namespace Ironhorse.Core
         }
 
         /// <summary>A stage where the player picks which of two needs to meet: same renown, different thanks.</summary>
-        static ProjectStage Choice(string labelA, string resA, int amtA, string labelB, string resB, int amtB)
+        static ProjectStage Choice(string labelA, ProjectStage a, string labelB, string resB, int amtB)
         {
-            var a = S(resA, amtA); a.Label = labelA; a.Bonus = new Grant { Medals = 40 };
+            a.Label = labelA; a.Bonus = new Grant { Medals = 40 };
             var b = S(resB, amtB); b.Label = labelB; b.Bonus = new Grant { Wrenches = 1, Fuel = 60 };
             a.Alt = b;
             return a;
@@ -135,15 +171,18 @@ namespace Ironhorse.Core
             string good1, string good2, string good3, (int site, string who, string whoName, string name, string desc, string a, string b)[] c)
         {
             var d = new StorySeasonDef { Id = id, Name = name, Tagline = tagline, WorksName = works, RawId = raw, Accent = accent };
-            d.Products = new[] { Make(raw, 10, good1, 5, p1, 10, 120, 1), Make(raw, 12, good2, 6, p2, 8, 210, 2), Make(raw, 15, good3, 8, p3, 6, 390, 3) };
+            WorksProduct a = Make(raw, 20, good1, 10, p1, 50, 10, 120, 1), b = Make(raw, 30, good2, 15, p2, 30, 6, 210, 3), e = Make(raw, 45, good3, 12, p3, 20, 5, 390, 6);
+            d.Products = new[] { a, b, e };
+            // One batch with the upgrades the story has got to: the third order of the season is the first that needs one.
+            Func<WorksProduct, int, ProjectStage> one = (p, upgrades) => S(p.Id, p.Batch(upgrades));
             Func<int, ProjectStage[], ChapterStory> ch = (i, st) => Ch(id, i, c[i].site, c[i].who, c[i].whoName, c[i].name, c[i].desc, st);
             d.Chapters = new[]
             {
-                ch(0, new[] { S(raw, 20), S(p1, 20), Choice(c[0].a, p1, 20, c[0].b, good1, 25), S(raw, 30) }),
-                ch(1, new[] { S(p1, 30), S(raw, 40), Choice(c[1].a, p1, 30, c[1].b, good2, 40), S(p1, 40) }),
-                ch(2, new[] { S(p2, 16), S(p1, 40), Choice(c[2].a, p2, 16, c[2].b, good3, 50), S(p2, 24) }),
-                ch(3, new[] { S(raw, 60), S(p2, 24), Choice(c[3].a, p3, 12, c[3].b, good1, 60), S(p3, 12) }),
-                ch(4, new[] { S(p1, 40), S(p2, 24), Choice(c[4].a, p2, 24, c[4].b, good2, 70), S(raw, 50), S(p3, 24) }),
+                ch(0, new[] { S(raw, 30), one(a, 0), Choice(c[0].a, one(a, 0), c[0].b, good1, 40), one(a, 1) }),
+                ch(1, new[] { one(a, 1), S(raw, 60), Choice(c[1].a, one(a, 2), c[1].b, good2, 60), one(b, 0) }),
+                ch(2, new[] { one(a, 3), one(b, 0), Choice(c[2].a, one(b, 1), c[2].b, good3, 80), one(b, 2) }),
+                ch(3, new[] { S(raw, 120), one(b, 2), Choice(c[3].a, one(e, 0), c[3].b, good1, 100), one(e, 1) }),
+                ch(4, new[] { one(a, 4), one(b, 3), Choice(c[4].a, one(b, 4), c[4].b, good2, 120), S(raw, 90), one(e, 2) }),
             };
             return d;
         }
@@ -218,7 +257,7 @@ namespace Ironhorse.Core
             switch (i % 4)
             {
                 case 1: free.Coins = 400 + i * 100; prem.Medals = 40 + i * 2; break;
-                case 2: free.Fuel = 30; prem.Coins = 1200 + i * 200; break;
+                case 2: free.Resources = new[] { new ResourceAmount(Balance.Springs, 6) }; prem.Coins = 1200 + i * 200; break;
                 case 3: free.Medals = 30; prem.Nuggets = 15; prem.Fuel = 40; break;
                 default: free.Wrenches = 1; prem.Wrenches = 2; prem.Nuggets = 10; break;
             }
@@ -233,10 +272,11 @@ namespace Ironhorse.Core
             new StoryShopItem { Id = "wrench", Name = "Two wrenches", Icon = "tools", Medals = 40, Stock = 5, Grant = s => new Grant { Wrenches = 2 } },
             new StoryShopItem { Id = "nuggets", Name = "Ten nuggets", Icon = "shop_nuggets_1", Medals = 90, Stock = 4, Grant = s => new Grant { Nuggets = 10 } },
             new StoryShopItem { Id = "fuel", Name = "A tender of coal", Icon = "shop_fuel", Medals = 35, Stock = 5, Grant = s => new Grant { Fuel = 80 } },
+            new StoryShopItem { Id = "springs", Name = "Axle springs", Icon = "springs", Medals = 50, Stock = 5, Grant = s => new Grant { Resources = new[] { new ResourceAmount(Balance.Springs, 10) } } },
             new StoryShopItem { Id = "parts", Name = "Workshop parts", Icon = "bearings", Medals = 60, Stock = 4, Grant = s => new Grant { Resources = new[] { new ResourceAmount("rivets", 15), new ResourceAmount("bearings", 8) } } },
         };
 
-        /// <summary>Rival railroads run by the game (the board says so). The ranking starts again every three days, and
+        /// <summary>Railroads run by the game (the board says so) that fill a board with few players (Race.cs). The ranking starts again every three days, and
         /// another of them leads each round (<see cref="RivalFinal"/>).</summary>
         public static readonly RivalLine[] Rivals =
         {
@@ -253,7 +293,7 @@ namespace Ironhorse.Core
         public static int Rounds { get { return (SeasonDays + ChapterDays - 1) / ChapterDays; } }
 
         /// <summary>The renown that wins a round: about what finishing its chapter and running trains in between earns.</summary>
-        public static int TopScore(int round) { return 230 + 40 * round; }
+        public static int TopScore(int round) { return 260 + 50 * round; }
 
         /// <summary>The renown a rival ends a round on: the best has the top score, each of the others a step less.</summary>
         public static int RivalFinal(int rival, int round) { return (int)(TopScore(round) * (1 - 0.125 * ((rival + round * 3) % Rivals.Length))); }

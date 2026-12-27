@@ -548,7 +548,7 @@ namespace Ironhorse.Game
                 var line = HBox(col.transform, 6, 0, TextAnchor.MiddleLeft, -1, 44);
                 var dl = Box(line.transform, Color.white, -1, 44, "Deliver");
                 UIKit.Size(dl.gameObject, -1, 44, 1);
-                Row(dl.gameObject, 6, new RectOffset(14, 14, 0, 0), TextAnchor.MiddleLeft);
+                Row(dl.gameObject, 4, new RectOffset(14, 14, 0, 0), TextAnchor.MiddleLeft);
                 UIKit.Size(T(dl.transform, "Deliver:", 30, Palette.Hex(0x1F2737), TextAnchor.MiddleLeft).gameObject, -1, -1, 1);
                 T(dl.transform, Fmt.Num(stage.Amount - pr.delivered), 32, Palette.Hex(0x1F2737), TextAnchor.MiddleRight).horizontalOverflow = HorizontalWrapMode.Overflow;
                 var bar = Track(col.transform, 22, BGreen);
@@ -731,14 +731,13 @@ namespace Ironhorse.Game
             {
                 var dur = Pill(art, tr => UIKit.Icon(tr, "tools", 28), GameSession.Rating(S.WearOf(h)) + " / 100", 24, worn ? BBad : Color.white, new Color(0.1f, 0.12f, 0.17f, 0.9f));
                 Ignore(dur);
-                UIKit.Place(dur, new Vector2(0, 0), new Vector2(0, 0), new Vector2(8, 8), new Vector2(136, 40));
+                UIKit.Place(dur, new Vector2(0, 0), new Vector2(0, 0), new Vector2(8, 8), new Vector2(158, 44));
             }
             if (worn)
             {
                 // Worn down: the same button the Depot gives, a wrench in hand or the way to one.
-                if (S.Wrenches > 0) Big(foot, "Tap to fix", UIKit.Gold, () => Result(S.RepairHauler(uid), Sfx.Build), 306, 70, true, 34);
-                else if (S.AdsLeft(AdReward.Wrench) > 0 && Ads.Current.Available) Big(foot, "Wrench: Ad", UIKit.Green, () => Ads.Watch(AdReward.Wrench, 0, r => AdDone(AdReward.Wrench, r)), 306, 70, true, 34);
-                else PriceBtn(foot, "Wrench", Premium, tr => UIKit.NuggetIcon(tr, 36), Balance.WrenchNuggets.ToString(), () => Result(S.BuyWrench(), Sfx.Coin), 306, 70, S.Nuggets >= Balance.WrenchNuggets, 32);
+                if (S.Wrenches > 0) Big(foot, "Repair +" + Balance.WrenchPoints, UIKit.Gold, () => Result(S.RepairHauler(uid), Sfx.Build), 306, 70, true, 34);
+                else Big(foot, "Get wrench", UIKit.Gold, OpenRepairShop, 306, 70, true, 34);
                 return;
             }
 
@@ -837,65 +836,57 @@ namespace Ironhorse.Game
             }
         }
 
+        /// <summary>A hauler's picture on its rarity colour.</summary>
+        static Image YardArt(Transform p, HaulerDef d, bool locked)
+        {
+            var art = Box(p, RarityTop(d.Rarity), -1, 280, "Art");
+            var tex = ModelIcons.Hauler(d);
+            if (tex == null) return art;
+            var img = ModelIcons.Image(art.transform, tex, 480, 274);
+            UIKit.Place(img.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(480, 274));
+            if (locked) img.color = new Color(0.2f, 0.2f, 0.25f);
+            return art;
+        }
+
         void YardBuyCard(Transform p, HaulerDef d)
         {
-            var card = Box(p, BCardDeep, 380, -1, "Buy " + d.Id);
-            Stack(card.gameObject, 10, new RectOffset(16, 16, 14, 16), TextAnchor.UpperLeft);
+            var card = Box(p, BCardDeep, 520, -1, "Buy " + d.Id);
+            Stack(card.gameObject, 12, new RectOffset(18, 18, 16, 18), TextAnchor.UpperLeft);
             bool locked = !S.IsHaulerUnlocked(d);
-            T1(card.transform, d.Name, 34, BGold, TextAnchor.MiddleLeft, true);
-            T1(card.transform, (d.OnWater ? "River & lake" : d.OnRail ? "Rail · to the railhead" : d.Kind == HaulKind.Truck ? "Road · motor" : "Road · horse-drawn") + " · " + d.Rarity, 24, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
-            var art = Box(card.transform, RarityTop(d.Rarity), -1, 190, "Art");
-            var tex = ModelIcons.Hauler(d);
-            if (tex != null) { var img = ModelIcons.Image(art.transform, tex, 330, 188); UIKit.Place(img.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(330, 188)); if (locked) img.color = new Color(0.2f, 0.2f, 0.25f); }
-            var stats = HBox(card.transform, 8, 0, TextAnchor.MiddleLeft, -1, 52);
-            Pill(stats.transform, tr => UIKit.Icon(tr, "crate", 34), Haulage.CapacityAt(d, 1) + " per trip", 26, null, BTile);
-            Pill(stats.transform, null, d.Speed.ToString("0.0") + " m/s", 26, null, BTile);
-            var blurb = T(card.transform, "“" + d.Blurb + "”", 24, BLabel, TextAnchor.UpperLeft, false, UIKit.Body);
-            blurb.fontStyle = FontStyle.Italic;
+            UIKit.Size(T1(card.transform, d.Name, 46, BGold, TextAnchor.MiddleLeft, true).gameObject, -1, 54);
+            YardArt(card.transform, d, locked);
+            var stats = HBox(card.transform, 8, 0, TextAnchor.MiddleLeft, -1, 60);
+            Pill(stats.transform, tr => UIKit.Icon(tr, "crate", 44), Haulage.CapacityAt(d, 1) + " per trip", 34, null, BTile);
+            Pill(stats.transform, null, d.Speed.ToString("0.0") + " m/s", 34, null, BTile);
+            T1(card.transform, (d.OnWater ? "River & lake" : d.OnRail ? "Rail · to the railhead" : d.Kind == HaulKind.Truck ? "Road · motor" : "Road · horse-drawn") + " · " + d.Rarity, 32, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
             Flex(card.transform);
-            if (locked) Big(card.transform, Locks.Text(d.UnlockLevel), UIKit.Disabled, null, -1, 80, false, 30);
-            else PriceBtnFor(card.transform, d, -1, 80);
+            if (locked) Big(card.transform, Locks.Text(d.UnlockLevel), UIKit.Disabled, null, -1, 88, false, 36);
+            else PriceBtnFor(card.transform, d, -1, 88);
         }
 
         void YardCard(Transform p, HaulerState h, HaulerDef d)
         {
-            var card = Box(p, BCardDeep, 380, -1, "Own " + d.Id);
-            Stack(card.gameObject, 10, new RectOffset(16, 16, 14, 16), TextAnchor.UpperLeft);
-            var top = HBox(card.transform, 8, 0, TextAnchor.MiddleLeft, -1, 48);
-            UIKit.Size(T1(top.transform, d.Name, 34, BGold, TextAnchor.MiddleLeft, true).gameObject, -1, -1, 1);
-            Pill(top.transform, null, "Lv " + h.level, 26, Color.white, BTile);
-            var art = Box(card.transform, RarityTop(d.Rarity), -1, 190, "Art");
-            var tex = ModelIcons.Hauler(d);
-            if (tex != null) { var img = ModelIcons.Image(art.transform, tex, 330, 188); UIKit.Place(img.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(330, 188)); }
-            var status = Pill(art.transform, null, h.IsIdle ? (d.OnWater ? "At the landing" : d.OnRail ? "On the yard siding" : "In the yard") : "Hauling to " + ShortName(DepthContent.Project(h.projectId)), 24, h.IsIdle ? BGood : Color.white, new Color(0.06f, 0.08f, 0.11f, 0.85f));
-            Ignore(status);
-            UIKit.Place(status, new Vector2(0, 1), new Vector2(0, 1), new Vector2(8, -8), new Vector2(300, 42));
-            var stats = HBox(card.transform, 8, 0, TextAnchor.MiddleLeft, -1, 52);
-            Pill(stats.transform, tr => UIKit.Icon(tr, "crate", 34), S.HaulCapacity(h) + " per trip", 26, null, BTile);
-            Pill(stats.transform, null, d.Speed.ToString("0.0") + " m/s", 26, null, BTile);
+            var card = Box(p, BCardDeep, 520, -1, "Own " + d.Id);
+            Stack(card.gameObject, 12, new RectOffset(18, 18, 16, 18), TextAnchor.UpperLeft);
+            var top = HBox(card.transform, 8, 0, TextAnchor.MiddleLeft, -1, 54);
+            UIKit.Size(T1(top.transform, d.Name, 46, BGold, TextAnchor.MiddleLeft, true).gameObject, -1, -1, 1);
+            Pill(top.transform, null, h.level >= Haulage.MaxLevel ? "Full" : "Lv " + h.level, 34, Color.white, BTile);
+            var art = YardArt(card.transform, d, false);
+            Float(Pill(art.transform, null, h.IsIdle ? (d.OnWater ? "At the landing" : d.OnRail ? "On the yard siding" : "In the yard") : "Hauling to " + ShortName(DepthContent.Project(h.projectId)), 30, h.IsIdle ? BGood : Color.white, new Color(0.06f, 0.08f, 0.11f, 0.85f)), new Vector2(0, 1), new Vector2(8, -8));
+            var over = new Color(0.06f, 0.08f, 0.11f, 0.85f);
+            Float(Pill(art.transform, tr => UIKit.Icon(tr, "crate", 42), S.HaulCapacity(h) + " / " + Haulage.CapacityAt(d, Haulage.MaxLevel), 34, null, over), new Vector2(0, 0), new Vector2(8, 8));
+            Float(Pill(art.transform, null, d.Speed.ToString("0.0") + " m/s", 34, null, over), new Vector2(1, 0), new Vector2(-8, 8));
             int uid = h.uid;
-            ConditionRow(card.transform, S.WearOf(h), h.durability, () => S.RepairHauler(uid), () => S.ToughenHauler(uid), 170, 24);
+            ConditionRow(card.transform, S.WearOf(h), h.durability, () => S.RepairHauler(uid), () => OpenVehicle(VehicleKind.Hauler, uid));
             Flex(card.transform);
-            if (h.level < Haulage.MaxLevel)
-            {
-                var need = HBox(card.transform, 8, 0, TextAnchor.MiddleLeft, -1, 84);
-                foreach (var r in S.HaulerUpgradeResources(h))
-                {
-                    string id = r.id;
-                    Well(need.transform, 80, tr => UIKit.ResIcon(tr, id, 50), S.Amount(id) + "/" + r.amount, null, S.Amount(id) >= r.amount ? Color.white : BBad);
-                }
-                int coins = S.HaulerUpgradeCoins(h);
-                Pill(need.transform, tr => UIKit.CoinIcon(tr, 38), Fmt.Num(coins), 28, S.Coins >= coins ? Color.white : BBad, BTile);
-                Big(card.transform, "Upgrade: carry " + Haulage.CapacityAt(d, h.level + 1), UIKit.Green, () => Result(S.UpgradeHauler(uid), Sfx.Build), -1, 76, true, 30);
-            }
-            else T(card.transform, "Fully upgraded", 30, BGood, TextAnchor.MiddleLeft, true);
+            if (!S.WearOn) Big(card.transform, "Improve", BBlue, () => OpenVehicle(VehicleKind.Hauler, uid), -1, 72, true, 38);
             int sell = Haulage.SellPrice(d, h.level);
-            PriceBtn(card.transform, "Sell", UIKit.Red, tr => UIKit.CoinIcon(tr, 36), Fmt.Num(sell), () =>
+            PriceBtn(card.transform, "Sell", UIKit.Red, tr => UIKit.CoinIcon(tr, 40), Fmt.Num(sell), () =>
             {
                 string why = S.CantSellHauler(S.Hauler(uid));
                 if (why != null) { Toast(why, false); return; }
                 Result(S.SellHauler(uid), Sfx.Coin);
-            }, -1, 70, true, 30);
+            }, -1, 78, true, 38);
         }
     }
 }

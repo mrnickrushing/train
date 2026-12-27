@@ -66,10 +66,14 @@ SCREENS=(
  "story_shop|u.OpenStory(\"shop\");"
  "story_rank|u.OpenStory(\"rank\");"
  "works|u.OpenWorks();"
+ "works_up|u.OpenWorksUpgrades();"
+ "repair_shop|u.OpenRepairShop();"
+ "vehicle|var ov = typeof(Ironhorse.Game.UIRoot).GetMethod(\"OpenVehicle\", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance); ov.Invoke(u, new object[] { System.Enum.ToObject(ov.GetParameters()[0].ParameterType, 0), st.trains[0].uid });"
  "story_site|u.OpenProjectSite(Ironhorse.Game.G.Session.StorySeason.Chapters[0].Def.Id);"
  "site|u.OpenProjectSite(Ironhorse.Core.DepthContent.Projects[0].Id);"
  "ledger|typeof(Ironhorse.Game.UIRoot).GetMethod(\"OpenProgress\", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(u, null);"
  "feats|typeof(Ironhorse.Game.UIRoot).GetMethod(\"OpenFeats\", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(u, null);"
+ "settings|typeof(Ironhorse.Game.UIRoot).GetMethod(\"OpenSettings\", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(u, null);"
  "rate_card|u.ShowRateCard();"
 )
 while read -r name w h; do

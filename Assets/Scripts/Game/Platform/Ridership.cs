@@ -17,7 +17,7 @@ namespace Ironhorse.Game
     /// </summary>
     public static class Ridership
     {
-        public const string Endpoint = "https://ironhorse-stats.mrnickrushing.workers.dev";
+        public static string Endpoint = "https://ironhorse-stats.mrnickrushing.workers.dev";
         const float SendEvery = 120f;
         const string IdKey = "ih_ridership_id", QueueKey = "ih_ridership_queue", ForgetKey = "ih_ridership_forget";
 
@@ -31,9 +31,9 @@ namespace Ironhorse.Game
 
 #if UNITY_IOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern bool IHIsTestFlight();
-        static bool TestCopy { get { try { return Debug.isDebugBuild || IHIsTestFlight(); } catch (Exception) { return Debug.isDebugBuild; } } }
+        internal static bool TestCopy { get { try { return Debug.isDebugBuild || IHIsTestFlight(); } catch (Exception) { return Debug.isDebugBuild; } } }
 #else
-        static bool TestCopy { get { return Application.isEditor || Debug.isDebugBuild; } }
+        internal static bool TestCopy { get { return Application.isEditor || Debug.isDebugBuild; } }
 #endif
 
         static bool Allowed { get { return (!Application.isEditor || SendFromEditor) && _session != null && _session.State.settings.shareStats; } }
@@ -286,7 +286,7 @@ namespace Ironhorse.Game
             PlayerPrefs.Save();
         }
 
-        static UnityWebRequest Post(string path, string json)
+        internal static UnityWebRequest Post(string path, string json)
         {
             var req = new UnityWebRequest(Endpoint + path, "POST")
             {

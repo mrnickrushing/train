@@ -62,6 +62,9 @@ no longer started: it costs money per build minute. See README → "Building for
   iPad). Don't make a board bigger than that. `CAP_W=1104 CAP_H=828 Tools/unity-capture.sh ...` captures an iPad
   shape; `Tools/ui-fit-sweep.sh` opens every board at twelve screen shapes and lists text or buttons that fall
   outside the screen (add new boards to its `SCREENS` list).
+- Text size: `T`/`T1` on the boards draw small lettering larger than the size you pass (`UIRoot.Legible`), because a canvas unit is only about
+  a third of a point on a phone. Give captions room: check a new board at `CAP_W=1794 CAP_H=828` for wrapped or cut text, and prefer fewer,
+  larger cards (the Depot's are 520 wide) to more small ones.
 - Rating: `UI/UIRoot.Rate.cs` asks after the level-up at levels 6, 12 and 20 (Apple's sheet on iPhone, one small card
   on Android) through the welcome queue; Settings has a Rate button.
 
@@ -206,16 +209,28 @@ locomotives, wagons and people stay on URP Lit. Music: `Resources/Audio/music_ch
 ## Story seasons (always on)
 
 `Core/Stories.cs` (content, tuning) and `Core/GameSession.Stories.cs`; state in `State.story`. Four seasons (The Long White, The Grand
-Exposition, High Water, The Bone Rush) take turns, 14 days each by the player's local date. A season brings its own raw material (rides
+Exposition, High Water, The Bone Rush) take turns, 14 days each, turning over at midnight UTC for everyone at once. A season brings its own raw material (rides
 home on every train), three goods made in its **works** building, five characters' **chapters** (a chapter opens every 3 days: days 0, 3,
-6, 9, 12), medallions with a shop, a 25-tier pass (premium track for nuggets, no real money) and a **leaderboard that starts from zero
-every 3 days** (`Stories.Rounds`, `SettleStoryRound`; prizes each round; the rivals are run by the game and the board says so). A chapter
+6, 9, 12), medallions with a shop, a 20-tier pass (premium track for nuggets, no real money) and a **leaderboard that starts from zero
+every 3 days** (`Stories.Rounds`, `SettleStoryRound`; prizes each round). A chapter
 is a `ProjectDef` with `Season` set, so haulers, stages and pins are the haulage code's; one stage per chapter offers a choice (`Alt`,
-`ChooseStage`). Season goods live outside the warehouse limit and leftovers become medallions when the season turns.
+`ChooseStage`). **Economy**: every season's works starts at level 1
+with a durability of 4 batches. The Upgrades board (`OpenWorksUpgrades`, `Stories.Upgrade`) raises durability, repair time and each product's batch
+(`WorksProduct.Batch`: 50, 60, 70...) for coins, raw material and fitting time (`UpgradeWorks`, two crews, then `ClaimWorksUpgrade`); the works
+level is 1 + all upgrades. A chapter order is one batch at the upgrades the story has got to (`one(product, upgrades)` in `Stories.Season`), so
+the third order of a season is the first that needs an upgrade; a smaller batch means a second run.
+Measure changes with the balance bot: `BOT=casual dotnet run --project Tools/BalanceSim/current -c Release "-p:BotExtra=STORY%3BWAVES" -- 29 4`
+(and without BOT for the busy player): every chapter should be finished before the next opens, the busy one not past the pass before day 9.
+Season goods live outside the warehouse limit and leftovers become medallions when the season turns.
 UI: `UIRoot.Story.cs` (HUD banner, season board, news pages, Contracts > Story), `UIRoot.Works.cs`, `StoryScene.cs` (dialogue over the
 live map) with the lines in `StorySeasonLines.cs`. Links: `ironhorse://story[/pass|shop|rank]`. World: `ProjectSites.Stories.cs` (five
 spots used in turn, set pieces per season, centrepiece `event_<season>`), `StoryWorks.cs` (`works_<season>`). `Stories.SiteMeters` must
 equal the lengths of the roads `story0`..`story4` in `HaulRoutes`. Art: `Tools/art/ai_story.py` (paid; skips what exists).
+**Leaderboard across players** (`Core/Race.cs`, `Platform/RaceWire.cs`, server in `Tools/ridership`): boards of 30, made-up names from
+`RaceNames`, Settings switch `onlineRace`; lines run by the game (marked Game) fill a board up to nine. A finished round waits in
+`State.raceDue` for its place. **Clock**: `StoryNow` is the server's time (`ServerTime`, asked at launch, on return and when the phone's
+clock jumps; `AwaitingServerTime` holds the calendar meanwhile) and never earlier than `State.serverSeen`. A season that comes back
+resumes from `State.storyPast`, so nothing is collected twice. Offline it goes by the phone. The wire is off in the Editor.
 To look at another season in Play mode: `GameRoot.Instance.Clock.Offset += 14 * 86400`.
 
 ## Rendering extras
@@ -281,12 +296,14 @@ limits are `GameSession.RewardAd` / `Balance.AdDailyLimit`. The App ID is in
 
 `Core/GameSession.Wear.cs`, `Game/UI/UIRoot.Wear.cs`. Every engine, truck and hauler (wagon, boat, work train) has a
 durability rating, 100 when fresh (`Rating`; stored as `wear` 0..1). From player level 4 (`Balance.WearFromLevel`) a
-trip takes 25 of it, and less with each durability upgrade bought for coins on the card (`durability` 0..6: 25, 21, 18,
-15, 13, 11, 9; `Balance.WearTripCost`, `DurabilityCoins`). Without a trip's worth left it can't be sent (`WornOut` in
-`PreviewDispatch`, `CanSendTruck`, `CantHaul`) until a wrench puts it back to 100 or it has rested: time mends by
-itself, 0 to 100 in 12 hours (`Balance.WearMendSeconds`, read through `WearOf`). `ConditionRow` shows "Durability
-58 / 100", what a trip takes, and the button that fits. Wrenches (`State.wrenches`, three to start): one per level
-gained, 10 nuggets, or one per watched advert (`AdReward.Wrench`, five a day), offered when the toolbox is empty.
+trip takes 25 of it, less with each durability upgrade (`durability` 0..6: 25, 21, 18, 15, 13, 11, 9; `Balance.WearTripCost`), which
+costs coins and **axle springs** (`Balance.Springs`: from crates, levels, the story pass and shop, or nuggets). Without a trip's worth left
+it can't be sent (`WornOut` in `PreviewDispatch`, `CanSendTruck`, `CantHaul`) until it is repaired or has rested. **A wrench never repairs
+everything**: it gives a vehicle back 25 (`Balance.WrenchPoints`) and a story works one batch. Time mends a vehicle from 0 to 100 in 12 hours
+(`Balance.WearMendSeconds`, read through `WearOf`). `ConditionRow` is the block on a card; its Improve button opens the vehicle board
+(`OpenVehicle`: repair, capacity, durability). Wrenches (`State.wrenches`, three to start): two per level gained, one per watched advert
+(`AdReward.Wrench`, five a day), and the repair shop (`OpenRepairShop`): packs for nuggets and for real money (`Catalog.WrenchPacks`,
+`ironhorse.wrenches_50/115/260`). Free ones stop at 30 held (`AddWrenches`); bought and earned ones always arrive.
 
 - **Both sign-ins on iPhone and Android** (one at a time; purchases follow whichever is linked). Apple on Android:
   `AppleAccount` opens Apple's page for the Services ID `com.rushingtech.ironhorsefrontier.signin` with state/nonce

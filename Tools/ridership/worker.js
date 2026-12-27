@@ -15,6 +15,12 @@
 //        state = SHA-256(key) and the token's nonce must be SHA-256("nonce:" + key). {token, given, refresh} or 404.
 //        `refresh` is Apple's refresh token for the Services ID (traded from the code when the answer came in): useless
 //        without the worker's key, the phone keeps it only to send back to /v1/apple-signout when the player deletes.
+//   GET  /v1/now   {now}   the time, in unix seconds. The game's story calendar goes by it, not by the phone's clock.
+//   POST /v1/race  {"key": "<43 characters>", "run": 3, "round": 1, "score": 120, "name": "4-11-2", "test": 0|1}
+//        the story leaderboard: files a railroad's renown for the round being played (by this server's clock) and answers
+//        {now, open, rows: [{name, score, me}]}, its board of up to 30 railroads, best first. Score 0 only reads.
+//   POST /v1/race/result {"key", "run", "round", "test"}   {now, done, place, score, of} once the round is over (place 0: not on it).
+//   POST /v1/race/leave  {"key"}   takes the railroad off every board.
 //
 // Every field is checked and anything unexpected is dropped, so a bad copy of the game can't fill the
 // database with junk. Rows older than 400 days are deleted now and then while events come in (`prune`):
@@ -250,9 +256,85 @@ async function appleMailPickup(request, env) {
   return reply(200, { token: row.token, given: row.given, refresh: row.refresh });
 }
 
+// ---- The story leaderboard ----
+// Rounds follow Stories.cs in the game: 14-day seasons from FIRST_DAY (UTC), a round every 3 days, the last one shorter.
+const FIRST_DAY = 20814, SEASON_DAYS = 14, ROUND_DAYS = 3, ROUNDS = 5, BOARD = 30;
+const LINE_NAME = /^\d{1,2}-\d{1,2}-\d{1,2}$/;
+const unixNow = () => Math.floor(Date.now() / 1000);
+
+function roundNow(now) {
+  const day = Math.floor(now / 86400) - FIRST_DAY;
+  return { run: Math.floor(day / SEASON_DAYS), round: Math.min(ROUNDS - 1, Math.floor((((day % SEASON_DAYS) + SEASON_DAYS) % SEASON_DAYS) / ROUND_DAYS)) };
+}
+const roundStart = (run, round) => (FIRST_DAY + run * SEASON_DAYS + round * ROUND_DAYS) * 86400;
+const roundEnd = (run, round) => (FIRST_DAY + run * SEASON_DAYS + Math.min(SEASON_DAYS, (round + 1) * ROUND_DAYS)) * 86400;
+
+// The most a round can have earned by now: every chapter open so far, finished in this round, and trains and works without a
+// break (500 for a keen first hour). The game reports its own score, so this only keeps impossible ones off the board.
+const mostRenown = (run, round, now) =>
+  [150, 190, 230, 270, 400].slice(0, round + 1).reduce((a, b) => a + b, 0) + 500 + Math.floor((now - roundStart(run, round)) / 60);
+
+async function raceBody(request, env) {
+  // The address only counts requests for a minute inside Cloudflare's limiter; it is not stored.
+  if (env.RACE_GATE && !(await env.RACE_GATE.limit({ key: request.headers.get("cf-connecting-ip") || "" })).success) return { status: 429 };
+  const body = await readJson(request);
+  if (!body || typeof body.key !== "string" || !KEY43.test(body.key)) return { status: 400 };
+  return { body, player: await sha256url("race:" + body.key), test: body.test === 1 ? 1 : 0 };
+}
+const roundIn = body => Number.isInteger(body.run) && body.run >= 0 && Number.isInteger(body.round) && body.round >= 0 && body.round < ROUNDS;
+
+// The newest board, or the next one once it is full. Counted per board, so lines that were removed don't send newcomers to a full one.
+const OPEN_BOARD = `COALESCE((SELECT grp + (COUNT(*) >= ${BOARD}) FROM race WHERE run = ? AND round = ? AND test = ? GROUP BY grp ORDER BY grp DESC LIMIT 1), 0)`;
+
+async function race(request, env) {
+  const { status, body, player, test } = await raceBody(request, env);
+  if (status) return reply(status, { error: "refused" });
+  if (!roundIn(body) || !Number.isInteger(body.score) || body.score < 0 || !LINE_NAME.test(body.name || "")) return reply(400, { error: "bad request" });
+  const now = unixNow(), on = roundNow(now), { run, round, score, name } = body;
+  if (run !== on.run || round !== on.round) return reply(200, { now, open: false, rows: [] });
+  if (score > mostRenown(run, round, now)) return reply(422, { error: "too much", now });
+  const at = [run, round, test];
+  if (score > 0) {
+    // Ties go to whoever got there first, so `at` moves only when the score does.
+    const filed = await env.DB.prepare("UPDATE race SET name = ?, at = CASE WHEN ? > score THEN ? ELSE at END, score = MAX(score, ?) WHERE run = ? AND round = ? AND test = ? AND player = ?")
+      .bind(name, score, now, score, ...at, player).run();
+    if (!filed.meta?.changes)
+      await env.DB.prepare(`INSERT INTO race (run, round, test, player, grp, score, at, name) VALUES (?, ?, ?, ?, ${OPEN_BOARD}, ?, ?, ?) ON CONFLICT DO NOTHING`)
+        .bind(...at, player, ...at, score, now, name).run();
+  }
+  // Someone who hasn't scored yet sees the board they would join.
+  const mine = await env.DB.prepare("SELECT grp FROM race WHERE run = ? AND round = ? AND test = ? AND player = ?").bind(...at, player).first()
+    ?? await env.DB.prepare(`SELECT ${OPEN_BOARD} AS grp`).bind(...at).first();
+  const { results } = await env.DB.prepare("SELECT player, name, score FROM race WHERE run = ? AND round = ? AND test = ? AND grp = ? ORDER BY score DESC, at, player LIMIT 60")
+    .bind(...at, mine.grp).all();
+  return reply(200, { now, open: true, rows: results.map(x => ({ name: x.name, score: x.score, me: x.player === player })) });
+}
+
+async function raceResult(request, env) {
+  const { status, body, player, test } = await raceBody(request, env);
+  if (status) return reply(status, { error: "refused" });
+  if (!roundIn(body)) return reply(400, { error: "bad request" });
+  const now = unixNow();
+  if (now < roundEnd(body.run, body.round)) return reply(200, { now, done: false, place: 0, score: 0, of: 0 });
+  const at = [body.run, body.round, test];
+  const me = await env.DB.prepare("SELECT grp, score, at FROM race WHERE run = ? AND round = ? AND test = ? AND player = ?").bind(...at, player).first();
+  if (!me) return reply(200, { now, done: true, place: 0, score: 0, of: 0 });
+  const n = await env.DB.prepare("SELECT COUNT(*) AS n, SUM(score > ? OR (score = ? AND (at < ? OR (at = ? AND player < ?)))) AS ahead FROM race WHERE run = ? AND round = ? AND test = ? AND grp = ?")
+    .bind(me.score, me.score, me.at, me.at, player, ...at, me.grp).first();
+  return reply(200, { now, done: true, place: n.ahead + 1, score: me.score, of: n.n });
+}
+
+async function raceLeave(request, env) {
+  const { status, player } = await raceBody(request, env);
+  if (status) return reply(status, { error: "refused" });
+  const r = await env.DB.prepare("DELETE FROM race WHERE player = ?").bind(player).run();
+  return reply(200, { removed: r.meta?.changes ?? 0 });
+}
+
 async function prune(env) {
   const cutoff = Math.floor(Date.now() / 1000) - KEEP_DAYS * 86400;
   await env.DB.prepare("DELETE FROM plays WHERE at < ?").bind(cutoff).run();
+  await env.DB.prepare("DELETE FROM race WHERE run < ?").bind(roundNow(unixNow()).run - 4).run();   // two months of boards
 }
 
 export default {
@@ -267,6 +349,10 @@ export default {
     if (request.method === "POST" && pathname === "/v1/apple-signout") return appleSignout(request, env);
     if (request.method === "POST" && pathname === "/v1/apple-mail") return appleMail(request, env);
     if (request.method === "POST" && pathname === "/v1/apple-mail/pickup") return appleMailPickup(request, env);
+    if (request.method === "GET" && pathname === "/v1/now") return reply(200, { now: unixNow() });
+    if (request.method === "POST" && pathname === "/v1/race") return race(request, env);
+    if (request.method === "POST" && pathname === "/v1/race/result") return raceResult(request, env);
+    if (request.method === "POST" && pathname === "/v1/race/leave") return raceLeave(request, env);
     if (request.method === "GET" && pathname === "/") return reply(200, { service: "ironhorse-stats" });
     return reply(404, { error: "not found" });
   },

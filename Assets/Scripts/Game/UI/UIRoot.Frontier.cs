@@ -129,7 +129,7 @@ namespace Ironhorse.Game
             UIKit.SetBar(fill, Mathf.Min(1, points / (float)max));
             var mt = T(fill.transform.parent, Mathf.Min(points, max) + " / " + max, 24, Color.white, TextAnchor.MiddleCenter, true);
             UIKit.Stretch(mt.gameObject);
-            var chests = HBox(card.transform, 10, 0, TextAnchor.MiddleCenter, -1, weekly ? 200 : 250);
+            var chests = HBox(card.transform, 10, 0, TextAnchor.MiddleCenter, -1, weekly ? 206 : 250);
             chests.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = true;
             foreach (int at in steps)
             {
@@ -139,9 +139,9 @@ namespace Ironhorse.Game
                 int shards = Frontier.ChestShards(at, weekly);
                 var tile = Box(chests.transform, can ? Palette.Hex(0x5C4A1C) : BCardDeep, -1, -1, "Chest");
                 UIKit.Size(tile.gameObject, -1, -1, 1);
-                Stack(tile.gameObject, 4, new RectOffset(6, 6, 8, 8), TextAnchor.UpperCenter);
-                var art = HBox(tile.transform, 0, 0, TextAnchor.MiddleCenter, -1, weekly ? 78 : 100);
-                UIKit.Icon(art.transform, at == steps[steps.Length - 1] ? "crate_mystery" : "shop_supplies", weekly ? 78 : 100);
+                Stack(tile.gameObject, 2, new RectOffset(4, 4, 6, 6), TextAnchor.UpperCenter);
+                var art = HBox(tile.transform, 0, 0, TextAnchor.MiddleCenter, -1, weekly ? 66 : 92);
+                UIKit.Icon(art.transform, at == steps[steps.Length - 1] ? "crate_mystery" : "shop_supplies", weekly ? 66 : 92);
                 var parts = new List<string>();
                 if (g.Coins > 0) parts.Add(Fmt.Num(g.Coins) + " coins");
                 if (g.Nuggets > 0) parts.Add(g.Nuggets + " nuggets");
@@ -150,7 +150,8 @@ namespace Ironhorse.Game
                 if (g.Blueprints > 0) parts.Add(g.Blueprints + (g.Blueprints == 1 ? " plan" : " plans"));
                 if (shards > 0 && S.CrewUnlocked) parts.Add(shards + " crew shards");
                 var gt = T(tile.transform, string.Join(", ", parts), 22, Color.white, TextAnchor.MiddleCenter, false, UIKit.Heading);
-                UIKit.Size(gt.gameObject, -1, weekly ? 50 : 56);
+                gt.lineSpacing = 0.85f;
+                UIKit.Size(gt.gameObject, -1, 72);
                 int a = at;
                 if (claimed) { var ck = HBox(tile.transform, 0, 0, TextAnchor.MiddleCenter, -1, 56); CheckBadge(ck.transform, 50); }
                 else if (can) Big(tile.transform, "Open", UIKit.Green, () =>

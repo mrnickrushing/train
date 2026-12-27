@@ -175,7 +175,17 @@ namespace Ironhorse.Core
         public static int DurabilityCoins(int durability) { return 1500 * (durability + 1); }
         /// <summary>Seconds for time alone to mend a worn-out engine or truck completely.</summary>
         public const double WearMendSeconds = 12 * 3600;
-        public const int WearFromLevel = 4, WrenchNuggets = 10, WrenchesHeld = 30, LevelUpWrenches = 1;
+        public const int WearFromLevel = 4, WrenchNuggets = 15, LevelUpWrenches = 2;
+        /// <summary>Durability (out of 100) one wrench gives back: enough for a trip even with no upgrades.</summary>
+        public const int WrenchPoints = 25;
+        /// <summary>Free wrenches stop coming in at this many; bought ones and rewards always do.</summary>
+        public const int WrenchesHeld = 30;
+        /// <summary>The repair shop's nugget offers.</summary>
+        public const int WrenchPack = 10, WrenchPackNuggets = 120, SpringPack = 10, SpringPackNuggets = 60;
+        /// <summary>Axle springs: the piece durability upgrades take. Crates and levels bring some.</summary>
+        public const string Springs = "springs";
+        public const int CrateSprings = 2, LevelUpSprings = 2;
+        public static int DurabilitySprings(int durability) { return 4 * (durability + 1); }
 
         public static int AdDailyLimit(AdReward r)
         {

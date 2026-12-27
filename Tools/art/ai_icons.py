@@ -108,10 +108,18 @@ I = {
     "advent": "a wooden Christmas advent calendar shaped like a little snowy cottage with many small shuttered doors, one door open with warm golden light and a tiny wrapped present inside, holly on the roof",
     "wish": "a folded Christmas wish letter on cream paper tied with a red ribbon, with a sprig of holly and a short pencil",
     "xmas_market": "a festive wooden Christmas market stall with a red and white striped canopy, pine garlands, hanging lanterns and wrapped gifts on the counter",
+    # Repair shop and vehicle upgrades
+    "wrench": "a single adjustable railroad wrench with a polished steel jaw and a red enamel handle with a brass collar, lying diagonally",
+    "wrench_few": "a loose heap of six steel wrenches with red enamel handles",
+    "wrench_box": "an open shallow wooden toolbox full of steel wrenches with red enamel handles sticking out",
+    "wrench_crate": "a sturdy open wooden freight crate with iron corners overflowing with steel wrenches with red enamel handles, a few leaning against its front",
+    "wrench_stack": "three stacked wooden freight crates with iron corners, the lids ajar, all overflowing with steel wrenches with red enamel handles, more wrenches piled in front",
+    "springs": "a railroad leaf spring pack of stacked curved dark steel plates held by a brass centre clamp, beside one thick steel coil spring",
 }
 
 MEDIUM = {"payday", "telegram", "crate_mystery", "bandit", "tumbleweed", "traveler", "album", "peddler"}
 MEDIUM |= {"candy_cane", "gift", "xmas_tree", "advent", "wish", "xmas_market"}
+MEDIUM |= {"wrench", "wrench_few", "wrench_box", "wrench_crate", "wrench_stack", "springs"}
 MEDIUM |= {k for k in I if k.startswith("eng_") or k.startswith("curio_")}
 
 

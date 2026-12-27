@@ -268,12 +268,16 @@ namespace Ironhorse.Core
         /// <summary>Records that a purchase is about to start. Save the game before opening the store.</summary>
         public void BeginPurchase(string productId)
         {
-            State.pendingPurchases.RemoveAll(m => m.productId == productId);
+            // An earlier unanswered try at the same product keeps its own marker: it may still have been charged.
             State.pendingPurchases.Add(new PendingPurchase { productId = productId, startedAt = Now });
         }
 
         /// <summary>The player cancelled: nothing was charged, nothing to recover.</summary>
-        public void EndPurchase(string productId) { State.pendingPurchases.RemoveAll(m => m.productId == productId); }
+        public void EndPurchase(string productId)
+        {
+            int i = State.pendingPurchases.FindLastIndex(m => m.productId == productId);
+            if (i >= 0) State.pendingPurchases.RemoveAt(i);
+        }
 
         /// <summary>
         /// Delivers purchases this device started whose reward never landed, from the store's list of
@@ -290,6 +294,7 @@ namespace Ironhorse.Core
                                           && (string.IsNullOrEmpty(r.TransactionId) || !State.transactions.Contains(r.TransactionId)))
                               .OrderByDescending(r => r.PurchasedAt).FirstOrDefault();
                 if (hit.ProductId == null) continue; // not charged (yet): keep watching
+                if (string.IsNullOrEmpty(hit.TransactionId) && !State.pendingPurchases.Contains(m)) continue; // the receipt just delivered, seen again
                 var r2 = GrantPurchase(m.productId, string.IsNullOrEmpty(hit.TransactionId) ? null : hit.TransactionId);
                 State.pendingPurchases.RemoveAll(x => x.productId == m.productId);
                 if (r2.Ok) delivered.Add(r2.Message);
@@ -386,7 +391,7 @@ namespace Ironhorse.Core
             if (g.PassPremium) { RollSeason(); State.passPremium = true; }
             if (g.FuelTank && !State.ownedProducts.Contains(Catalog.FuelTank)) State.ownedProducts.Add(Catalog.FuelTank);
             if (g.BlueprintLoco != null && g.Blueprints > 0) State.blueprints.Change(g.BlueprintLoco, g.Blueprints);
-            if (g.Wrenches > 0) AddWrenches(g.Wrenches);
+            State.wrenches += g.Wrenches; // paid for or earned: the toolbox takes them all
             if (g.Canes > 0) GiveCanes(g.Canes);
             State.story.medals += g.Medals;
             if (g.XmasPremium) { RollChristmas(); State.christmas.premium = true; }

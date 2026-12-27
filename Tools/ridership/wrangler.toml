@@ -7,3 +7,9 @@ workers_dev = true
 binding = "DB"
 database_name = "ironhorse-stats"
 database_id = "596c5f86-aa7b-4089-a865-99d4024fc4f8"
+
+# Requests to the leaderboard from one address: 40 a minute.
+[[ratelimits]]
+name = "RACE_GATE"
+namespace_id = "2701"
+simple = { limit = 40, period = 60 }

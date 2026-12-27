@@ -54,4 +54,13 @@ Q "SELECT os, substr(detail, instr(detail, ':') + 1) AS mode, ROUND(AVG(CAST(det
 - **Server**: Cloudflare Worker `ironhorse-stats` (https://ironhorse-stats.mrnickrushing.workers.dev) and D1 database
   `ironhorse-stats` (schema in `schema.sql`). Deploy with `npx wrangler deploy` from this folder. The account's
   free plan has no cron triggers left, so old rows are pruned on about one request in 500.
+- **Story leaderboard** (`/v1/race`, `/v1/race/result`, `/v1/race/leave`, and `/v1/now` for the time; table `race`,
+  `migrations/0002_race.sql`): boards of 30 railroads per three-day round, by this server's clock (midnight UTC). The game
+  side is `Core/Race.cs` and `Platform/RaceWire.cs`. A railroad is a hash of a random key made for the board (not the
+  statistics id) and a name of three numbers that pick words from the game's lists: no free text. Scores are what the game
+  reports; only impossible ones are refused (`mostRenown`). Test copies have boards of their own. `FIRST_DAY`, the season and
+  round lengths and the chapter totals must match `Stories.cs` (tests on both sides check). Try it locally with
+  `npx wrangler d1 execute ironhorse-stats --local --file schema.sql && npx wrangler dev --local --port 8799`, then in the
+  Editor set `Ridership.Endpoint = "http://127.0.0.1:8799"`, `RaceWire.InEditor = true` and `RaceWire.Attach(G.Session)`.
+  A round's board: `SELECT grp, name, score FROM race WHERE test = 0 AND run = 0 AND round = 0 ORDER BY 1, 3 DESC`.
 - Ad hoc questions: `npx wrangler d1 execute ironhorse-stats --remote --command "SELECT ..."`.

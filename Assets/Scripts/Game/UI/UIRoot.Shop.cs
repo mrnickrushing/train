@@ -409,7 +409,7 @@ namespace Ironhorse.Game
             if (g.FuelTank) GrantTile(row.transform, t => FuelIcon(t, ic * 0.92f), "MAX +" + Balance.FuelTankBonus, size);
             if (g.Resources != null)
                 foreach (var r in g.Resources) { var id = r.id; GrantTile(row.transform, t => UIKit.ResIcon(t, id, ic), r.amount.ToString(), size); }
-            if (g.Wrenches > 0) GrantTile(row.transform, t => UIKit.Icon(t, "tools", ic), g.Wrenches.ToString(), size);
+            if (g.Wrenches > 0) GrantTile(row.transform, t => UIKit.Icon(t, "wrench", ic), g.Wrenches.ToString(), size);
             if (g.Canes > 0) GrantTile(row.transform, t => UIKit.Icon(t, "candy_cane", ic), g.Canes.ToString(), size);
             if (g.Medals > 0) GrantTile(row.transform, t => UIKit.Icon(t, "medallion", ic), g.Medals.ToString(), size);
             if (g.BlueprintLoco != null && g.Blueprints > 0)
@@ -521,7 +521,7 @@ namespace Ironhorse.Game
             {
                 case AdReward.Nuggets: Ico("shop_nuggets_1", 210)(art.transform); break;
                 case AdReward.Fuel: Ico("shop_fuel", 210)(art.transform); break;
-                case AdReward.Wrench: Ico("tools", 190)(art.transform); break;
+                case AdReward.Wrench: Ico("wrench", 190)(art.transform); break;
                 case AdReward.Story: Ico("medallion", 200)(art.transform); break;
                 case AdReward.Advent: Ico("advent", 200)(art.transform); break;
                 default: Ico("nav_trains", 190)(art.transform); break;

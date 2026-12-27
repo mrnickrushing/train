@@ -168,7 +168,7 @@ namespace Ironhorse.Game
             var sp = s.SpecialToday;
             if (sp != null && s.SpecialStartsIn > 600)
                 list.Add((s.SpecialStartsIn, "The Six O'Clock Special", "Loads from " + sp.Name + " are worth half as much again for the next two hours."));
-            // The story season: the works' last batch, and a new chapter (it opens at midnight; told at half past nine).
+            // The story season: the works' last batch, and a new chapter (told when it opens, but not before half past nine in the morning).
             if (s.StoryActive)
             {
                 var jobs = s.State.story.jobs;
@@ -176,7 +176,11 @@ namespace Ironhorse.Game
                     list.Add((jobs[jobs.Count - 1].endsAt - now, s.StorySeason.WorksName + " is finished", "The goods for the story are ready to collect."));
                 var next = s.NextStoryChapter;
                 if (next != null)
-                    list.Add((s.ChapterOpensIn(next) + 9.5 * 3600, "New chapter: " + next.Def.Name, next.CharacterName + " is waiting for you, and the leaderboard starts again from zero."));
+                {
+                    double opens = s.ChapterOpensIn(next), at = s.Now + s.UtcOffsetSeconds + opens;
+                    opens += Math.Max(0, 9.5 * 3600 - (at - Math.Floor(at / 86400.0) * 86400.0));
+                    list.Add((opens, "New chapter: " + next.Def.Name, next.CharacterName + " is waiting for you, and the leaderboard starts again from zero."));
+                }
             }
             // Christmas: tomorrow's advent door, at 9 in the morning local time.
             if (s.ChristmasActive && s.ChristmasDay < Christmas.AdventDays)
