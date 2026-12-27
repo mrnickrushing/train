@@ -79,10 +79,16 @@ namespace Ironhorse.Game
         {
             PlayerPrefs.SetInt(RatedPref, 1);
             PlayerPrefs.Save();
+            OpenStorePage(ReviewUrl);
+        }
+
+        /// <summary>The game's page in this phone's store.</summary>
+        static void OpenStorePage(string appleUrl)
+        {
 #if UNITY_ANDROID && !UNITY_EDITOR
             if (!OpenPlayStoreApp()) Application.OpenURL(PlayWebUrl);
 #else
-            Application.OpenURL(ReviewUrl);
+            Application.OpenURL(appleUrl);
 #endif
         }
 

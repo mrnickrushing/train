@@ -149,7 +149,7 @@ namespace Ironhorse.Game
 
         void UpdateWelcome()
         {
-            if (_welcome.Count == 0 || WindowOpen || SiteOpen || _welcomeCard != null || _popupLayer.Find("LevelUp") != null || Celebrations.Instance == null || Celebrations.Instance.Busy) { _welcomeWait = 0.6f; return; }
+            if (_welcome.Count == 0 || _mustUpdate != null || WindowOpen || SiteOpen || _welcomeCard != null || _popupLayer.Find("LevelUp") != null || Celebrations.Instance == null || Celebrations.Instance.Busy) { _welcomeWait = 0.6f; return; }
             _welcomeWait -= Time.unscaledDeltaTime;
             if (_welcomeWait > 0) return;
             _welcomeWait = 0.6f;

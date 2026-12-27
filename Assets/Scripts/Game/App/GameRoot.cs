@@ -209,6 +209,7 @@ namespace Ironhorse.Game
             else if (!fresh) WelcomeBack(state, lastPlayed);
             else Invoke(nameof(Intro), 2.2f);
             _worldUp = true;
+            UIRoot.Instance.CheckForUpdate();
             yield return _loading.Finish();
         }
 
@@ -284,6 +285,7 @@ namespace Ironhorse.Game
             {
                 ReadTimeZone(); // the player may have flown somewhere, or the clocks changed, while the game slept
                 Store.Reconcile();
+                if (_worldUp) UIRoot.Instance.CheckForUpdate();
                 Signalbox.Resume();     // Android: the Google account may have changed; the saved game is read again
             }
         }

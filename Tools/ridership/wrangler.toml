@@ -3,6 +3,14 @@ main = "worker.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
 
+# The versions in the stores. Raise LATEST_ once an update can be downloaded everywhere (a day after its release): older copies
+# (2.5 and up) then offer it. REQUIRED_ stops every version below it from playing: only for a version that harms players.
+[vars]
+LATEST_IOS = "2.0"
+LATEST_ANDROID = "2.0"
+REQUIRED_IOS = ""
+REQUIRED_ANDROID = ""
+
 [[d1_databases]]
 binding = "DB"
 database_name = "ironhorse-stats"

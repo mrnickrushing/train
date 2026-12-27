@@ -675,6 +675,7 @@ namespace Ironhorse.Game
         /// it), else of the open window. Popups without a way out (the coach, a celebration playing) stay.</summary>
         public void Back()
         {
+            if (_mustUpdate != null) { HeadForTheRoundhouse(); return; }
             if (Celebrations.Instance != null && Celebrations.Instance.Busy) return; // a full-screen scene covers whatever would close
             if (_window == null && TownView.Instance != null && TownView.Instance.PlacingDefId != null) { TownView.Instance.CancelPlacement(); return; }
             for (int i = _popupLayer.childCount - 1; i >= 0; i--)
