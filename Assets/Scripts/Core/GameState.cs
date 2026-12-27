@@ -45,6 +45,8 @@ namespace Ironhorse.Core
         public double fuelAt;               // last time fuel was settled
         public List<string> ownedProducts = new List<string>();
         public List<string> transactions = new List<string>();
+        /// <summary>Nugget packs, passes and the like paid for on this railroad (from 2.0): they follow the player to a cloud copy.</summary>
+        public List<PaidItem> paid = new List<PaidItem>();
         /// <summary>Store purchases opened on this device whose reward isn't saved yet (see ReconcilePurchases).</summary>
         public List<PendingPurchase> pendingPurchases = new List<PendingPurchase>();
         public List<string> offerPurchases = new List<string>();
@@ -77,6 +79,8 @@ namespace Ironhorse.Core
         public int paydayStreak;
         /// <summary>Local day number of the last payday claimed (-1 = never).</summary>
         public int paydayLastDay = -1;
+        /// <summary>Paydays claimed since <see cref="paydayKnown"/>, the last claimed day the server's calendar agreed with.</summary>
+        public int paydayClaims, paydayKnown;
         /// <summary>Full 7-day weeks completed, which picks the next day-7 blueprint.</summary>
         public int paydayWeeks;
         public double nextExpressAt;
@@ -467,6 +471,18 @@ namespace Ironhorse.Core
     {
         public string goalId;
         public bool claimed;
+    }
+
+    [Serializable]
+    public class PaidItem
+    {
+        public string productId, transactionId;
+        /// <summary>When the purchase began (its marker's time; 0 = unknown): the store's two lists may name one payment by two ids.</summary>
+        public double startedAt;
+
+        public bool SameId(PaidItem o) { return !string.IsNullOrEmpty(transactionId) && transactionId == o.transactionId; }
+
+        public bool Began(string product, double at) { return at > 0 && productId == product && startedAt == at; }
     }
 
     [Serializable]

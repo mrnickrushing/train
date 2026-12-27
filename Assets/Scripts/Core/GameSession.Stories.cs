@@ -58,6 +58,7 @@ namespace Ironhorse.Core
             _serverHeard = true;
             State.serverSeen = now;
             AwaitingServerTime = false;
+            SettlePaydays();
         }
 
         int StoryDay { get { return (int)Math.Floor(StoryNow / 86400.0); } }

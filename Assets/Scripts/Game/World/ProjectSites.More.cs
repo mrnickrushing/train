@@ -127,11 +127,12 @@ namespace Ironhorse.Game
         Site Depot()
         {
             var s = new Site { Id = "resupply", Focus = new Vector3(DepotX, 5, DepotZ - 4), Distance = 72 };
-            float floor = 0;
-            for (float x = -13; x <= 13; x += 6.5f) for (float z = -5; z <= 5; z += 5) floor = Mathf.Max(floor, GY(DepotX + x, DepotZ + z));
+            float floor = 0, low = 99;
+            for (float x = -13; x <= 13; x += 6.5f) for (float z = -5; z <= 5; z += 5) { float g = GY(DepotX + x, DepotZ + z); floor = Mathf.Max(floor, g); low = Mathf.Min(low, g); }
             floor += 0.7f;
+            float deep = Mathf.Max(3.2f, floor - low + 0.6f); // the hill falls away: the foundation goes down to it
             var c = new Vector3(DepotX, floor, DepotZ);
-            s.Pieces.Add(new Piece(new Vector3(DepotX, floor - 2, DepotZ), mb => { mb.Matte(); mb.Surf = SurfaceKind.Stone; mb.Box(new Vector3(DepotX, floor - 1.6f, DepotZ), new Vector3(27, 3.2f, 11), Palette.StoneDark, Palette.Stone); mb.Surf = SurfaceKind.Auto; }));
+            s.Pieces.Add(new Piece(new Vector3(DepotX, floor - 2, DepotZ), mb => { mb.Matte(); mb.Surf = SurfaceKind.Stone; mb.Box(new Vector3(DepotX, floor - deep / 2, DepotZ), new Vector3(27, deep, 11), Palette.StoneDark, Palette.Stone); mb.Surf = SurfaceKind.Auto; }));
             s.Pieces.Add(new Piece(c, mb => { mb.Matte(); mb.Surf = SurfaceKind.Planks; mb.Box(c + Vector3.up * 2.4f, new Vector3(25, 4.8f, 9), Palette.Hex(0x9A6A45)); mb.Surf = SurfaceKind.Auto; for (int i = -2; i <= 2; i++) mb.Box(c + new Vector3(i * 4.8f, 1.6f, -4.52f), new Vector3(2.6f, 3.2f, 0.06f), Palette.WoodDark); }));
             s.Pieces.Add(new Piece(c + Vector3.up * 4.8f, mb => { mb.GableRoof(c + Vector3.up * 4.8f, new Vector3(26, 2.6f, 10), Palette.RoofTin, Palette.Hex(0x9A6A45)); mb.Box(c + new Vector3(0, 6.2f, -5.06f), new Vector3(9, 0.9f, 0.08f), Palette.Cream); mb.Box(c + new Vector3(0, 6.2f, -5.11f), new Vector3(7.4f, 0.16f, 0.02f), Palette.Black); }));
             s.Pieces.Add(new Piece(c + new Vector3(0, -0.3f, -6.2f), mb => { mb.Matte(); mb.Surf = SurfaceKind.Planks; mb.Box(c + new Vector3(0, -0.15f, -6.4f), new Vector3(25, 0.3f, 3), Palette.WoodPale); mb.Surf = SurfaceKind.Auto; for (float x = -12; x <= 12; x += 4) mb.Box(new Vector3(DepotX + x, (floor + GY(DepotX + x, DepotZ - 7.6f)) / 2 - 0.3f, DepotZ - 7.6f), new Vector3(0.3f, floor - GY(DepotX + x, DepotZ - 7.6f), 0.3f), Palette.WoodDark); }));

@@ -24,6 +24,7 @@ namespace Ironhorse.Core
             if (State.seasonScore < State.passXp) State.seasonScore = State.passXp;
             if (State.ownedProducts == null) State.ownedProducts = new List<string>();
             if (State.transactions == null) State.transactions = new List<string>();
+            if (State.paid == null) State.paid = new List<PaidItem>();
             if (State.pendingPurchases == null) State.pendingPurchases = new List<PendingPurchase>();
             State.pendingPurchases.RemoveAll(p => p == null || Catalog.Product(p.productId) == null);
             if (State.offerPurchases == null) State.offerPurchases = new List<string>();
@@ -261,6 +262,7 @@ namespace Ironhorse.Core
 
             if (!string.IsNullOrEmpty(transactionId)) State.transactions.Add(transactionId); // kept for good: a few bytes a purchase
             if (p.Kind == ProductKind.NonConsumable) State.ownedProducts.Add(p.Id);
+            else State.paid.Add(new PaidItem { productId = p.Id, transactionId = transactionId, startedAt = marker != null ? marker.startedAt : 0 });
             var weekly = Catalog.Offers.FirstOrDefault(o => o.ProductId == p.Id && o.Schedule == OfferSchedule.Weekly);
             if (weekly != null) State.offerPurchases.Add(weekly.Id + "@" + WeekIndex);
             string text = Apply(grant);
@@ -355,6 +357,34 @@ namespace Ironhorse.Core
             // (Ask to Buy, days offline) is delivered above first.
             State.pendingPurchases.RemoveAll(m => StoryNow - m.startedAt > PendingPurchaseSeconds);
             return delivered;
+        }
+
+        /// <summary>This railroad, from the cloud, takes the place of <paramref name="old"/>: what was paid for there and isn't here comes along,
+        /// with the payments still being approved (Ask to Buy).</summary>
+        public void CarryPurchases(GameState old)
+        {
+            // Each payment here answers for one there: the surest pairs first (id and beginning), so a payment delivered under another's marker can't use up the wrong one.
+            var here = State.paid.ToList(); var missing = old.paid.ToList();
+            foreach (var match in new Func<PaidItem, PaidItem, bool>[] { (x, y) => x.SameId(y) && x.Began(y.productId, y.startedAt), (x, y) => x.SameId(y), (x, y) => x.Began(y.productId, y.startedAt) })
+                missing.RemoveAll(x => { var y = here.FirstOrDefault(o => match(x, o)); return y != null && here.Remove(y); });
+            // A waiting marker counts what was paid since it was set, also what the other railroad received.
+            void Settle(IEnumerable<PendingPurchase> markers, PaidItem x) { foreach (var m in markers) if (m.productId == x.productId && x.startedAt >= m.startedAt - PurchaseClockSlack) m.settled++; }
+            var waiting = old.pendingPurchases.Where(m => !State.pendingPurchases.Any(x => x.productId == m.productId && x.startedAt == m.startedAt))
+                .Select(m => new PendingPurchase { productId = m.productId, startedAt = m.startedAt, settled = m.settled }).ToList();
+            foreach (var y in here) Settle(waiting, y);
+            foreach (var x in missing)
+            {
+                bool before = State.transactions.Contains(x.transactionId) && !State.paid.Any(x.SameId); // delivered here by an older version
+                var p = Catalog.Product(x.productId);
+                if (p == null || before) continue;
+                Apply(PaidGrant(p));
+                State.paid.Add(x);
+                Settle(State.pendingPurchases, x);
+            }
+            State.pendingPurchases.AddRange(waiting);
+            State.pendingPurchases.RemoveAll(m => State.paid.Any(x => x.Began(m.productId, m.startedAt))); // delivered on one of the two
+            State.transactions.AddRange(old.transactions.Except(State.transactions).ToList());
+            RestoreNonConsumables(old.ownedProducts);
         }
 
         /// <summary>Re-grants non-consumables reported by the store's restore flow.</summary>

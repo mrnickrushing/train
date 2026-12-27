@@ -215,7 +215,8 @@ locomotives, wagons and people stay on URP Lit. Music: `Resources/Audio/music_ch
 while `AwaitingServerTime`); the daily and weekly jobs and chests pay at midnight and Monday (`SettleBoards`); each tells the player through
 `_news` at the first tick. The order and truck boards refill one per interval that passed, also while away. A clock that steps back is
 handled in `RepairClock`: **any new saved time (`...At`, `...Until`, `expiresAt`) must be added there**, or it stands still or lasts for weeks.
-A new-territory charter keeps the story, springs, hired crew, fuel and everything bought. Purchase markers use `StoryNow`.
+**Payday** goes by `StoryNow` (`PayDay`); days claimed ahead while offline are waited out (`SettlePaydays`). A railroad taken from the cloud
+brings what was paid for on the replaced one (`CarryPurchases`, `State.paid`). A new-territory charter keeps the story, springs, hired crew, fuel and everything bought. Purchase markers use `StoryNow`.
 
 ## Story seasons (always on)
 

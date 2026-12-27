@@ -116,13 +116,14 @@ namespace Ironhorse.Game
         Site Lodge()
         {
             var s = new Site { Id = "lodge", Focus = new Vector3(LodgeX, 6, LodgeZ - 2), Distance = 80 };
-            float floor = 0;
-            for (float x = -10; x <= 10; x += 5) for (float z = -5; z <= 5; z += 5) floor = Mathf.Max(floor, GY(LodgeX + x, LodgeZ + z));
+            float floor = 0, low = 99;
+            for (float x = -10; x <= 10; x += 5) for (float z = -5; z <= 5; z += 5) { float g = GY(LodgeX + x, LodgeZ + z); floor = Mathf.Max(floor, g); low = Mathf.Min(low, g); }
             floor += 0.6f;
+            float deep = Mathf.Max(3.2f, floor - low + 0.6f);
             var c = new Vector3(LodgeX, floor, LodgeZ);
             Color logs = Palette.Hex(0x7A5034), logsDark = Palette.Hex(0x5A3A24), roof = Palette.RoofGreen, trim = Palette.Cream;
 
-            s.Pieces.Add(new Piece(new Vector3(LodgeX, floor - 2, LodgeZ), mb => { mb.Matte(); mb.Surf = SurfaceKind.Stone; mb.Box(new Vector3(LodgeX, floor - 1.4f, LodgeZ), new Vector3(22, 2.8f, 11), Palette.StoneDark, Palette.Stone); mb.Surf = SurfaceKind.Auto; }));
+            s.Pieces.Add(new Piece(new Vector3(LodgeX, floor - 2, LodgeZ), mb => { mb.Matte(); mb.Surf = SurfaceKind.Stone; mb.Box(new Vector3(LodgeX, floor - deep / 2, LodgeZ), new Vector3(22, deep, 11), Palette.StoneDark, Palette.Stone); mb.Surf = SurfaceKind.Auto; }));
             // Log walls, two storeys, then the big roof with dormers.
             s.Pieces.Add(new Piece(c, mb =>
             {

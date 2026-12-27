@@ -167,6 +167,125 @@ namespace Ironhorse.Tests
         }
 
         [Test]
+        public void Payday_ClaimedAheadOffline_IsWaitedOut()
+        {
+            _s.ServerTime(_clock.Now);
+            Assert.IsTrue(_s.ClaimPayday().Ok);
+            for (int i = 0; i < 4; i++) { _clock.Advance(86400); Assert.IsTrue(_s.ClaimPayday().Ok); } // no server to ask
+            _clock.Advance(-4 * 86400);
+            _s.Tick();
+            _s.ServerTime(_clock.Now);
+            for (int day = 0; day < 4; day++) { Assert.IsFalse(_s.CanClaimPayday, "day " + day); _clock.Advance(86400); _s.ServerTime(_clock.Now); }
+            _clock.Advance(86400);
+            Assert.IsTrue(_s.CanClaimPayday, "waited out, not locked for good");
+        }
+
+        [Test]
+        public void Payday_HonestDaysOffline_AreAllPaid()
+        {
+            _s.ServerTime(_clock.Now);
+            for (int i = 0; i < 5; i++) { Assert.IsTrue(_s.ClaimPayday().Ok); _clock.Advance(86400); }
+            _s.ServerTime(_clock.Now);
+            Assert.IsTrue(_s.CanClaimPayday);
+            Assert.AreEqual(5, _s.PaydayStreak);
+        }
+
+        [Test]
+        public void Payday_WithTheServersTime_IgnoresThePhonesClock()
+        {
+            _s.ServerTime(_clock.Now);
+            Assert.IsTrue(_s.ClaimPayday().Ok);
+            double real = _clock.Now;
+            _clock.Advance(3 * 86400);
+            _s.ServerTime(real + 60);
+            Assert.IsFalse(_s.CanClaimPayday);
+        }
+
+        [Test]
+        public void CloudRailroad_BringsWhatWasPaidForHere_Once()
+        {
+            var cloud = GameSession.NewGame(_clock.Now, 9);
+            Assert.IsTrue(_s.GrantPurchase("ironhorse.nuggets_550", "tx-1").Ok);
+            var there = new GameSession(cloud, _clock);
+            int had = there.Nuggets;
+            there.CarryPurchases(_s.State);
+            Assert.AreEqual(had + 550, there.Nuggets);
+            there.CarryPurchases(_s.State);
+            Assert.AreEqual(had + 550, there.Nuggets, "the same payment isn't paid twice");
+            Assert.IsFalse(there.GrantPurchase("ironhorse.nuggets_550", "tx-1").Ok);
+        }
+
+        [Test]
+        public void CloudRailroad_KnowsOnePaymentByEitherName_AndTwoPaymentsApart()
+        {
+            var m = _s.BeginPurchase("ironhorse.nuggets_550");
+            var cloud = GameSession.NewGame(_clock.Now, 9);
+            cloud.pendingPurchases.Add(new PendingPurchase { productId = m.productId, startedAt = m.startedAt }); // both copies wait for the same payment
+            var there = new GameSession(cloud, _clock);
+            int had = there.Nuggets;
+            Assert.IsTrue(_s.GrantPurchase("ironhorse.nuggets_550", "store-1", m).Ok);
+            Assert.IsTrue(_s.GrantPurchase("ironhorse.nuggets_550", "store-2").Ok); // a second one, at the same moment
+            _clock.Advance(3600);
+            Assert.AreEqual(1, there.ReconcilePurchases(new[] { new StoreReceipt("ironhorse.nuggets_550", "rc-1", m.startedAt + 5) }).Count);
+            there.CarryPurchases(_s.State);
+            Assert.AreEqual(had + 2 * 550, there.Nuggets);
+            Assert.IsFalse(there.HasPendingPurchases);
+        }
+
+        [Test]
+        public void CloudRailroad_WithOneOfTwoPaymentsUnderTheOthersMarker_GetsBoth()
+        {
+            const string pack = "ironhorse.nuggets_550";
+            var a = _s.BeginPurchase(pack);
+            var cloud = GameSession.NewGame(_clock.Now, 9);
+            cloud.pendingPurchases.Add(new PendingPurchase { productId = pack, startedAt = a.startedAt });
+            var there = new GameSession(cloud, _clock);
+            int had = there.Nuggets;
+            _clock.Advance(600);
+            var b = _s.BeginPurchase(pack);
+            var paid = new[] { new StoreReceipt(pack, "rc-a", a.startedAt + 5), new StoreReceipt(pack, "rc-b", b.startedAt + 5) };
+            Assert.AreEqual(2, _s.ReconcilePurchases(paid).Count);
+            Assert.AreEqual(1, there.ReconcilePurchases(paid).Count); // takes the newest payment for its only marker
+            for (int again = 0; again < 2; again++) { there.CarryPurchases(_s.State); Assert.AreEqual(had + 2 * 550, there.Nuggets); }
+        }
+
+        [Test]
+        public void CloudRailroad_PaymentsUnderSwappedMarkers_AreNotPaidAThirdTime()
+        {
+            const string pack = "ironhorse.nuggets_550";
+            PaidItem P(string id, double at) { return new PaidItem { productId = pack, transactionId = id, startedAt = at }; }
+            var old = GameSession.NewGame(_clock.Now, 9);
+            old.paid.Add(P("b", 100)); old.paid.Add(P("b", 700));
+            _s.State.paid.Add(P("a", 100)); _s.State.paid.Add(P("b", 700));
+            int had = _s.Nuggets;
+            _s.CarryPurchases(old);
+            Assert.AreEqual(had, _s.Nuggets);
+            Assert.AreEqual(2, _s.State.paid.Count);
+        }
+
+        [Test]
+        public void CloudRailroad_WithAnEarlierTryStillWaiting_DoesNotGetACarriedPackAgain()
+        {
+            const string pack = "ironhorse.nuggets_550";
+            var a = _s.BeginPurchase(pack);
+            var cloud = GameSession.NewGame(_clock.Now, 9);
+            cloud.pendingPurchases.Add(new PendingPurchase { productId = pack, startedAt = a.startedAt });
+            var there = new GameSession(cloud, _clock);
+            int had = there.Nuggets;
+            _clock.Advance(600);
+            var b = _s.BeginPurchase(pack);
+            Assert.IsTrue(_s.GrantPurchase(pack, "store-b", b).Ok);
+            there.CarryPurchases(_s.State);
+            Assert.AreEqual(had + 550, there.Nuggets);
+            // RevenueCat names the same payment differently; the earlier try was never charged.
+            there.ReconcilePurchases(new[] { new StoreReceipt(pack, "rc-b", b.startedAt + 5) });
+            Assert.AreEqual(had + 550, there.Nuggets);
+            // It is approved after all: that one is owed.
+            there.ReconcilePurchases(new[] { new StoreReceipt(pack, "rc-b", b.startedAt + 5), new StoreReceipt(pack, "rc-a", b.startedAt + 90) });
+            Assert.AreEqual(had + 2 * 550, there.Nuggets);
+        }
+
+        [Test]
         public void Purchase_OnAPhoneWithItsClockAhead_AndNoServer_IsStillDelivered()
         {
             _clock.Advance(480);

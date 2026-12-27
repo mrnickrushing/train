@@ -233,9 +233,11 @@ namespace Ironhorse.Game
                 Stack(panel.gameObject, 18, new RectOffset(30, 30, 30, 30), TextAnchor.MiddleCenter);
                 T(panel.transform, play ? "A saved railroad is in your Google Play Games" : "A newer railroad is in your iCloud", 52, Color.white, TextAnchor.MiddleCenter, true);
                 double ago = Math.Max(0, GameRoot.Instance.Clock.Now - crate.savedAt);
+                var there = Strongbox.Open(crate);
+                string Purse(GameState s) { return s.trains.Count + " train" + (s.trains.Count == 1 ? "" : "s") + ", " + Fmt.Num(s.coins) + " coins and " + Fmt.Num(s.nuggets) + " nuggets"; }
                 T(panel.transform, (string.IsNullOrEmpty(crate.townName) ? "A railroad" : crate.townName) + (play ? " in your Google account: level " : " from another device: level ") + crate.level + ", "
-                    + crate.trains + " train" + (crate.trains == 1 ? "" : "s") + ", saved " + (ago < 60 ? "just now" : Fmt.Time(ago) + " ago") + ".\nThis one is level " + S.State.level + " with "
-                    + S.State.trains.Count + " train" + (S.State.trains.Count == 1 ? "" : "s") + ". The one you don't pick is replaced.", 32, Color.white, TextAnchor.MiddleCenter, false, UIKit.Heading);
+                    + (there != null ? Purse(there) : crate.trains + " trains") + ", saved " + (ago < 60 ? "just now" : Fmt.Time(ago) + " ago") + ".\nThis one: level " + S.State.level + ", "
+                    + Purse(S.State) + ".\nThe one you don't pick is replaced." + (S.State.paid.Count > 0 ? " Packs bought here since version 2.0 come along." : ""), 32, Color.white, TextAnchor.MiddleCenter, false, UIKit.Heading);
                 Flex(panel.transform);
                 var row = HBox(panel.transform, 24, 0, TextAnchor.MiddleCenter, -1, 100);
                 Big(row.transform, "Keep this one", UIKit.WoodLight, () =>
