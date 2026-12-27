@@ -70,10 +70,10 @@ MonoBehaviour:
     AfterOpaque: 0
     Source: 1
     NormalSamples: 1
-    Intensity: 3
+    Intensity: 1.6
     DirectLightingStrength: 0.25
-    Radius: 0.035
+    Radius: 0.7
     Samples: 1
     BlurQuality: 0
-    Falloff: 100
+    Falloff: 260
     SampleCount: -1

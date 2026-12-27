@@ -1,0 +1,298 @@
+using System.Linq;
+using Ironhorse.Core;
+using NUnit.Framework;
+
+namespace Ironhorse.Tests
+{
+    public class StoryTests
+    {
+        const double Day = 86400;
+        ManualClock _clock;
+        GameSession _s;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _clock = new ManualClock { Now = Stories.FirstDay * Day + 3600 };
+            _s = new GameSession(GameSession.NewGame(_clock.Now, 5), _clock);
+            _s.State.settings.tutorialDone = true;
+            _s.State.level = Stories.UnlockLevel;
+            _s.Tick();
+        }
+
+        StoryState St { get { return _s.State.story; } }
+
+        /// <summary>Hands over everything the open stages of a chapter need, straight from the warehouse.</summary>
+        void Finish(ChapterStory c)
+        {
+            var pr = _s.Progress(c.Def.Id);
+            while (!pr.done)
+            {
+                if (_s.MustChoose(c.Def, pr)) Assert.IsTrue(_s.ChooseStage(c.Def.Id, 1).Ok);
+                var st = _s.StageOf(c.Def, pr);
+                _s.State.inventory.Change(st.ResourceId, st.Amount);
+                Assert.IsTrue(_s.DeliverToProject(c.Def.Id).Ok);
+            }
+        }
+
+        [Test]
+        public void EverySeason_UsesFiveDifferentPlaces()
+        {
+            foreach (var season in Stories.Seasons)
+                Assert.AreEqual(Stories.SiteMeters.Length, season.Chapters.Select(c => c.Site).Distinct().Count(), season.Id);
+        }
+
+        [Test]
+        public void Content_IsComplete()
+        {
+            var ids = Stories.Seasons.SelectMany(s => s.Chapters).Select(c => c.Def.Id).ToList();
+            Assert.AreEqual(ids.Count, ids.Distinct().Count());
+            foreach (var s in Stories.Seasons)
+            {
+                Assert.AreEqual(5, s.Chapters.Length);
+                Assert.AreEqual(s.Id, GameDatabase.Resource(s.RawId).Season);
+                foreach (var c in s.Chapters)
+                {
+                    Assert.Greater(Haulage.Route(c.Def.Id).RoadMeters, 0);
+                    Assert.AreEqual(1, c.Def.Stages.Count(x => x.Alt != null), c.Def.Id);
+                    foreach (var st in c.Def.Stages)
+                        for (var x = st; x != null; x = x.Alt)
+                        {
+                            var r = GameDatabase.Resource(x.ResourceId);
+                            Assert.IsTrue(r.Season == null || r.Season == s.Id, c.Def.Id + " asks for another season's " + r.Name);
+                        }
+                }
+            }
+        }
+
+        [Test]
+        public void Chapters_OpenEveryThreeDays()
+        {
+            Assert.IsTrue(_s.StoryActive);
+            for (int i = 0; i < 5; i++)
+            {
+                Assert.AreEqual(i + 1, _s.OpenChapters.Count());
+                Assert.AreEqual(i < 4, _s.NextStoryChapter != null);
+                _clock.Now += Stories.ChapterDays * Day;
+                if (i < 4) _s.Tick();
+            }
+        }
+
+        [Test]
+        public void EverySeason_CanBeFinished_AndTheNextBringsNewGoods()
+        {
+            for (int run = 0; run < Stories.Seasons.Count + 1; run++)
+            {
+                var season = _s.StorySeason;
+                Assert.AreSame(Stories.Seasons[run % Stories.Seasons.Count], season);
+                _clock.Now += 12 * Day;
+                _s.Tick();
+                foreach (var c in season.Chapters) Finish(c);
+                Assert.IsNull(_s.CurrentStoryChapter);
+                Assert.Greater(St.renown, 1000);
+                _s.State.inventory.Change(season.RawId, 40);
+                int coins = _s.Coins;
+                _clock.Now += 2 * Day;
+                _s.Tick();
+                Assert.AreEqual(run + 1, St.run);
+                Assert.AreEqual(0, _s.Amount(season.RawId), "last season's goods are sold");
+                Assert.Greater(_s.Coins, coins);
+                Assert.AreEqual(0, St.renown);
+                Assert.IsNotEmpty(St.report);
+                Assert.IsTrue(St.chapters.All(p => !p.done));
+            }
+        }
+
+        [Test]
+        public void Leftovers_SellForACappedSum()
+        {
+            _s.State.inventory.Change("ev_brine", 100000);
+            int coins = _s.Coins;
+            _clock.Now += 14 * Day;
+            _s.Tick();
+            Assert.LessOrEqual(_s.Coins - coins, Stories.MaxLeftoverCoins);
+        }
+
+        [Test]
+        public void Rollover_PaysUnclaimedTiersOnce()
+        {
+            St.renown = Stories.RenownPerTier * 5;
+            Assert.AreEqual(5, _s.StoryClaimable);
+            Assert.IsTrue(_s.ClaimStory(1, false).Ok);
+            Assert.IsFalse(_s.ClaimStory(1, false).Ok);
+            Assert.IsFalse(_s.ClaimStory(1, true).Ok);
+            int medals = St.medals;
+            _clock.Now += 14 * Day;
+            _s.Tick();
+            Assert.Greater(St.medals, medals);
+            Assert.AreEqual(0, _s.StoryClaimable);
+            string report = St.report;
+            _s.Tick();
+            Assert.AreEqual(report, St.report);
+        }
+
+        [Test]
+        public void ClockSetForwardAndBack_DoesNotSkipOrRepeatASeason()
+        {
+            Finish(_s.StorySeason.Chapters[0]);
+            _clock.Now += 14 * Day;
+            _s.Tick();
+            Assert.AreEqual(1, St.run);
+            _clock.Now -= Day; // a flight west over the last midnight
+            _s.Tick();
+            Assert.AreEqual(1, St.run);
+            Assert.AreEqual(0, St.renown);
+        }
+
+        [Test]
+        public void ClockFarBack_PaysWhatWasEarned_BeforeStartingOver()
+        {
+            _clock.Now += 28 * Day;
+            _s.Tick();
+            Finish(_s.StorySeason.Chapters[0]);
+            int medals = St.medals;
+            _clock.Now -= 28 * Day;
+            _s.Tick();
+            Assert.AreEqual(0, St.run);
+            Assert.Greater(St.medals, medals);
+            StringAssert.StartsWith("Season over", St.report);
+        }
+
+        [Test]
+        public void Trains_BringRawMaterial_WithTheirLoad()
+        {
+            var t = _s.State.trains[0];
+            Assert.IsTrue(_s.Dispatch(t.uid, "pinecrest").Ok);
+            Assert.GreaterOrEqual(t.storyRaw, Stories.RawMin);
+            int raw = t.storyRaw;
+            _clock.Now += Day / 2;
+            _s.Tick();
+            Assert.IsTrue(_s.Unload(t.uid).Ok);
+            Assert.AreEqual(raw, _s.Amount(_s.StorySeason.RawId));
+            Assert.AreEqual(0, t.storyRaw);
+        }
+
+        [Test]
+        public void Works_QueuesWearsAndMends()
+        {
+            var p = _s.StorySeason.Products[0];
+            foreach (var i in p.Recipe.Inputs) _s.State.inventory.Change(i.id, i.amount * 50);
+            int before = _s.Amount(p.Id);
+            for (int i = 0; i < _s.WorksSlots; i++) Assert.IsTrue(_s.ProduceStory(p.Id).Ok);
+            Assert.IsFalse(_s.ProduceStory(p.Id).Ok, "every slot is busy");
+            Assert.AreEqual(_s.WorksSlots * _s.WorksSeconds(p), St.jobs.Last().endsAt - _clock.Now, 0.01);
+            _clock.Now += _s.WorksSeconds(p) + 1;
+            Assert.AreEqual(1, _s.WorksReady);
+            Assert.IsTrue(_s.CollectWorks().Ok);
+            Assert.AreEqual(before + p.Recipe.Output.amount, _s.Amount(p.Id));
+            Assert.IsFalse(_s.ProduceStory(_s.StorySeason.Products[2].Id).Ok, "needs a higher works level");
+
+            St.jobs.Clear();
+            while (_s.WorksUsesLeft > 0) { Assert.IsTrue(_s.ProduceStory(p.Id).Ok); St.jobs.Clear(); }
+            Assert.IsFalse(_s.ProduceStory(p.Id).Ok);
+            _clock.Now += Stories.UseMendSeconds + 1;
+            Assert.AreEqual(1, _s.WorksUsesLeft);
+            _s.State.wrenches = 1;
+            Assert.IsTrue(_s.RepairWorks().Ok);
+            Assert.AreEqual(_s.WorksUses, _s.WorksUsesLeft);
+        }
+
+        [Test]
+        public void Choice_ComesBeforeTheLoad_AndPaysItsOwnThanks()
+        {
+            var c = _s.StorySeason.Chapters[0];
+            var pr = _s.Progress(c.Def.Id);
+            pr.stage = 2;
+            var wagon = _s.State.haulers[0];
+            _s.State.inventory.Change("coal", 100);
+            Assert.IsFalse(_s.SendHauler(wagon.uid, c.Def.Id).Ok);
+            Assert.IsTrue(_s.ChooseStage(c.Def.Id, 2).Ok);
+            Assert.IsFalse(_s.ChooseStage(c.Def.Id, 1).Ok, "no going back");
+            Assert.AreEqual("coal", _s.StageOf(c.Def, pr).ResourceId);
+            int wrenches = _s.Wrenches;
+            Assert.IsTrue(_s.SendHauler(wagon.uid, c.Def.Id).Ok);
+            Assert.AreEqual(20, _s.InFlight(c.Def.Id));
+            _clock.Now = wagon.arrivesAt + 1;
+            _s.Tick();
+            Assert.AreEqual(20, pr.delivered);
+            _s.DeliverToProject(c.Def.Id);
+            Assert.AreEqual(3, pr.stage);
+            Assert.AreEqual(0, pr.pick);
+            Assert.AreEqual(wrenches + 1, _s.Wrenches);
+        }
+
+        [Test]
+        public void LoadOnTheRoad_CountsWhenTheSeasonEnds()
+        {
+            var c = _s.StorySeason.Chapters[0];
+            _s.State.inventory.Change(c.Def.Stages[0].ResourceId, 20);
+            Assert.IsTrue(_s.SendHauler(_s.State.haulers[0].uid, c.Def.Id).Ok);
+            _clock.Now += 14 * Day; // closed the game before it arrived
+            _s.Tick();
+            Assert.IsTrue(_s.State.haulers[0].IsIdle);
+            StringAssert.Contains("Finished", St.report);
+        }
+
+        [Test]
+        public void Ranking_StartsAgainEveryThreeDays_AndPaysOnce()
+        {
+            St.roundRenown = St.renown = 5000;
+            Assert.AreEqual(1, _s.StoryPlaceNow);
+            int nuggets = _s.Nuggets;
+            _clock.Now += 3 * Day;
+            _s.Tick();
+            Assert.AreEqual(1, St.round);
+            Assert.AreEqual(0, St.roundRenown);
+            Assert.AreEqual(5000, St.renown, "the pass keeps its renown");
+            Assert.AreEqual(nuggets + Stories.RankReward(1).Nuggets, _s.Nuggets);
+            StringAssert.Contains("Finished 1st", St.report);
+            _clock.Now -= 3 * Day; // back and forth pays nothing more
+            _s.Tick();
+            _clock.Now += 3 * Day;
+            _s.Tick();
+            Assert.AreEqual(nuggets + Stories.RankReward(1).Nuggets, _s.Nuggets);
+            Assert.LessOrEqual(_s.StoryRoundEndsIn, 3 * Day);
+            _clock.Now += 9 * Day;
+            _s.Tick();
+            Assert.AreEqual(Stories.Rounds - 1, St.round);
+            Assert.AreEqual(_s.StoryEndsIn, _s.StoryRoundEndsIn, 1, "the last round ends with the season");
+            for (int r = 1; r < Stories.Rounds; r++)
+                Assert.AreNotEqual(Leader(r - 1), Leader(r), "another line leads each round");
+        }
+
+        static int Leader(int round) { return Enumerable.Range(0, Stories.Rivals.Length).OrderByDescending(i => Stories.RivalFinal(i, round)).First(); }
+
+        [Test]
+        public void Shop_HasStock_AndRegularOrdersNeverAskForSeasonGoods()
+        {
+            St.medals = 1000;
+            var item = Stories.Shop.First(i => i.Id == "raw");
+            for (int i = 0; i < item.Stock; i++) Assert.IsTrue(_s.BuyStoryItem("raw").Ok);
+            Assert.IsFalse(_s.BuyStoryItem("raw").Ok);
+            Assert.AreEqual(0, _s.WarehouseUsed - _s.State.inventory.Where(r => !GameDatabase.Resource(r.id).IsPart).Sum(r => r.amount));
+            Assert.IsTrue(_s.ObtainableResources().All(id => GameDatabase.Resource(id).Season == null));
+        }
+
+        [Test]
+        public void LateJoiner_GetsRawMaterialToCatchUp()
+        {
+            Assert.AreEqual(0, _s.Amount("ev_salt"), "day one needs none");
+            var clock = new ManualClock { Now = _clock.Now + 5 * Day };
+            var s = new GameSession(GameSession.NewGame(clock.Now, 9), clock);
+            s.State.settings.tutorialDone = true;
+            s.State.level = Stories.UnlockLevel;
+            s.Tick();
+            Assert.AreEqual(5 * Stories.LateRawPerDay, s.Amount("ev_salt"));
+        }
+
+        [Test]
+        public void OldSave_WithoutAStory_JoinsTheSeason()
+        {
+            _s.State.story = null;
+            var s = new GameSession(_s.State, _clock);
+            s.Tick();
+            Assert.IsTrue(s.StoryActive);
+            Assert.AreEqual(5, s.State.story.chapters.Count);
+        }
+    }
+}

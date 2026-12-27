@@ -113,6 +113,7 @@ namespace Ironhorse.Game
             _shopBadge.transform.parent.gameObject.SetActive(deal);
             _shopTimer.text = !S.StarterAvailable && weekly != null ? Fmt.Time(S.WeekEndsIn) : "SHOP";
             RefreshChristmasHud();
+            RefreshStoryHud();
         }
 
         // ================================================================ Shop
@@ -410,6 +411,7 @@ namespace Ironhorse.Game
                 foreach (var r in g.Resources) { var id = r.id; GrantTile(row.transform, t => UIKit.ResIcon(t, id, ic), r.amount.ToString(), size); }
             if (g.Wrenches > 0) GrantTile(row.transform, t => UIKit.Icon(t, "tools", ic), g.Wrenches.ToString(), size);
             if (g.Canes > 0) GrantTile(row.transform, t => UIKit.Icon(t, "candy_cane", ic), g.Canes.ToString(), size);
+            if (g.Medals > 0) GrantTile(row.transform, t => UIKit.Icon(t, "medallion", ic), g.Medals.ToString(), size);
             if (g.BlueprintLoco != null && g.Blueprints > 0)
             {
                 var d = GameDatabase.Locomotive(g.BlueprintLoco);
@@ -520,6 +522,7 @@ namespace Ironhorse.Game
                 case AdReward.Nuggets: Ico("shop_nuggets_1", 210)(art.transform); break;
                 case AdReward.Fuel: Ico("shop_fuel", 210)(art.transform); break;
                 case AdReward.Wrench: Ico("tools", 190)(art.transform); break;
+                case AdReward.Story: Ico("medallion", 200)(art.transform); break;
                 case AdReward.Advent: Ico("advent", 200)(art.transform); break;
                 default: Ico("nav_trains", 190)(art.transform); break;
             }

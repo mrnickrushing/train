@@ -38,6 +38,23 @@ namespace Ironhorse.Core
             Part("bearings", "Bearings",        0xC0C6CC, "Be"),
             Part("rods",     "Drive Rods",      0x5B6470, "Ro"),
             Part("gauges",   "Pressure Gauges", 0xD4A64A, "Ga"),
+            // Story seasons (Stories.cs): one raw material and three products each.
+            Ev("whiteout", "ev_salt", "Rock Salt", 3, 0xE9E2E4, made: false),
+            Ev("whiteout", "ev_grit", "Grit Sacks", 8, 0xA08A6A),
+            Ev("whiteout", "ev_rations", "Relief Crates", 14, 0xB5803F),
+            Ev("whiteout", "ev_brine", "Brine Barrels", 26, 0x6FA5C4),
+            Ev("expo", "ev_canvas", "Striped Canvas", 3, 0xC8402E, made: false),
+            Ev("expo", "ev_tents", "Show Tents", 8, 0xD9574A),
+            Ev("expo", "ev_stalls", "Fair Stalls", 14, 0xD9A24A),
+            Ev("expo", "ev_balloons", "Balloons", 26, 0xC23B2E),
+            Ev("highwater", "ev_clay", "River Clay", 3, 0x8A5238, made: false),
+            Ev("highwater", "ev_bricks", "Levee Bricks", 8, 0xA8452F),
+            Ev("highwater", "ev_skiffs", "Rescue Skiffs", 14, 0x9A6B3C),
+            Ev("highwater", "ev_crocks", "Supper Crocks", 26, 0x7A4E2C),
+            Ev("bonerush", "ev_plaster", "Plaster", 3, 0xEFEAE0, made: false),
+            Ev("bonerush", "ev_jackets", "Field Jackets", 8, 0xD9CDB4),
+            Ev("bonerush", "ev_casts", "Plaster Casts", 14, 0xE6E0D2),
+            Ev("bonerush", "ev_fossils", "Fossil Crates", 26, 0xB08A52),
         };
 
         public static readonly List<LocomotiveDef> Locomotives = new List<LocomotiveDef>
@@ -181,6 +198,9 @@ namespace Ironhorse.Core
 
         static ResourceDef Part(string id, string name, uint rgb, string glyph)
         { return new ResourceDef { Id = id, Name = name, Cargo = CargoClass.Box, Value = 25, Manufactured = true, IsPart = true, ColorRgb = rgb, Glyph = glyph }; }
+
+        static ResourceDef Ev(string season, string id, string name, int value, uint rgb, bool made = true)
+        { return new ResourceDef { Id = id, Name = name, Cargo = CargoClass.Box, Value = value, Manufactured = made, IsPart = true, Season = season, ColorRgb = rgb, Glyph = name.Substring(0, 2) }; }
 
         static WagonDef W(string id, string name, CargoClass c, int cap, int lvl, int price, uint rgb)
         { return new WagonDef { Id = id, Name = name, Cargo = c, Capacity = cap, UnlockLevel = lvl, PriceCoins = price, ColorRgb = rgb }; }

@@ -25,13 +25,18 @@ namespace Ironhorse.Game
             { "winery", "Valley Winery" }, { "mission", "Old Mission" }, { "opera", "Opera House" }, { "capitol", "The Capitol" },
         };
 
-        static string ShortName(ProjectDef d) { string n; return ShortNames.TryGetValue(d.Id, out n) ? n : d.Name; }
+        static string ShortName(ProjectDef d) { string n; // chapters go by their own names
+            return ShortNames.TryGetValue(d.Id, out n) ? n : d.Name; }
 
         // Where each character's face sits in their full-length art: centre x, centre y from the top, square size (of height).
         static readonly Dictionary<string, Vector3> Faces = new Dictionary<string, Vector3>
         {
             { "foreman", new Vector3(0.59f, 0.13f, 0.25f) }, { "engineer", new Vector3(0.42f, 0.11f, 0.22f) },
             { "investor", new Vector3(0.37f, 0.13f, 0.24f) }, { "rival", new Vector3(0.59f, 0.11f, 0.22f) },
+            { "mags", new Vector3(0.52f, 0.08f, 0.17f) }, { "amos", new Vector3(0.57f, 0.085f, 0.18f) },
+            { "zora", new Vector3(0.38f, 0.085f, 0.19f) }, { "otto", new Vector3(0.52f, 0.075f, 0.17f) },
+            { "ines", new Vector3(0.45f, 0.08f, 0.17f) }, { "joss", new Vector3(0.52f, 0.075f, 0.17f) },
+            { "wren", new Vector3(0.40f, 0.085f, 0.19f) }, { "tobias", new Vector3(0.45f, 0.085f, 0.18f) },
         };
 
         static readonly Dictionary<string, Sprite> _faceCache = new Dictionary<string, Sprite>();
@@ -101,11 +106,11 @@ namespace Ironhorse.Game
             {
                 var cam = CameraRig.Instance.Cam;
                 bool nextLockedShown = false;
-                foreach (var def in DepthContent.Projects.OrderBy(d => d.UnlockLevel))
+                foreach (var def in S.OpenChapters.Select(c => c.Def).Concat(DepthContent.Projects.OrderBy(d => d.UnlockLevel)))
                 {
                     var pr = S.Progress(def.Id);
                     bool locked = !S.IsProjectUnlocked(def);
-                    if (pr.done) continue;
+                    if (pr.done && Stories.Chapter(def.Id) == null) continue; // a finished chapter keeps its pin for the season
                     if (def.Requires != null && !S.Progress(def.Requires).done) continue; // hidden under the cloud bank
                     if (locked) { if (nextLockedShown) continue; nextLockedShown = true; }
                     var at = sites.PinAt(def.Id);
@@ -138,6 +143,7 @@ namespace Ironhorse.Game
             if (locked) return "L" + S.Level;
             if (StoryDirector.Instance != null && StoryDirector.Instance.IsNew(def.Id)) return "NEW";
             var pr = S.Progress(def.Id);
+            if (pr.done) return "DONE";
             int need = S.StillToSend(def.Id);
             int moving = S.HaulersTo(def.Id).Length;
             return pr.stage + ":" + need + ":" + moving;
@@ -157,7 +163,8 @@ namespace Ironhorse.Game
 
             var face = FaceBadge(go.transform, route != null ? route.Character : "foreman", 132, locked);
             HudShadow(face);
-            bool isNew = !locked && StoryDirector.Instance != null && StoryDirector.Instance.IsNew(def.Id);
+            bool done = S.Progress(def.Id).done;
+            bool isNew = !locked && !done && StoryDirector.Instance != null && StoryDirector.Instance.IsNew(def.Id);
             if (isNew)
             {
                 // The storyline hasn't started: a NEW flag, and the pin bobs to draw the eye.
@@ -178,7 +185,12 @@ namespace Ironhorse.Game
             need.color = new Color(0.16f, 0.19f, 0.26f, 0.95f);
             Row(need.gameObject, 8, new RectOffset(12, 16, 2, 2), TextAnchor.MiddleCenter);
             need.gameObject.AddComponent<ContentSizeFitter>().horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
-            if (isNew)
+            if (done)
+            {
+                T(need.transform, "Finished", 26, BGood, TextAnchor.MiddleCenter, true).horizontalOverflow = HorizontalWrapMode.Overflow;
+                CheckBadge(need.transform, 34);
+            }
+            else if (isNew)
             {
                 T(need.transform, "Tap to hear the story", 26, BGold, TextAnchor.MiddleCenter, true).horizontalOverflow = HorizontalWrapMode.Overflow;
             }
@@ -190,7 +202,7 @@ namespace Ironhorse.Game
             else
             {
                 var pr = S.Progress(def.Id);
-                var stage = def.Stages[pr.stage];
+                var stage = S.StageOf(def, pr);
                 int toSend = S.StillToSend(def.Id);
                 var moving = S.HaulersTo(def.Id);
                 if (toSend <= 0 && moving.Length > 0)
@@ -215,8 +227,23 @@ namespace Ironhorse.Game
             string id = def.Id;
             var hit = go.AddComponent<Image>();
             hit.color = new Color(0, 0, 0, 0);
-            Clickable(go, () => { if (locked) Toast(def.Name + ": " + S.ProjectLockText(def) + ".", false); else OpenProjectSite(id); });
+            Clickable(go, () => { if (locked) Toast(def.Name + ": " + S.ProjectLockText(def) + ".", false); else if (done) { _ordersTab = "story"; OpenContracts(); } else OpenProjectSite(id); });
             return go;
+        }
+
+        /// <summary>The site's character stepping in from the right, once.</summary>
+        sealed class StepIn : MonoBehaviour
+        {
+            Vector2 _to; float _t; Graphic _i;
+            void Start() { _to = ((RectTransform)transform).anchoredPosition; _i = GetComponent<Graphic>(); Update(); }
+            void Update()
+            {
+                if (_t >= 1) return;
+                _t = Mathf.Min(1, _t + Time.unscaledDeltaTime / 0.3f);
+                float e = 1 - Mathf.Pow(1 - _t, 4);
+                ((RectTransform)transform).anchoredPosition = _to + new Vector2(140 * (1 - e), 0);
+                _i.color = new Color(1, 1, 1, e);
+            }
         }
 
         sealed class PinBob : MonoBehaviour
@@ -343,7 +370,7 @@ namespace Ironhorse.Game
             var row = HBox(card.transform, 24, 0, TextAnchor.MiddleCenter, -1, 230);
             var a = VBox(row.transform, 10, 0, TextAnchor.MiddleCenter, 380);
             T(a.transform, "Get more", 30, BLabel, TextAnchor.MiddleCenter, false, UIKit.Heading);
-            string where = src != null ? src.Name : maker != null ? maker.Name : "the territory";
+            string where = res.Season != null ? (res.Manufactured ? S.StorySeason.WorksName : "Any train trip") : src != null ? src.Name : maker != null ? maker.Name : "the territory";
             var place = Box(a.transform, BTile, 360, 110, "Where");
             Row(place.gameObject, 10, new RectOffset(14, 14, 0, 0), TextAnchor.MiddleCenter);
             UIKit.Icon(place.transform, "nav_territory", 54);
@@ -381,6 +408,7 @@ namespace Ironhorse.Game
                 StoryDirector.Instance.Open(projectId, () => OpenProjectSite(projectId));
                 return;
             }
+            if (S.Progress(projectId).done) return; // nothing left to deliver: the camera shows it
             _siteId = projectId;
             BuildSiteView();
         }
@@ -410,7 +438,9 @@ namespace Ironhorse.Game
         {
             var def = DepthContent.Project(_siteId);
             var pr = S.Progress(_siteId);
+            if (def == null || pr.done || !S.IsProjectUnlocked(def)) { CloseProjectSite(); return; } // finished, or its season ended
             float scroll = -1;
+            bool first = _site == null;
             if (_site != null)
             {
                 var old = _site.GetComponentInChildren<ScrollRect>();
@@ -430,6 +460,18 @@ namespace Ironhorse.Game
             UIKit.Stretch(safe);
             safe.AddComponent<SafeArea>();
 
+            // The character fills the right side, waist up, and stands behind the band and the hauler cards.
+            var tex = route != null ? Resources.Load<Texture2D>("UI/Story/char_" + route.Character) : null;
+            if (tex != null)
+            {
+                var who = UIKit.Node("Character", safe.transform).AddComponent<RawImage>();
+                who.texture = tex;
+                who.raycastTarget = false;
+                float h = NarrowSite ? 1300 : 1480, w = h * tex.width / tex.height;
+                UIKit.Place(who.gameObject, new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(NarrowSite ? -280 : -360, -120), new Vector2(w, h));
+                if (first) who.gameObject.AddComponent<StepIn>();
+            }
+
             // Bottom band behind the hauler cards.
             var band = UIKit.Node("Band", safe.transform).AddComponent<Image>();
             band.sprite = Fade(true);
@@ -437,23 +479,14 @@ namespace Ironhorse.Game
             band.raycastTarget = false;
             UIKit.Anchor(band.gameObject, new Vector2(0, 0), new Vector2(1, 0), new Vector2(-200, -200), new Vector2(200, 520));
 
-            // The character on the right.
-            var tex = route != null ? Resources.Load<Texture2D>("UI/Story/char_" + route.Character) : null;
-            if (tex != null)
+            if (route != null)
             {
-                var who = UIKit.Node("Character", safe.transform).AddComponent<Image>();
-                who.sprite = Sprite.Create(tex, new Rect(0, tex.height * 0.38f, tex.width, tex.height * 0.62f), new Vector2(0.5f, 0));
-                who.preserveAspect = true;
-                who.raycastTarget = false;
-                float h = 640;
-                UIKit.Place(who.gameObject, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-40, 330), new Vector2(h * tex.width / (tex.height * 0.62f), h));
-                who.gameObject.AddComponent<SlideIn>();
-                var tag = Box(safe.transform, BCardDeep, -1, 50, "Who");
-                tag.color = new Color(0.1f, 0.12f, 0.17f, 0.92f);
-                Row(tag.gameObject, 0, new RectOffset(18, 18, 0, 0), TextAnchor.MiddleCenter);
+                var tag = Box(safe.transform, BCardDeep, -1, 54, "Who");
+                tag.color = new Color(0.1f, 0.12f, 0.17f, 0.94f);
+                Row(tag.gameObject, 0, new RectOffset(20, 20, 0, 0), TextAnchor.MiddleCenter);
                 tag.gameObject.AddComponent<ContentSizeFitter>().horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
-                T(tag.transform, route.CharacterName, 30, BGold, TextAnchor.MiddleCenter, true).horizontalOverflow = HorizontalWrapMode.Overflow;
-                UIKit.Place(tag.gameObject, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-120, StripTop + 40), new Vector2(300, 50)); // just above the hauler strip and its filter tabs
+                T(tag.transform, route.CharacterName, 32, BGold, TextAnchor.MiddleCenter, true).horizontalOverflow = HorizontalWrapMode.Overflow;
+                UIKit.Place(tag.gameObject, new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(NarrowSite ? -280 : -360, StripTop + 26), new Vector2(300, 54)); // just above the hauler strip and its filter tabs
             }
 
             StageCard(safe.transform, def, pr);
@@ -478,9 +511,11 @@ namespace Ironhorse.Game
             Stack(card.gameObject, 12, new RectOffset(26, 26, 22, 22), TextAnchor.UpperLeft);
             T(card.transform, "Stage " + Mathf.Min(pr.stage + 1, def.Stages.Length) + " / " + def.Stages.Length, 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
             T1(card.transform, ShortName(def), 52, BGold, TextAnchor.MiddleLeft, true);
-            var stage = def.Stages[pr.stage];
+            var stage = S.StageOf(def, pr);
             var res = GameDatabase.Resource(stage.ResourceId);
             int inFlight = S.InFlight(def.Id), toSend = S.StillToSend(def.Id);
+
+            if (S.MustChoose(def, pr)) { ChoiceCard(card.transform, def, pr); return; }
 
             var goods = Box(card.transform, Palette.Hex(0xC9D3E3), -1, 190, "Goods");
             Row(goods.gameObject, 16, new RectOffset(14, 16, 14, 14), TextAnchor.MiddleLeft);
@@ -525,10 +560,31 @@ namespace Ironhorse.Game
             }
 
             T(card.transform, "Rewards", 30, BGold, TextAnchor.MiddleLeft, false, UIKit.Heading);
-            var rw = HBox(card.transform, 14, 0, TextAnchor.MiddleLeft, -1, 72);
-            if (stage.Xp > 0) Pill(rw.transform, t => UIDeco.XpIcon(t, 50), stage.Xp.ToString(), 32, null, BTile);
-            if (stage.Coins > 0) Pill(rw.transform, t => UIKit.CoinIcon(t, 50), Fmt.Num(stage.Coins), 32, null, BTile);
-            if (pr.stage == def.Stages.Length - 1) Pill(rw.transform, null, def.PerkText, 26, BGood, BTile);
+            StageRewards(card.transform, stage);
+            if (pr.stage == def.Stages.Length - 1 && !string.IsNullOrEmpty(def.PerkText)) T1(card.transform, def.PerkText, 28, BGood, TextAnchor.MiddleLeft, false, UIKit.Heading);
+        }
+
+        /// <summary>A stage with two needs: pick which one to meet, seeing what each asks and pays on top.</summary>
+        void ChoiceCard(Transform p, ProjectDef def, ProjectProgress pr)
+        {
+            UIKit.Size(T(p, "Two needs, one load. Your choice stands.", 30, Color.white, TextAnchor.MiddleLeft, false, UIKit.Heading).gameObject, -1, 40);
+            var first = def.Stages[pr.stage];
+            string id = def.Id;
+            int n = 0;
+            foreach (var st in new[] { first, first.Alt })
+            {
+                int pick = ++n;
+                var b = Box(p, BTile, -1, 164, "Choice " + pick);
+                Row(b.gameObject, 14, new RectOffset(14, 14, 10, 10), TextAnchor.MiddleLeft);
+                var art = Box(b.transform, Color.white, 128, 128, "Art");
+                Row(art.gameObject, 0, new RectOffset(0, 0, 0, 0), TextAnchor.MiddleCenter);
+                UIKit.ResIcon(art.transform, st.ResourceId, 98);
+                var col = VBox(b.transform, 4, 0, TextAnchor.MiddleLeft, -1, -1, 1);
+                T1(col.transform, st.Label, 34, Color.white, TextAnchor.MiddleLeft, true);
+                T1(col.transform, st.Amount + " " + GameDatabase.Resource(st.ResourceId).Name, 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
+                if (st.Bonus != null) GrantPills(HBox(col.transform, 8, 0, TextAnchor.MiddleLeft, -1, 48).transform, st.Bonus, 0);
+                Big(b.transform, "Pick", UIKit.Green, () => Result(S.ChooseStage(id, pick), Sfx.Bell), 130, 84, true, 38);
+            }
         }
 
         /// <summary>4:3 screens (iPad): the site's info row splits into two rows, so the hauler strip is taller.</summary>
@@ -544,7 +600,7 @@ namespace Ironhorse.Game
             Stack(area, 12, new RectOffset(0, 0, 0, 0), TextAnchor.UpperLeft);
 
             // Info strip: what to do next.
-            var stage = def.Stages[pr.stage];
+            var stage = S.StageOf(def, pr);
             var res = GameDatabase.Resource(stage.ResourceId);
             int toSend = S.StillToSend(def.Id);
             var info = HBox(area.transform, 12, 0, TextAnchor.MiddleLeft, -1, 64);
@@ -555,11 +611,12 @@ namespace Ironhorse.Game
             var ib = Box(chip.transform, BBlue, 44, 44, "i");
             Row(ib.gameObject, 0, new RectOffset(0, 0, 0, 0), TextAnchor.MiddleCenter);
             T(ib.transform, "i", 32, Color.white, TextAnchor.MiddleCenter, true);
-            string msg = toSend <= 0 ? "The last batch is on its way."
+            string msg = S.MustChoose(def, pr) ? "Choose which need to meet first."
+                : toSend <= 0 ? "The last batch is on its way."
                 : S.Amount(stage.ResourceId) <= 0 ? "No " + res.Name + " in the warehouse yet."
                 : "Tap a hauler to deliver the " + res.Name + ".";
             T(chip.transform, msg, 32, Color.white, TextAnchor.MiddleLeft, false, UIKit.Heading).horizontalOverflow = HorizontalWrapMode.Overflow;
-            if (toSend > 0 && S.Amount(stage.ResourceId) <= 0)
+            if (toSend > 0 && S.Amount(stage.ResourceId) <= 0 && !S.MustChoose(def, pr))
             {
                 string rid = stage.ResourceId;
                 Big(info.transform, "Get " + res.Name, BBlue, () => GetMore(rid), 300, 60, true, 30);
@@ -571,7 +628,11 @@ namespace Ironhorse.Game
 
             // Filter by how they travel, like the depot.
             var tabs = HBox(info.transform, 8, 0, TextAnchor.MiddleRight, -1, 60, 1);
-            foreach (var f in new[] { ("all", "All"), ("road", "Road"), ("water", "River"), ("rail", "Rail") })
+            var ways = new List<(string, string)> { ("all", "All"), ("road", "Road") };
+            if (route != null && route.WaterMeters > 0) ways.Add(("water", "River"));
+            if (route != null && route.RailMeters > 0) ways.Add(("rail", "Rail"));
+            if (ways.All(w => w.Item1 != _siteFilter)) _siteFilter = "all";
+            if (ways.Count > 2) foreach (var f in ways)
             {
                 string key = f.Item1;
                 Big(tabs.transform, f.Item2, _siteFilter == key ? UIKit.Gold : UIKit.WoodLight, () => { _siteFilter = key; BuildSiteView(); }, 128, 56, true, 26);
@@ -662,6 +723,22 @@ namespace Ironhorse.Game
                 live(); _siteLive.Add(live);
                 int cost = S.HaulRushCost(h);
                 PriceBtn(foot, "Speed up", BBlue, tr => UIKit.NuggetIcon(tr, 40), cost.ToString(), () => Result(S.RushHauler(uid), Sfx.Deliver), 306, 70, S.Nuggets >= cost, 32);
+                return;
+            }
+
+            bool worn = S.TripsLeft(h) <= 0;
+            if (S.WearOn)
+            {
+                var dur = Pill(art, tr => UIKit.Icon(tr, "tools", 28), GameSession.Rating(S.WearOf(h)) + " / 100", 24, worn ? BBad : Color.white, new Color(0.1f, 0.12f, 0.17f, 0.9f));
+                Ignore(dur);
+                UIKit.Place(dur, new Vector2(0, 0), new Vector2(0, 0), new Vector2(8, 8), new Vector2(136, 40));
+            }
+            if (worn)
+            {
+                // Worn down: the same button the Depot gives, a wrench in hand or the way to one.
+                if (S.Wrenches > 0) Big(foot, "Tap to fix", UIKit.Gold, () => Result(S.RepairHauler(uid), Sfx.Build), 306, 70, true, 34);
+                else if (S.AdsLeft(AdReward.Wrench) > 0 && Ads.Current.Available) Big(foot, "Wrench: Ad", UIKit.Green, () => Ads.Watch(AdReward.Wrench, 0, r => AdDone(AdReward.Wrench, r)), 306, 70, true, 34);
+                else PriceBtn(foot, "Wrench", Premium, tr => UIKit.NuggetIcon(tr, 36), Balance.WrenchNuggets.ToString(), () => Result(S.BuyWrench(), Sfx.Coin), 306, 70, S.Nuggets >= Balance.WrenchNuggets, 32);
                 return;
             }
 

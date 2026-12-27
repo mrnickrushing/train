@@ -90,6 +90,8 @@ namespace Ironhorse.Game
             if (g.Coins > 0) Pill(p, t => UIKit.CoinIcon(t, 42), Fmt.Num(g.Coins), 30, null, BTile);
             if (g.Nuggets > 0) Pill(p, t => UIKit.NuggetIcon(t, 42), Fmt.Num(g.Nuggets), 30, null, BTile);
             if (g.Fuel > 0) Pill(p, Ico("fuel", 42), Fmt.Num(g.Fuel), 30, null, BTile);
+            if (g.Medals > 0) Pill(p, Ico("medallion", 42), Fmt.Num(g.Medals), 30, null, BTile);
+            if (g.Wrenches > 0) Pill(p, Ico("tools", 42), Fmt.Num(g.Wrenches), 30, null, BTile);
             foreach (var r in g.Resources) Pill(p, Ico(r.id, 42), Fmt.Num(r.amount), 30, null, BTile);
             if (g.Blueprints > 0 && g.BlueprintLoco != null)
             {

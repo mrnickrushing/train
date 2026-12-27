@@ -27,13 +27,16 @@ namespace Ironhorse.Game
         public static Vector3? SleighAt { get; private set; }
         public static ChristmasWorld Instance { get; private set; }
         float _twinkleAt;
-        bool _on;
+        bool _on, _snowOn;
         float _check;
         float _cover;
 
         void Awake() { Instance = this; }
 
-        void Start() { Apply(G.Session != null && G.Session.ChristmasSeason); _cover = _on ? 1 : 0; Shader.SetGlobalFloat("_SnowCover", _cover); }
+        /// <summary>Snow lies at Christmas and while the story season calls for it.</summary>
+        static bool WantSnow { get { var s = G.Session; return s != null && (s.ChristmasSeason || (s.StoryActive && s.StorySeason.Snow)); } }
+
+        void Start() { Apply(G.Session != null && G.Session.ChristmasSeason); Snowfall(WantSnow); _cover = _snowOn ? 1 : 0; Shader.SetGlobalFloat("_SnowCover", _cover); }
 
         void Update()
         {
@@ -43,9 +46,10 @@ namespace Ironhorse.Game
                 _check = 5;
                 bool want = G.Session != null && G.Session.ChristmasSeason;
                 if (want != _on) Apply(want);
+                if (WantSnow != _snowOn) Snowfall(!_snowOn);
             }
             // The snow settles (or melts) over a few seconds rather than popping.
-            float target = _on ? 1 : 0;
+            float target = _snowOn ? 1 : 0;
             if (!Mathf.Approximately(_cover, target))
             {
                 _cover = Mathf.MoveTowards(_cover, target, Time.unscaledDeltaTime * 0.25f);
@@ -235,18 +239,23 @@ namespace Ironhorse.Game
             return root;
         }
 
+        void Snowfall(bool on)
+        {
+            _snowOn = on;
+            if (on && _snow == null) _snow = MakeSnowfall();
+            if (on) _snow.Play();
+            else if (_snow != null) _snow.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+        }
+
         void Apply(bool on)
         {
             _on = on;
             if (on)
             {
-                if (_snow == null) _snow = MakeSnowfall();
                 if (_tree == null) _tree = MakeTree();
-                _snow.Play();
             }
             else
             {
-                if (_snow != null) _snow.Stop(true, ParticleSystemStopBehavior.StopEmitting);
                 if (_tree != null) { Destroy(_tree); _tree = null; }
                 if (_sleigh != null) { Destroy(_sleigh); _sleigh = null; _flyT = -1; SleighAt = null; }
                 foreach (var l in _eaveLights) if (l != null) Destroy(l);

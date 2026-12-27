@@ -117,7 +117,7 @@ namespace Ironhorse.Game
 
             if (!locked && !pr.done)
             {
-                var stage = def.Stages[pr.stage];
+                var stage = S.StageOf(def, pr);
                 var res = GameDatabase.Resource(stage.ResourceId);
                 int have = S.Amount(stage.ResourceId);
                 var row = HBox(card.transform, 12, 0, TextAnchor.MiddleLeft, -1, 76);
@@ -142,7 +142,7 @@ namespace Ironhorse.Game
 
             if (locked) { Big(card.transform, S.ProjectLockText(def), UIKit.Disabled, null, -1, 88, false, 34); return; }
             if (pr.done) { Big(card.transform, "Bonus active", UIKit.Disabled, null, -1, 88, false, 34); return; }
-            var st = def.Stages[pr.stage];
+            var st = S.StageOf(def, pr);
             string id = def.Id, rid = st.ResourceId;
             var btns = HBox(card.transform, 12, 0, TextAnchor.MiddleCenter, -1, 92);
             bool any = S.Amount(rid) > 0;

@@ -41,6 +41,12 @@ namespace Ironhorse.Game
             public string DoneModel;
             public Vector3 DoneAt;
             public float DoneYaw;
+            /// <summary>Models that stand on the site until it is finished (a mail coach stuck in a drift), under the extras.</summary>
+            public Action<Transform> Dress;
+            /// <summary>A story chapter's site (ProjectSites.Stories.cs).</summary>
+            public bool Story;
+            /// <summary>How many of the pieces stay standing round the finished art.</summary>
+            public int KeepPieces;
         }
 
         readonly List<Site> _sites = new List<Site>();
@@ -95,7 +101,7 @@ namespace Ironhorse.Game
             if (CampRect.Contains(new Vector2(x, z)) || WireCampRect.Contains(new Vector2(x, z))) return true;
             foreach (var r in MoreSiteRects) if (r.Contains(new Vector2(x, z))) return true;
             if (LighthouseRect.Contains(new Vector2(x, z)) || LodgeRect.Contains(new Vector2(x, z))) return true;
-            if (LandmarkBlocks(x, z)) return true;
+            if (LandmarkBlocks(x, z) || StoryBlocks(x, z)) return true;
             return false;
         }
 
@@ -125,6 +131,7 @@ namespace Ironhorse.Game
 
         void Start()
         {
+            SyncStorySites();
             foreach (var s in _sites) Refresh(s, false);
         }
 
@@ -134,6 +141,7 @@ namespace Ironhorse.Game
             _poll -= Time.unscaledDeltaTime;
             if (_poll > 0) return;
             _poll = 0.4f;
+            SyncStorySites();
             var ui = UIRoot.Instance;
             bool busy = ui == null || ui.WindowOpen || (Celebrations.Instance != null && Celebrations.Instance.Busy);
             foreach (var s in _sites)
@@ -211,6 +219,7 @@ namespace Ironhorse.Game
             var mb = new MeshBuilder();
             (want == 1 ? s.Stakes : s.Camp)(mb);
             s.Extras = mb.ToObject(s.Id + (want == 1 ? " (stakes)" : " (camp)"), transform);
+            s.Dress?.Invoke(s.Extras.transform);
         }
 
         IEnumerator Raise(Site s, int want)
@@ -259,7 +268,12 @@ namespace Ironhorse.Game
                 var art = ModelRegistry.Spawn(ModelRegistry.Buildings, s.DoneModel, transform);
                 art.transform.position = s.DoneAt;
                 art.transform.rotation = Quaternion.Euler(0, s.DoneYaw, 0) * art.transform.rotation; // keep the import's stand-up turn
-                return art;
+                if (s.KeepPieces == 0) return art;
+                var kept = new MeshBuilder();
+                for (int i = 0; i < s.KeepPieces; i++) s.Pieces[i].Build(kept);
+                var all = kept.ToObject(s.Id + " (built)", transform);
+                art.transform.SetParent(all.transform, true);
+                return all;
             }
             var mb = new MeshBuilder();
             for (int i = 0; i < count; i++) s.Pieces[i].Build(mb);

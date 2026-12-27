@@ -4,9 +4,11 @@ Decimating 1.5M triangles to a mobile budget warps the original UVs (sliver tria
 several texture islands -> wrong-colour patches and specks). This gives the low-poly mesh a fresh,
 clean UV layout and bakes base colour (and a tangent normal map) from the original onto it.
 
-  blender -b -P Tools/blender/rebake.py -- <in.glb> <game.fbx> <out_prefix> [--size 1024] [--normal]
+  blender -b -P Tools/blender/rebake.py -- <in.glb> <game.fbx> <out_prefix> [--size 1024] [--normal] [--mask | --mask-only]
 
 Writes <out_prefix>_albedo.png (and _normal.png), and re-exports <game.fbx> with the new UVs.
+--mask also bakes ambient occlusion and roughness from the original (_ao.png, _rough.png; ai_assets.py packs them into
+_mask.jpg). --mask-only bakes just those two onto the UVs the game mesh already has and leaves everything else alone.
 """
 import math
 import os
@@ -19,6 +21,8 @@ a = sys.argv[sys.argv.index("--") + 1:]
 glb, fbx, prefix = a[0], a[1], a[2]
 size = int(a[a.index("--size") + 1]) if "--size" in a else 1024
 want_normal = "--normal" in a
+mask_only = "--mask-only" in a
+want_mask = mask_only or "--mask" in a
 twin = "--twin" in a
 force_deg = int(a[a.index("--deg") + 1]) if "--deg" in a else None  # override the orientation search
 
@@ -76,6 +80,32 @@ if twin:
     lmn = Vector((min(w.x for w in front), min(w.y for w in front), min(w.z for w in front)))
     lmx = Vector((max(w.x for w in front), max(w.y for w in front), max(w.z for w in front)))
     low_pts = [q for q in low_pts if q.y > cy]
+
+
+def settle(T):
+    """A model edited since its bake (its ground pad cut off, say) no longer has its source's bounds: slides and scales
+    the source until the game mesh's points lie on it (nearest points, least squares). Returns the fit and its error."""
+    for step in range(40):
+        inv = T.inverted()
+        pairs = [(high_tree.find(inv @ q)[0], q) for q in low_pts[:400]]
+        gaps = sorted((T @ p - q).length for p, q in pairs)
+        cut = gaps[int(len(gaps) * 0.8)] + 1e-6  # points with no counterpart (a cut edge) don't pull
+        near = [(T @ p, q) for p, q in pairs if (T @ p - q).length <= cut]
+        cp = sum((p for p, _ in near), Vector()) / len(near)
+        cq = sum((q for _, q in near), Vector()) / len(near)
+        k = sum((q - cq).dot(p - cp) for p, q in near) / max(sum((p - cp).length_squared for p, _ in near), 1e-9)
+        T = Matrix.Translation(cq) @ Matrix.Scale(k, 4) @ Matrix.Translation(-cp) @ T
+    return T, sum(g * g for g in gaps[:int(len(gaps) * 0.8)])
+
+
+if mask_only:
+    from mathutils.kdtree import KDTree
+    pick = random.sample(range(len(high.data.vertices)), min(120000, len(high.data.vertices)))
+    high_tree = KDTree(len(pick))
+    for n, v in enumerate(pick):
+        high_tree.insert(high.data.vertices[v].co, n)
+    high_tree.balance()
+
 # Rotations, then the same four mirrored (a source that import_ai mirrored can't be matched by turning it).
 for deg in ((force_deg,) if force_deg is not None else (0, 90, 180, 270, 1000, 1090, 1180, 1270)):
     R = Matrix.Rotation(math.radians(deg % 1000), 4, "Z")
@@ -89,9 +119,12 @@ for deg in ((force_deg,) if force_deg is not None else (0, 90, 180, 270, 1000, 1
     T = Matrix.Translation(Vector(((lmn.x + lmx.x) / 2, (lmn.y + lmx.y) / 2, lmn.z))) @ Matrix.Scale(k, 4) @ Matrix.Translation(-Vector(((mn.x + mx.x) / 2, (mn.y + mx.y) / 2, mn.z))) @ R
     tp = [T @ p for p in hv[:800]]
     # mean distance from low samples to nearest transformed high sample (coarse)
-    err = 0
-    for q in low_pts[:200]:
-        err += min((q - p).length_squared for p in tp)
+    if mask_only:
+        T, err = settle(T)
+    else:
+        err = 0
+        for q in low_pts[:200]:
+            err += min((q - p).length_squared for p in tp)
     if best is None or err < best[0]:
         best = (err, T, deg)
 high.data.transform(best[1])
@@ -111,15 +144,16 @@ if twin:
 print("[bake] orientation", best[2], "err", round(best[0], 3))
 
 # Fresh UVs on the low mesh.
-bpy.ops.object.select_all(action="DESELECT")
-low.select_set(True)
-bpy.context.view_layer.objects.active = low
-bpy.ops.object.mode_set(mode="EDIT")
-bpy.ops.mesh.select_all(action="SELECT")
-bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.004, area_weight=1.0)
-bpy.ops.uv.pack_islands(margin=0.003, rotate=True)
-print("[bake] uv islands", len(low.data.polygons))
-bpy.ops.object.mode_set(mode="OBJECT")
+if not mask_only:
+    bpy.ops.object.select_all(action="DESELECT")
+    low.select_set(True)
+    bpy.context.view_layer.objects.active = low
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.004, area_weight=1.0)
+    bpy.ops.uv.pack_islands(margin=0.003, rotate=True)
+    print("[bake] uv islands", len(low.data.polygons))
+    bpy.ops.object.mode_set(mode="OBJECT")
 
 # High material: emit its base colour (and keep normals for the normal bake).
 hm = high.data.materials[0]
@@ -152,7 +186,7 @@ def bake(kind, colorspace, setup):
     low.select_set(True)
     bpy.context.view_layer.objects.active = low
     ext = max(size_of(low)) * 0.02 * float(os.environ.get("REBAKE_REACH", "1"))  # >1 for meshes that fit their source loosely
-    t = "EMIT" if kind == "albedo" else "NORMAL"
+    t = {"normal": "NORMAL", "ao": "AO"}.get(kind, "EMIT")
     bpy.ops.object.bake(type=t, use_selected_to_active=True, cage_extrusion=ext, max_ray_distance=ext * 4, margin=6, use_clear=True)
     img.filepath_raw = prefix + "_" + kind + ".png"
     img.file_format = "PNG"
@@ -172,10 +206,35 @@ def use_bsdf():
     nt.links.new(bsdf.outputs[0], out.inputs[0])
 
 
-bake("albedo", "sRGB", use_emit)
-if want_normal:
-    scene.render.bake.normal_space = "TANGENT"
-    bake("normal", "Non-Color", use_bsdf)
+if not mask_only:
+    bake("albedo", "sRGB", use_emit)
+    if want_normal:
+        scene.render.bake.normal_space = "TANGENT"
+        bake("normal", "Non-Color", use_bsdf)
+
+if want_mask:
+    rough = bsdf.inputs["Roughness"]
+
+    def use_rough():
+        use_emit()
+        for l in list(emit.inputs["Color"].links):
+            nt.links.remove(l)
+        if rough.links:
+            nt.links.new(rough.links[0].from_socket, emit.inputs["Color"])
+        else:
+            emit.inputs["Color"].default_value = (rough.default_value,) * 3 + (1,)
+
+    bake("rough", "Non-Color", use_rough)
+    # Occlusion reaches a seventh of the model: eaves, porches and the gaps between boards, not whole walls.
+    if scene.world is None:
+        scene.world = bpy.data.worlds.new("bake")
+    scene.world.light_settings.distance = max(size_of(low)) * 0.14
+    low.hide_render = False
+    scene.cycles.samples = 32
+    bake("ao", "Non-Color", use_bsdf)
+if mask_only:
+    print("[bake] exported nothing: masks only")
+    sys.exit(0)
 
 # Re-export the game mesh with its new UVs (anchors and transforms unchanged).
 bpy.data.objects.remove(high)

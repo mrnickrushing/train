@@ -18,17 +18,17 @@ namespace Ironhorse.Game
         static readonly Color BerryDeep = Palette.Hex(0x6E1218);
 
         string _xmasTab = "pass";
-        GameObject _xmasButton, _xmasWelcome;
+        GameObject _xmasButton, _welcomeCard;
         bool _xmasGreeted, _xmasSeenLocked, _xmasQueued;
         Text _xmasBadge, _xmasTimer;
 
         // ================================================================ HUD
 
-        /// <summary>A tile of its own at the bottom right, between the bottom bar and the Shop.</summary>
+        /// <summary>A tile of its own at the bottom right, beside the Shop and above the story season's banner.</summary>
         void BuildChristmasButton()
         {
             var slot = UIKit.Node("ChristmasSlot", _safe);
-            UIKit.Place(slot, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-206, 16), new Vector2(170, 180));
+            UIKit.Place(slot, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-206, 200), new Vector2(170, 180));
             UIKit.VStack(slot, 0, 0, TextAnchor.LowerCenter);
             _xmasBadge = SideButton(slot.transform, "Christmas", Berry, () => OpenChristmas(), t => Ico("xmas_tree", 110)(t), out _xmasTimer);
             _xmasButton = slot;
@@ -162,24 +162,18 @@ namespace Ironhorse.Game
             t.horizontalOverflow = HorizontalWrapMode.Overflow;
         }
 
-        /// <summary>
-        /// One tier: its medal on the progress rail, then the free and the premium reward. The rail runs through every
-        /// medal and is filled up to where the player stands (tier plus the share of the next one), with a candy cane
-        /// at the end of the fill. Tier 1's left half stands for the whole way from 0 to tier 1.
-        /// </summary>
-        void XmasTierColumn(Transform list, int tier)
+        /// <summary>One column's piece of a pass's progress rail: the medal of its tier on a groove filled up to
+        /// <paramref name="pos"/> (tier plus the share of the next one), with an icon at the end of the fill.</summary>
+        static void PassRail(Transform col, int tier, int tiers, float pos, string endIcon)
         {
             const float W = 216, Gap = 10, RailH = 30;
-            int at = S.XmasTier;
+            int at = (int)pos;
             bool reached = tier <= at, next = tier == at + 1;
-            float pos = at >= Christmas.Tiers ? Christmas.Tiers : at + S.XmasTierProgress;
-            var col = VBox(list, 12, 0, TextAnchor.UpperCenter, W);
-            col.GetComponent<VerticalLayoutGroup>().childForceExpandHeight = false;
-            var top = UIKit.Node("Rail", col.transform);
+            var top = UIKit.Node("Rail", col);
             UIKit.Size(top, W, 70);
 
             // The rail segment of this column reaches half a gap into its neighbours so the segments join up.
-            float x0 = tier == 1 ? 0 : -Gap / 2, x1 = tier == Christmas.Tiers ? W / 2 : W + Gap / 2;
+            float x0 = tier == 1 ? 0 : -Gap / 2, x1 = tier == tiers ? W / 2 : W + Gap / 2;
             float leftLen = W / 2 - x0, rightLen = x1 - W / 2;
             float left = tier == 1 ? Mathf.Clamp01(pos) : Mathf.Clamp01((pos - (tier - 0.5f)) / 0.5f);
             float right = Mathf.Clamp01((pos - tier) / 0.5f);
@@ -198,7 +192,7 @@ namespace Ironhorse.Game
                 bool endsHere = fill < x1 - x0 - 0.5f && Mathf.Abs(x0 + fill - W / 2) > 34; // not hidden under the medal
                 if (endsHere)
                 {
-                    var cane = UIKit.Icon(top.transform, "candy_cane", 46);
+                    var cane = UIKit.Icon(top.transform, endIcon, 46);
                     if (cane != null) UIKit.Place(cane, new Vector2(0, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(x0 + fill, 0), new Vector2(46, 46));
                 }
             }
@@ -208,6 +202,18 @@ namespace Ironhorse.Game
             UIKit.Place(tb.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(m, m));
             var tl = T(tb.transform, tier.ToString(), next ? 34 : 30, reached ? Color.white : next ? BGold : new Color(0.85f, 0.8f, 0.74f), TextAnchor.MiddleCenter, true);
             UIKit.Stretch(tl.gameObject);
+        }
+
+        /// <summary>
+        /// One tier: its medal on the progress rail, then the free and the premium reward. The rail runs through every
+        /// medal and is filled up to where the player stands (tier plus the share of the next one), with a candy cane
+        /// at the end of the fill. Tier 1's left half stands for the whole way from 0 to tier 1.
+        /// </summary>
+        void XmasTierColumn(Transform list, int tier)
+        {
+            var col = VBox(list, 12, 0, TextAnchor.UpperCenter, 216);
+            col.GetComponent<VerticalLayoutGroup>().childForceExpandHeight = false;
+            PassRail(col.transform, tier, Christmas.Tiers, S.XmasTier >= Christmas.Tiers ? Christmas.Tiers : S.XmasTier + S.XmasTierProgress, "candy_cane");
             XmasCell(col.transform, tier, false);
             XmasCell(col.transform, tier, true);
         }
@@ -257,7 +263,7 @@ namespace Ironhorse.Game
         static float ChristmasTileSize(Grant g)
         {
             int parts = (g.Nuggets > 0 ? 1 : 0) + (g.Coins > 0 ? 1 : 0) + (g.Fuel > 0 ? 1 : 0) + (g.Resources != null ? g.Resources.Length : 0)
-                        + (g.Wrenches > 0 ? 1 : 0) + (g.Canes > 0 ? 1 : 0) + (g.Blueprints > 0 ? 1 : 0);
+                        + (g.Wrenches > 0 ? 1 : 0) + (g.Canes > 0 ? 1 : 0) + (g.Medals > 0 ? 1 : 0) + (g.Blueprints > 0 ? 1 : 0);
             return parts <= 1 ? 96 : parts == 2 ? 92 : 60;
         }
 
@@ -536,7 +542,7 @@ namespace Ironhorse.Game
             var dim = UIKit.Panel(_popupLayer, new Color(0.03f, 0.03f, 0.05f, 0.9f), "Christmas"); // linear colour space: this reads about two-thirds dark
             dim.sprite = null;
             UIKit.Stretch(dim.gameObject);
-            _xmasWelcome = dim.gameObject;
+            _welcomeCard = dim.gameObject;
             var go = dim.gameObject;
             var stack = UIKit.Node("Stack", dim.transform);
             UIKit.Place(stack, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1500, 900));

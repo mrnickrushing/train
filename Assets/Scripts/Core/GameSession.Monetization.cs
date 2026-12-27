@@ -355,6 +355,10 @@ namespace Ironhorse.Core
                     if (!door) return door;
                     msg = door.Message;
                     break;
+                case AdReward.Story:
+                    State.story.medals += Stories.AdMedals;
+                    msg = "+" + Stories.AdMedals + " medallions";
+                    break;
                 default:
                     var t = Train(trainUid);
                     if (t == null || !IsEnRoute(t)) return ActionResult.Fail("That train isn't on a trip");
@@ -384,6 +388,7 @@ namespace Ironhorse.Core
             if (g.BlueprintLoco != null && g.Blueprints > 0) State.blueprints.Change(g.BlueprintLoco, g.Blueprints);
             if (g.Wrenches > 0) AddWrenches(g.Wrenches);
             if (g.Canes > 0) GiveCanes(g.Canes);
+            State.story.medals += g.Medals;
             if (g.XmasPremium) { RollChristmas(); State.christmas.premium = true; }
             string extra = "";
             if (g.LocomotiveId != null)

@@ -4,7 +4,7 @@ namespace Ironhorse.Game
 {
     /// <summary>
     /// Deep links: ironhorse://christmas opens the Christmas board (the App Store in-app event card links here),
-    /// ironhorse://christmas/advent|wishes|market a tab of it, ironhorse://shop the shop, ironhorse://apple-mail the
+    /// ironhorse://christmas/advent|wishes|market a tab of it, ironhorse://shop the shop, ironhorse://story[/pass|shop|rank] the story season, ironhorse://apple-mail the
     /// browser coming back from Sign in with Apple on Android (AppleAccount). The scheme is registered
     /// for iOS and Android in ProjectSetup. Links wait in the welcome queue, so they open after the away card.
     /// </summary>
@@ -33,6 +33,9 @@ namespace Ironhorse.Game
                     break;
                 case "apple-mail":
                     AppleAccount.MailLink(url);
+                    break;
+                case "story":
+                    _welcome.Enqueue(() => { if (S.StoryActive) OpenStory(tab == "pass" || tab == "shop" || tab == "rank" ? tab : "overview"); });
                     break;
                 case "shop":
                     _welcome.Enqueue(() => { if (S.State.settings.tutorialDone) OpenShop(); });

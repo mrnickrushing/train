@@ -185,6 +185,7 @@ namespace Ironhorse.Core
                 case AdReward.Nuggets: return 3;
                 case AdReward.Wrench: return 5;
                 case AdReward.Advent: return 3;
+                case AdReward.Story: return 3;
                 default: return 5;
             }
         }

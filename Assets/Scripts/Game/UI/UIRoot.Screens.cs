@@ -55,6 +55,14 @@ namespace Ironhorse.Game
         void GoGet(string resId)
         {
             var res = GameDatabase.Resource(resId);
+            if (res.Season != null)
+            {
+                if (!S.StoryActive || res.Season != S.StorySeason.Id) { Toast(res.Name + " belongs to another season.", false); return; }
+                if (resId != S.StorySeason.RawId) { OpenWorks(resId); return; }
+                OpenFleet();
+                Toast("Every train that comes home brings some " + res.Name + ".", true);
+                return;
+            }
             if (res.IsPart) { Toast("Workshop parts come from contract rewards and the Foreman's tasks.", true); return; }
             var src = SourceOf(resId);
             if (src != null)
@@ -250,6 +258,8 @@ namespace Ironhorse.Game
             if (p.Set != null) extra += " · " + p.Set.Name + " +" + Mathf.RoundToInt(p.Set.Bonus * 100) + "%";
             if (p.Special) extra += " · the Special +" + Mathf.RoundToInt((Standing.SpecialLoad - 1) * 100) + "%";
             if (p.Run == RunKind.Risky) extra = " or " + Mathf.RoundToInt(p.Amount * (1 - Hooks.RiskyLoss)) + " if held up" + extra;
+            int raw = S.StoryRawFor(p);
+            if (raw > 0) extra += " · +" + raw + " " + GameDatabase.Resource(S.StorySeason.RawId).Name;
             if (S.DispatchCanes > 0) extra += " · +" + S.DispatchCanes + " candy canes";
             T1(info.transform, p.Possible ? "Back in " + Fmt.Time(p.Seconds) + " with " + (p.Run == RunKind.Risky ? Mathf.RoundToInt(p.Amount * Hooks.RiskyLoad) : p.Amount) + " " + cargo + extra : p.Reason, 28, p.Possible ? (p.Bandits ? BBad : p.Boom ? BGold : xmas ? new Color(1, 0.9f, 0.88f) : BLabel) : BBad, TextAnchor.MiddleLeft, false, UIKit.Heading);
             string id = sel.Id;
@@ -674,13 +684,16 @@ namespace Ironhorse.Game
             int ready = S.State.contracts.Count(c => S.CanDeliver(c));
             SideTabs(row.transform, 220, 200, new (string, Action<Transform>, bool, Action)[]
             {
-                ("Orders", Ico("nav_contracts", 110), _ordersTab != "projects", () => _ordersTab = "orders"),
+                ("Orders", Ico("nav_contracts", 110), _ordersTab != "projects" && _ordersTab != "story", () => _ordersTab = "orders"),
                 ("Projects", Ico("nav_territory", 110), _ordersTab == "projects", () => _ordersTab = "projects"),
-            });
+            }.Concat(S.StoryActive ? new (string, Action<Transform>, bool, Action)[] { ("Story", Ico(EmblemOf(S.StorySeason), 116), _ordersTab == "story", () => _ordersTab = "story") }
+                : new (string, Action<Transform>, bool, Action)[0]).ToArray());
+            if (_ordersTab == "story" && !S.StoryActive) _ordersTab = "orders";
             var panel = Box(row.transform, BTile, -1, -1, "Panel");
             UIKit.Size(panel.gameObject, -1, -1, 1);
             Stack(panel.gameObject, 0, new RectOffset(14, 14, 14, 14));
 
+            if (_ordersTab == "story") { StoryChapters(panel.transform, right); return; }
             if (_ordersTab == "projects")
             {
                 _boardSub = "Territory projects";
@@ -1215,18 +1228,21 @@ namespace Ironhorse.Game
             var row = UIKit.Node("Row", body);
             UIKit.Stretch(row);
             Row(row, 12, new RectOffset(0, 0, 0, 0)).childForceExpandHeight = true;
-            SideTabs(row.transform, 220, 190, new (string, Action<Transform>, bool, Action)[]
+            SideTabs(row.transform, 220, S.StoryActive ? 166 : 190, new (string, Action<Transform>, bool, Action)[]
             {
                 ("Raw", Ico("iron_ore", 100), _whTab == "raw", () => _whTab = "raw"),
                 ("Goods", Ico("steel", 100), _whTab == "goods", () => _whTab = "goods"),
                 ("Parts", Ico("bearings", 100), _whTab == "parts", () => _whTab = "parts"),
-            });
+            }.Concat(S.StoryActive ? new (string, Action<Transform>, bool, Action)[] { ("Story", Ico(S.StorySeason.RawId, 100), _whTab == "story", () => _whTab = "story") }
+                : new (string, Action<Transform>, bool, Action)[0]).ToArray());
+            if (_whTab == "story" && !S.StoryActive) _whTab = "raw";
             var panel = Box(row.transform, BTile, -1, -1, "Panel");
             UIKit.Size(panel.gameObject, -1, -1, 1);
             Row(panel.gameObject, 14, new RectOffset(14, 14, 14, 14)).childForceExpandHeight = true;
 
             var known = S.ObtainableResources();
-            var items = GameDatabase.Resources.Where(r => !r.IsPassenger && (_whTab == "parts" ? r.IsPart : _whTab == "goods" ? r.Manufactured && !r.IsPart : !r.Manufactured && !r.IsPart))
+            var items = _whTab == "story" ? GameDatabase.Resources.Where(r => r.Season == S.StorySeason.Id).ToList() :
+                GameDatabase.Resources.Where(r => !r.IsPassenger && r.Season == null && (_whTab == "parts" ? r.IsPart : _whTab == "goods" ? r.Manufactured && !r.IsPart : !r.Manufactured && !r.IsPart))
                 .Where(r => S.Amount(r.Id) > 0 || known.Contains(r.Id)).ToList();
             if (_whSel == null || !items.Any(r => r.Id == _whSel)) _whSel = (items.FirstOrDefault(r => S.Amount(r.Id) > 0) ?? items.FirstOrDefault())?.Id;
 
@@ -1279,13 +1295,13 @@ namespace Ironhorse.Game
             T(ih.transform, Fmt.Num(amount), 60, Color.white, TextAnchor.MiddleCenter, true);
             var src = SourceOf(r.Id);
             var maker = MakerOf(r.Id);
-            string from = r.IsPart ? "Contract rewards" : src != null ? src.Name : maker != null ? maker.Name : "";
+            string from = r.Season != null ? (r.Manufactured ? S.StorySeason.WorksName : "Every train") : r.IsPart ? "Contract rewards" : src != null ? src.Name : maker != null ? maker.Name : "";
             var pin = Box(box.transform, BChip, -1, 54, "From");
             Row(pin.gameObject, 8, new RectOffset(8, 14, 0, 0), TextAnchor.MiddleCenter);
             UIKit.Icon(pin.transform, "nav_territory", 48);
             T1(pin.transform, from, 32, Color.white, TextAnchor.MiddleCenter, true);
             string id = r.Id;
-            Big(box.transform, "Get More", BBlue, () => GoGet(id), -1, 78, !r.IsPart, 40);
+            Big(box.transform, "Get More", BBlue, () => GoGet(id), -1, 78, !r.IsPart || r.Season != null, 40);
 
             var users = GameDatabase.Buildings.Where(b => b.Recipe != null && b.Recipe.Inputs.Any(i => i.id == r.Id)).Take(3).ToList();
             if (users.Count > 0)

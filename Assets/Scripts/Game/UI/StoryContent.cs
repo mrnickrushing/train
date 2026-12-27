@@ -210,9 +210,13 @@ namespace Ironhorse.Game
         /// <summary>Called by UIRoot after the matching cinematic is queued, so scenes follow it.</summary>
         public void OnContract() { Beat("first_contract"); }
         public void OnProject(ProjectDef p) { Finale(p.Id); }
+        public void OnChapter(Ironhorse.Core.ChapterStory c) { Finale(c.Def.Id); }
 
         /// <summary>True until the player has heard a project's story: its map pin wears a NEW bubble.</summary>
-        public bool IsNew(string projectId) { return Projects.ContainsKey(projectId) && !Seen("pitch_" + projectId); }
+        public bool IsNew(string projectId) { return HasStory(projectId) && !Seen("pitch_" + projectId); }
+
+        static bool HasStory(string id) { return Projects.ContainsKey(id) || StorySeasonLines.All.ContainsKey(id); }
+        static (StoryLine[] pitch, StoryLine[] finale) StoryOf(string id) { return Projects.ContainsKey(id) ? Projects[id] : StorySeasonLines.All[id]; }
 
         /// <summary>Plays a project's story (when it hasn't been heard), then runs <paramref name="after"/>.</summary>
         public void Open(string projectId, Action after)
@@ -256,17 +260,17 @@ namespace Ironhorse.Game
         void Pitch(string projectId)
         {
             string id = "pitch_" + projectId;
-            if (Seen(id) || !Projects.ContainsKey(projectId)) return;
+            if (Seen(id) || !HasStory(projectId)) return;
             MarkSeen(id);
-            StoryScene.Play("scene_" + projectId, Fill(Projects[projectId].pitch));
+            StoryScene.Play(null, Fill(StoryOf(projectId).pitch)); // over the live map: the camera is already at the site
         }
 
         void Finale(string projectId)
         {
             string id = "finale_" + projectId;
-            if (Seen(id) || !Projects.ContainsKey(projectId)) return;
+            if (Seen(id) || !HasStory(projectId)) return;
             MarkSeen(id);
-            StoryScene.Play("scene_" + projectId, Fill(Projects[projectId].finale));
+            StoryScene.Play("scene_" + projectId, Fill(StoryOf(projectId).finale)); // chapters have no painting: the live map
         }
 
         StoryLine[] Fill(StoryLine[] lines)

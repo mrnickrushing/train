@@ -203,6 +203,28 @@ raycast, string lights on the eaves of every building model in `ModelRegistry.Li
 buildings, props and trees (URP Lit's lighting plus snow on faces open to the sky; `SnowFor` sets how much per category);
 locomotives, wagons and people stay on URP Lit. Music: `Resources/Audio/music_christmas.ogg` replaces `music` during the season.
 
+## Story seasons (always on)
+
+`Core/Stories.cs` (content, tuning) and `Core/GameSession.Stories.cs`; state in `State.story`. Four seasons (The Long White, The Grand
+Exposition, High Water, The Bone Rush) take turns, 14 days each by the player's local date. A season brings its own raw material (rides
+home on every train), three goods made in its **works** building, five characters' **chapters** (a chapter opens every 3 days: days 0, 3,
+6, 9, 12), medallions with a shop, a 25-tier pass (premium track for nuggets, no real money) and a **leaderboard that starts from zero
+every 3 days** (`Stories.Rounds`, `SettleStoryRound`; prizes each round; the rivals are run by the game and the board says so). A chapter
+is a `ProjectDef` with `Season` set, so haulers, stages and pins are the haulage code's; one stage per chapter offers a choice (`Alt`,
+`ChooseStage`). Season goods live outside the warehouse limit and leftovers become medallions when the season turns.
+UI: `UIRoot.Story.cs` (HUD banner, season board, news pages, Contracts > Story), `UIRoot.Works.cs`, `StoryScene.cs` (dialogue over the
+live map) with the lines in `StorySeasonLines.cs`. Links: `ironhorse://story[/pass|shop|rank]`. World: `ProjectSites.Stories.cs` (five
+spots used in turn, set pieces per season, centrepiece `event_<season>`), `StoryWorks.cs` (`works_<season>`). `Stories.SiteMeters` must
+equal the lengths of the roads `story0`..`story4` in `HaulRoutes`. Art: `Tools/art/ai_story.py` (paid; skips what exists).
+To look at another season in Play mode: `GameRoot.Instance.Clock.Offset += 14 * 86400`.
+
+## Rendering extras
+
+- **Masks**: `Models/*/<id>_mask.jpg` (R baked occlusion, G gloss against the model's average), read by `ArtLit.shader`, which also adds
+  noise weathering to scenery. `python3 Tools/art/ai_assets.py mask <ids>` bakes them for existing models (free); imports do it themselves.
+- **Sky**: `Textures/sky_clouds.png` is cut by `Tools/art/sky.py` from a CC0 Poly Haven HDRI and laid over the day/night gradient.
+- **Shadows**: `QualitySetup.FitShadows` follows the camera distance (not in the Editor, so it never dirties the pipeline asset).
+
 ## Android (Google Play)
 
 `Tools/android-build.sh` builds the signed App Bundle (`android/ironhorse.aab`) with Unity in **batch mode** from a second

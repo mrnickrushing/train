@@ -39,6 +39,7 @@ namespace Ironhorse.Game
             _sun.shadowNormalBias = 0.35f;
             RenderSettings.sun = _sun;
 
+            Shader.SetGlobalTexture("_SkyClouds", Resources.Load<Texture2D>("Textures/sky_clouds"));
             RenderSettings.skybox = Materials.Sky;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.fog = true;
@@ -55,7 +56,7 @@ namespace Ironhorse.Game
             _probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.IndividualFaces;
             _probe.size = new Vector3(2000, 600, 2000);
             _probe.cullingMask = 0; // sky only — cheap
-            _probe.resolution = 64;
+            _probe.resolution = 128; // enough for the clouds to show in glass, brass and water
             _probe.clearFlags = ReflectionProbeClearFlags.Skybox;
             Apply();
             _probe.RenderProbe();
@@ -125,6 +126,7 @@ namespace Ironhorse.Game
             // Close up the haze gives depth; zoomed out to the territory map it would wash everything grey, so it
             // thins with the camera's distance and the whole valley reads crisp and clear.
             float camDist = CameraRig.Instance != null ? CameraRig.Instance.Distance : 95f;
+            QualitySetup.FitShadows(camDist);
             RenderSettings.fogDensity = Mathf.Lerp(0.0012f, 0.00018f, Mathf.InverseLerp(90f, 300f, camDist));
         }
     }

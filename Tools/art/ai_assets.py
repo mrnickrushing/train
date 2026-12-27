@@ -298,6 +298,51 @@ def do_import(i, out_id=None, faces=None):
                 os.remove(os.path.join(props, f))
 
 
+def pack_mask(tmp, out):
+    """R = ambient occlusion, G = how glossy a spot is against the rest of its model (0.5 = the model's average). The AI's
+    own roughness jumps patch by patch, so it is smoothed and kept in a narrow band: iron and glass a little glossier."""
+    import numpy as np
+    from PIL import Image, ImageFilter
+    raw_ao, rough = (Image.open(tmp + k).convert("L") for k in ("_ao.png", "_rough.png"))
+    used = np.asarray(rough) > 0
+    cover = Image.fromarray((used * 255).astype("uint8"))
+
+    def soften(im, px):  # a blur that doesn't pull the empty space between UV islands in
+        num = np.asarray(Image.composite(im, Image.new("L", im.size), cover).filter(ImageFilter.GaussianBlur(px)), dtype="f4")
+        return num / np.maximum(np.asarray(cover.filter(ImageFilter.GaussianBlur(px)), dtype="f4"), 1)
+
+    ao = soften(raw_ao, 1.2)
+    gloss = 1 - soften(rough, rough.width / 340)
+    mean, std = (gloss[used].mean(), max(gloss[used].std(), 0.04)) if used.any() else (0.5, 1)
+    g = np.clip(0.5 + (gloss - mean) / std * 0.13, 0.22, 0.85)
+    g[~used] = 0.5
+    r = ao.clip(0, 1)
+    r[~used] = 1
+    Image.fromarray((np.dstack([r, g, np.zeros_like(r)]) * 255).astype("uint8")).save(out, quality=88)
+
+
+def mask(i):
+    """Adds _mask.jpg to a model already in the game, on the UVs it has (free)."""
+    a = A[i]
+    d = os.path.join(ROOT, "Assets", "Resources", "Models", a["cat"])
+    from PIL import Image
+    fbx, albedo = os.path.join(d, i + ".fbx"), os.path.join(d, i + "_albedo.jpg")
+    if not (os.path.exists(fbx) and os.path.exists(albedo) and os.path.exists(os.path.join(SRC, i + ".glb"))):
+        print("no model or source for", i)
+        return
+    tmp = os.path.join(ROOT, "Temp", "bake", i)
+    os.makedirs(os.path.dirname(tmp), exist_ok=True)
+    cmd = ["blender", "-b", "--factory-startup", "-P", os.path.join(ROOT, "Tools", "blender", "rebake.py"), "--",
+           os.path.join(SRC, i + ".glb"), fbx, tmp, "--size", str(Image.open(albedo).width), "--mask-only"] + (["--twin"] if a.get("twin") else [])
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    lines = [l for l in r.stdout.splitlines() if "[bake]" in l]
+    if not any("masks only" in l for l in lines):
+        print("MASK FAILED", i, (r.stdout + r.stderr)[-1500:])
+        return
+    pack_mask(tmp, os.path.join(d, i + "_mask.jpg"))
+    print("[mask]", i, lines[0], flush=True)
+
+
 def rebake(i, a, src=None):
     """Bakes the full-detail colours onto the decimated mesh with clean UVs (see Tools/blender/rebake.py)."""
     from PIL import Image
@@ -307,7 +352,7 @@ def rebake(i, a, src=None):
     os.makedirs(os.path.dirname(tmp), exist_ok=True)
     size = "2048" if a["cat"] == "Locomotives" or a.get("hero") else "512" if a.get("tree") or a.get("footprint", 9) < 4 else "1024"
     cmd = ["blender", "-b", "--factory-startup", "-P", os.path.join(ROOT, "Tools", "blender", "rebake.py"), "--",
-           os.path.join(SRC, (src or i) + ".glb"), fbx, tmp, "--size", size, "--normal"] + (["--twin"] if a.get("twin") else [])
+           os.path.join(SRC, (src or i) + ".glb"), fbx, tmp, "--size", size, "--normal", "--mask"] + (["--twin"] if a.get("twin") else [])
     r = subprocess.run(cmd, capture_output=True, text=True)
     lines = [l for l in r.stdout.splitlines() if "[bake]" in l]
     if not any("exported" in l for l in lines):
@@ -321,6 +366,7 @@ def rebake(i, a, src=None):
             from PIL import ImageEnhance
             im = ImageEnhance.Color(Image.fromarray((np.asarray(im) * [0.82, 0.92, 0.78]).clip(0, 255).astype("uint8"))).enhance(0.85)
         im.save(os.path.join(d, i + "_" + kind + ".jpg"), quality=90)
+    pack_mask(tmp, os.path.join(d, i + "_mask.jpg"))
     ms = os.path.join(d, i + "_ms.png")  # old-UV metal map no longer lines up
     for f in (ms, ms + ".meta"):
         if os.path.exists(f):
@@ -335,7 +381,7 @@ if __name__ == "__main__":
         for k, v in A.items():
             print(k, v["cat"], "concept" if os.path.exists(os.path.join(SRC, k + ".png")) else "-", "glb" if os.path.exists(os.path.join(SRC, k + ".glb")) else "-")
         sys.exit()
-    fn = {"concept": concept, "model": model, "import": do_import}[cmd]
+    fn = {"concept": concept, "model": model, "import": do_import, "mask": mask}[cmd]
     for i in ids or list(A):
         try:
             fn(i)
