@@ -309,6 +309,16 @@ namespace Ironhorse.Tests
             _clock.Now += 14 * Day;
             _s.Tick();
             StringAssert.Contains("1,500 coins back", St.report);
+            // A season begun at a higher level gives back its own, higher price, whatever level it ends at.
+            St.level = 24; _s.State.coins = 10000;
+            _s.State.inventory.Change(_s.StorySeason.RawId, 500);
+            int coins = _s.State.coins;
+            Assert.IsTrue(_s.UpgradeWorks(Stories.Durability).Ok);
+            Assert.AreEqual(6000, coins - _s.State.coins);
+            _s.State.level = 30;
+            _clock.Now += 14 * Day;
+            _s.Tick();
+            StringAssert.Contains("6,000 coins back", St.report);
             Assert.AreEqual(0, St.fitting.Count);
         }
 
@@ -396,6 +406,19 @@ namespace Ironhorse.Tests
             s.Tick();
             Assert.IsTrue(s.StoryActive);
             Assert.AreEqual(5, s.State.story.chapters.Count);
+        }
+
+        [Test]
+        public void WorksPrices_GoByTheLevelTheSeasonBeganAt()
+        {
+            int first = _s.WorksUpgradeOf(Stories.Durability).Coins;
+            _s.State.level = 24;
+            Assert.AreEqual(first, _s.WorksUpgradeOf(Stories.Durability).Coins, "a level gained during the season doesn't raise them");
+            _clock.Advance(Stories.SeasonDays * Day);
+            _s.Tick();
+            Assert.AreEqual(4 * first, _s.WorksUpgradeOf(Stories.Durability).Coins);
+            St.level = 0; // a save from before the level was kept
+            Assert.AreEqual(first, _s.WorksUpgradeOf(Stories.Durability).Coins);
         }
     }
 }

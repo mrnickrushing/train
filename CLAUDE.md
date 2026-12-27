@@ -219,6 +219,9 @@ with a durability of 4 batches. The Upgrades board (`OpenWorksUpgrades`, `Storie
 (`WorksProduct.Batch`: 50, 60, 70...) for coins, raw material and fitting time (`UpgradeWorks`, two crews, then `ClaimWorksUpgrade`); the works
 level is 1 + all upgrades. A chapter order is one batch at the upgrades the story has got to (`one(product, upgrades)` in `Stories.Season`), so
 the third order of a season is the first that needs an upgrade; a smaller batch means a second run.
+Works coin prices grow with the player's level at the start of the season (`StoryState.level`, `UpgradeCoins`), since a town's income does.
+**Paying must help, not skip the season** (user's rule): `PAY=nuggets/wrenches/premium` makes the bot a buyer. At `Balance.RushCost`'s rate $5 of
+nuggets a season speeds up part of it and hurrying everything takes about $20 on top of what play earns; check this after any price change.
 Measure changes with the balance bot: `BOT=casual dotnet run --project Tools/BalanceSim/current -c Release "-p:BotExtra=STORY%3BWAVES" -- 29 4`
 (and without BOT for the busy player): every chapter should be finished before the next opens, the busy one not past the pass before day 9.
 Season goods live outside the warehouse limit and leftovers become medallions when the season turns.
@@ -303,7 +306,7 @@ everything**: it gives a vehicle back 25 (`Balance.WrenchPoints`) and a story wo
 (`Balance.WearMendSeconds`, read through `WearOf`). `ConditionRow` is the block on a card; its Improve button opens the vehicle board
 (`OpenVehicle`: repair, capacity, durability). Wrenches (`State.wrenches`, three to start): two per level gained, one per watched advert
 (`AdReward.Wrench`, five a day), and the repair shop (`OpenRepairShop`): packs for nuggets and for real money (`Catalog.WrenchPacks`,
-`ironhorse.wrenches_50/115/260`). Free ones stop at 30 held (`AddWrenches`); bought and earned ones always arrive.
+`ironhorse.wrenches_50/115/260`, $9.99/$19.99/$39.99). Free ones stop at 30 held (`AddWrenches`); bought and earned ones always arrive.
 
 - **Both sign-ins on iPhone and Android** (one at a time; purchases follow whichever is linked). Apple on Android:
   `AppleAccount` opens Apple's page for the Services ID `com.rushingtech.ironhorsefrontier.signin` with state/nonce

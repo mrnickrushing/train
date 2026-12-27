@@ -93,30 +93,31 @@ namespace Ironhorse.Core
         // is a level. Orders grow with the batches the story expects by then, so a works that isn't upgraded needs a second batch, and
         // the later goods can't be made at all.
         public const string Durability = "durability", Mend = "mend";
-        public const int BaseSlots = 3, SlotNuggets = 50, SlotLevelA = 4, SlotLevelB = 8;
+        public const int BaseSlots = 3, SlotNuggets = 250, SlotLevelA = 4, SlotLevelB = 8;
         /// <summary>Upgrades that can be fitted at the same time.</summary>
         public const int WorksCrews = 2;
         public const int UpgradeSteps = 6;
         /// <summary>Batches before the works needs repair, and how long one takes to mend by itself.</summary>
         public const int Uses = 4, PremiumUses = 2, MendMinutes = 60, MendStepMinutes = 5;
-        static int UpgradeCoins(int first, int steps) { return (int)Math.Round(first * Math.Pow(steps + 1, 1.4) / 100) * 100; }
+        /// <summary>Coins for a step: more for a railroad that began the season at a higher level, whose town earns many times as much.</summary>
+        static int UpgradeCoins(int first, int steps, int level) { return (int)Math.Round(first * Math.Pow(steps + 1, 1.4) * Math.Max(1, level / 6.0) / 100) * 100; }
         /// <summary>A little quicker with every works level.</summary>
         public static float WorksTime(int level) { return Math.Max(0.5f, 1 - 0.02f * (level - 1)); }
 
-        /// <summary>The next step of an upgrade that has had this many.</summary>
-        public static WorksUpgrade Upgrade(StorySeasonDef season, string id, int steps)
+        /// <summary>The next step of an upgrade that has had this many, for a railroad that began the season at this level.</summary>
+        public static WorksUpgrade Upgrade(StorySeasonDef season, string id, int steps, int level)
         {
             if (id == Durability)
-                return new WorksUpgrade { Id = id, Steps = steps, Max = UpgradeSteps, From = Uses + steps, To = Uses + steps + 1, Coins = UpgradeCoins(1500, steps), Raw = 15 + 10 * steps, Seconds = 1800 * (steps + 1) };
+                return new WorksUpgrade { Id = id, Steps = steps, Max = UpgradeSteps, From = Uses + steps, To = Uses + steps + 1, Coins = UpgradeCoins(1500, steps, level), Raw = 15 + 10 * steps, Seconds = 1800 * (steps + 1) };
             if (id == Mend)
-                return new WorksUpgrade { Id = id, Steps = steps, Max = UpgradeSteps, From = MendMinutes - MendStepMinutes * steps, To = MendMinutes - MendStepMinutes * (steps + 1), Coins = UpgradeCoins(1000, steps), Raw = 10 + 10 * steps, Seconds = 1200 * (steps + 1) };
+                return new WorksUpgrade { Id = id, Steps = steps, Max = UpgradeSteps, From = MendMinutes - MendStepMinutes * steps, To = MendMinutes - MendStepMinutes * (steps + 1), Coins = UpgradeCoins(1000, steps, level), Raw = 10 + 10 * steps, Seconds = 1200 * (steps + 1) };
             int tier = Array.FindIndex(season.Products, x => x.Id == id);
             var p = season.Products[tier];
-            return new WorksUpgrade { Id = id, Steps = steps, Max = UpgradeSteps, From = p.Batch(steps), To = p.Batch(steps + 1), Coins = UpgradeCoins(800 + 400 * tier, steps), Raw = 20 + 10 * steps, Seconds = 300 * (steps + 1) * (tier + 1) };
+            return new WorksUpgrade { Id = id, Steps = steps, Max = UpgradeSteps, From = p.Batch(steps), To = p.Batch(steps + 1), Coins = UpgradeCoins(800 + 400 * tier, steps, level), Raw = 20 + 10 * steps, Seconds = 300 * (steps + 1) * (tier + 1) };
         }
 
         // ---- the pass
-        public const int Tiers = 20, RenownPerTier = 100, PremiumNuggets = 300;
+        public const int Tiers = 20, RenownPerTier = 100, PremiumNuggets = 450;
         public const int AdMedals = 25;
         public const int MaxLeftoverCoins = 3000;
 

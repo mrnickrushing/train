@@ -119,7 +119,7 @@ namespace Ironhorse.Tests
         {
             _s.State.nuggets = 100;
             Assert.IsTrue(_s.BuyNuggetOffer("n_lumber").Ok);
-            Assert.AreEqual(75, _s.Nuggets);
+            Assert.AreEqual(100 - Catalog.Offer("n_lumber").NuggetPrice, _s.Nuggets);
             Assert.AreEqual(90, _s.Amount("timber")); // 10 starting + 80
             _s.State.nuggets = 0;
             Assert.IsFalse(_s.BuyNuggetOffer("n_lumber").Ok);
