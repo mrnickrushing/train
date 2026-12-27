@@ -327,8 +327,8 @@ static class Program
         foreach (var c in st.contracts.ToList())
             if (c.requirements.Any(r => !S.ObtainableResources().Contains(r.id))) S.DiscardContract(c.uid);
 #if STORY
-        Pay();
         Story();
+        Pay();
 #endif
         foreach (var p in DepthContent.Projects)
         {

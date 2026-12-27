@@ -309,6 +309,16 @@ namespace Ironhorse.Tests
             _clock.Now += 14 * Day;
             _s.Tick();
             StringAssert.Contains("1,500 coins back", St.report);
+            // A season begun at a higher level gives back its own, higher price, whatever level it ends at.
+            St.level = 24; _s.State.coins = 10000;
+            _s.State.inventory.Change(_s.StorySeason.RawId, 500);
+            int coins = _s.State.coins;
+            Assert.IsTrue(_s.UpgradeWorks(Stories.Durability).Ok);
+            Assert.AreEqual(6000, coins - _s.State.coins);
+            _s.State.level = 30;
+            _clock.Now += 14 * Day;
+            _s.Tick();
+            StringAssert.Contains("6,000 coins back", St.report);
             Assert.AreEqual(0, St.fitting.Count);
         }
 

@@ -152,6 +152,7 @@ namespace Ironhorse.Tests
             Assert.AreEqual(0, Balance.RushCost(0));
             Assert.AreEqual(15, Balance.RushCost(5 * 60));
             Assert.AreEqual(106, Balance.RushCost(3600));
+            Assert.AreEqual(1346, Balance.RushCost(86400));
             for (int m = 1; m < 1440; m *= 2)
             {
                 Assert.Greater(Balance.RushCost(m * 120), Balance.RushCost(m * 60));

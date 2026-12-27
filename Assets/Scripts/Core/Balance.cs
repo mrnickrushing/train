@@ -125,7 +125,7 @@ namespace Ironhorse.Core
         /// <summary>Residential output and production speed grow 25% per building level.</summary>
         public static float BuildingLevelMultiplier(int level) { return 1f + 0.25f * (level - 1); }
 
-        /// <summary>Nugget cost to finish a timer immediately: 15 for five minutes, 106 for an hour, 1,345 for a day.</summary>
+        /// <summary>Nugget cost to finish a timer immediately: 15 for five minutes, 106 for an hour, 1,346 for a day.</summary>
         const double RushRate = 4;
 
         public static int RushCost(double remainingSeconds)
