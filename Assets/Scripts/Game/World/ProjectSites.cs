@@ -143,13 +143,13 @@ namespace Ironhorse.Game
             _poll = 0.4f;
             SyncStorySites();
             var ui = UIRoot.Instance;
-            bool busy = ui == null || ui.WindowOpen || (Celebrations.Instance != null && Celebrations.Instance.Busy);
+            bool busy = ui == null || ui.WindowOpen || (TownView.Instance != null && TownView.Instance.PlacingDefId != null) || (Celebrations.Instance != null && Celebrations.Instance.Busy);
             foreach (var s in _sites)
             {
                 int want = Target(s);
                 if (want == s.Shown) { SetExtras(s); continue; }
                 if (want < s.Shown || s.Shown < 0) { Refresh(s, false); continue; } // a reset: no fanfare
-                if (busy) continue;                                                   // wait until the player is back on the map
+                if (busy || (ui.SiteOpen && ui.SiteId != s.Id)) continue;                                                   // wait until the player is back on the map
                 StartCoroutine(Raise(s, want));
                 return;
             }

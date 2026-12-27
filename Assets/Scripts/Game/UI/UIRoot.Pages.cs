@@ -437,7 +437,7 @@ namespace Ironhorse.Game
             Big(acts.transform, "Restore purchases", UIKit.WoodLight, () => Store.RestoreAll(n => Toast(n > 0 ? "Restored " + n + " purchase(s)" : n < 0 ? "The store didn't answer. Check your connection and try again." : "Nothing to restore", n >= 0)), -1, 84, true, 32);
             Big(acts.transform, "Save now", UIKit.Green, () =>
             {
-                if (!GameRoot.Instance.Save()) { Toast("Couldn't save your railroad. Check your iPhone's free storage.", false); return; }
+                if (!GameRoot.Instance.Save()) { Toast("Couldn't save your railroad. Check your phone's free storage.", false); return; }
                 bool cloud = Strongbox.Put(S.State, true);
                 bool android = Application.platform == RuntimePlatform.Android;
                 Toast(cloud ? (android ? "Saved here and sent to Google Play Games" : "Saved here and to iCloud")

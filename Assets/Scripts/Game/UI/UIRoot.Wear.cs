@@ -231,6 +231,7 @@ namespace Ironhorse.Game
 
             if (!S.StoryActive) return;
             int uses = S.WorksUses, now = S.WorksUsesLeft;
+            Live(() => { if (S.WorksUsesLeft != now) _dirty = true; });
             var strip = Box(col.transform, BCardDeep, -1, 116, "Works");
             Row(strip.gameObject, 16, new RectOffset(24, 18, 12, 12), TextAnchor.MiddleLeft);
             T1(strip.transform, S.StorySeason.WorksName, 34, BGold, TextAnchor.MiddleLeft, true);

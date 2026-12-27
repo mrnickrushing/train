@@ -21,6 +21,12 @@ namespace Ironhorse.Tests
         HaulerState Wagon() { return _s.State.haulers.First(h => h.defId == Haulage.StarterId); }
 
         [Test]
+        public void TheFreeWagon_IsNoCoinMill()
+        {
+            Assert.AreEqual(0, Haulage.SellPrice(Haulage.Hauler(Haulage.StarterId), 1), "sold and taken again for free");
+        }
+
+        [Test]
         public void Content_EveryProjectHasARouteAndEveryHaulerCanReachSomething()
         {
             foreach (var p in DepthContent.Projects) Assert.IsNotNull(Haulage.Route(p.Id), p.Id);

@@ -86,6 +86,8 @@ namespace Ironhorse.Game
                         var plots = S.FreePlots();
                         if (plots.Count > 0) return World("g3.plot", "See the glowing plots? Tap one and the crew starts building.", WorldLayout.Plots[plots[0]] + Vector3.up * 2, true);
                     }
+                    // Timber spent on something else: fetch more first.
+                    if (st.buildings.All(b => b.defId != "sawmill") && GameDatabase.Building("sawmill").CostResources.Any(r => S.Amount(r.id) < r.amount)) return TrainSteps(g.Id, dusty, title);
                     if (title == "Build")
                         return _buildTab != BuildingCategory.Production
                             ? Step("g3.tab", "Mills and smelters are under <b>Industry</b>. Tap that tab.", "tab.Industry", true)
@@ -94,15 +96,16 @@ namespace Ironhorse.Game
                     return Point("g3", "Clara Whitlock, territory engineer. That timber's no good as logs. Tap <b>Build</b> and let's raise a Sawmill.", Nav("Build"), true);
                 }
                 case "g4":
-                    return MillSteps(title);
+                    return MillSteps(title, dusty);
                 default:
                 {
+                    if (title == null) S.PostTutorialOrder(); // make sure there's an order the player can fill
+                    if (title != "Contracts" && !S.State.contracts.Any(S.CanDeliver)) return TrainSteps(g.Id, dusty, title); // nothing in the warehouse
                     if (title == "Contracts")
                         return S.State.contracts.Any(S.CanDeliver)
                             ? Step("g5.deliver", "Mayor Quill needs goods you've got in the warehouse. Tap <b>Deliver</b> and collect your pay!", "contract.deliver")
                             : Step("g5.wait", "No order you can fill yet. Close this and keep hauling.", "board.close");
                     if (title != null) return Step("g5.close", "Let's close this for now.", "board.close");
-                    S.PostTutorialOrder(); // make sure there's an order the player can fill
                     return Point("g5", "Townsfolk post orders on the <b>Contracts</b> board. Fill one for coins, XP and gold nuggets. Tap <b>Contracts</b>.", Nav("Contracts"));
                 }
             }
@@ -136,6 +139,8 @@ namespace Ironhorse.Game
             {
                 if (_selectedTrain != dusty.uid) return Step(goal + ".close3", "Let's close this and pick Dusty.", "board.close");
                 if (_selDest != "pinecrest") return Step(goal + ".dest", "<b>Pinecrest Logging Camp</b> has the timber we need. Tap its postcard.", "dest.pinecrest");
+                if (S.WagonsOf(dusty).Count == 0) return Step(goal + ".wagon", "Dusty needs her flatcar to haul logs. Tap the empty spot and couple it again.", "wagon.add");
+                if (!S.PreviewDispatch(dusty, GameDatabase.Destination("pinecrest")).Possible) return null; // the board says why (fuel)
                 return Step(goal + ".go", "Dusty's flatcar hauls logs. Tap <b>Send Train</b> and off she goes!", "dispatch.send");
             }
             if (title != null) return Step(goal + ".close", "Let's close this for now.", "board.close");
@@ -143,7 +148,7 @@ namespace Ironhorse.Game
         }
 
         /// <summary>Open the sawmill, fill its belt and collect the planks (goal 4).</summary>
-        CoachStep MillSteps(string title)
+        CoachStep MillSteps(string title, TrainState dusty)
         {
             var mill = S.State.buildings.FirstOrDefault(b => b.defId == "sawmill");
             if (mill == null) return null;
@@ -157,11 +162,10 @@ namespace Ironhorse.Game
                 if (S.IsProducing(mill)) return Step("g4.close", "The saws are running. Close this; the mill keeps working while you do other things.", "board.close", true);
                 return Step("g4.timber", "We're out of timber. Close this and send Dusty to Pinecrest for more.", "board.close", true);
             }
+            if (S.FinishedJobs(mill) == 0 && !S.IsProducing(mill) && S.AffordableBatches(mill) == 0) return TrainSteps("g4", dusty, title); // out of timber
             if (title != null) return Step("g4.close2", "Let's close this for now.", "board.close", true);
             if (S.FinishedJobs(mill) > 0) return World("g4.ready", "Planks are ready! Tap them over the sawmill to collect.", at, true);
             if (S.IsProducing(mill)) return Info("g4.wait", "The sawmill's busy. Batches take a minute, and you can tap the mill any time to check on it.", true);
-            if (S.AffordableBatches(mill) == 0 && S.State.trains.Any(t => t.IsIdle && !S.HasArrived(t)))
-                return Point("g4.haul", "The mill needs 6 timber a batch. Tap <b>Trains</b> and send Dusty to Pinecrest.", Nav("Trains"), true);
             return World("g4", "Your sawmill's up! Tap it to open it.", at, true);
         }
 

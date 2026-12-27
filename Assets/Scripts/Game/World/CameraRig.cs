@@ -83,6 +83,7 @@ namespace Ironhorse.Game
 
         void Update()
         {
+            if (Input.touchCount == 0) { _multiTouch = false; _panFinger = -1; } // both fingers of a pinch lifted at once
             if (Input.touchSupported && Input.touchCount > 0) HandleTouch();
             else HandleMouse();
 
@@ -175,19 +176,19 @@ namespace Ironhorse.Game
                 if (!_multiTouch || a.phase == TouchPhase.Began || b.phase == TouchPhase.Began)
                 {
                     _multiTouch = true;
+                    _pressOverUI = UIUnder(a.position) || UIUnder(b.position);
                     _dragging = false;
                     _velocity = Vector3.zero;
                     _lastPinch = pinch;
                 }
                 else
                 {
-                    if (_lastPinch > 1 && pinch > 1) _distTarget *= Mathf.Pow(_lastPinch / pinch, 1.6f); // a bit faster than 1:1 to cross the valley quickly
+                    if (!_pressOverUI && _lastPinch > 1 && pinch > 1) _distTarget *= Mathf.Pow(_lastPinch / pinch, 1.6f); // a bit faster than 1:1 to cross the valley quickly
                     _lastPinch = pinch;
                 }
                 _panFinger = -1;
                 return;
             }
-            if (Input.touchCount == 0) { _multiTouch = false; _panFinger = -1; return; }
 
             var t = Input.GetTouch(0);
             if (t.phase == TouchPhase.Began || t.fingerId != _panFinger)
@@ -195,7 +196,7 @@ namespace Ironhorse.Game
                 // A new finger, or the finger left over after a pinch: grab the ground under it.
                 bool fresh = t.phase == TouchPhase.Began && !_multiTouch;
                 _panFinger = t.fingerId;
-                _pressOverUI = fresh && UIUnder(t.position);
+                _pressOverUI = UIUnder(t.position);
                 _pressPos = t.position;
                 _pressTime = fresh ? Time.unscaledTime : -10f; // a finger left over from a pinch never taps
                 _dragging = !fresh && !_pressOverUI;

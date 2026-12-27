@@ -185,7 +185,7 @@ namespace Ironhorse.Game
                     InCell(ct, t =>
                     {
                         var b = ShopCard(t, oo.Title, null, UIKit.Blue, null, null, x => Art(x, SupplyArt(oo.Grant), 200), null, oo.Grant, oo.Subtitle,
-                            oo.NuggetPrice.ToString(), UIKit.Green, S.Nuggets >= oo.NuggetPrice ? (Action)(() => { Result(S.BuyNuggetOffer(oo.Id)); RebuildWindow(); }) : null);
+                            oo.NuggetPrice.ToString(), UIKit.Green, S.Nuggets >= oo.NuggetPrice ? Pressed(() => { Result(S.BuyNuggetOffer(oo.Id)); RebuildWindow(); }, true) : null);
                         PriceLabelWithNugget(b, oo.NuggetPrice);
                     });
                 }
@@ -548,12 +548,8 @@ namespace Ironhorse.Game
 
         // ================================================================ Featured offer popup
 
-        /// <summary>After the welcome cards when they're showing; otherwise only if nothing else is open.</summary>
-        void QueueOffer()
-        {
-            if (_welcome.Count > 0 || (WindowOpen && (_windowTitle == "While You Were Away" || _windowTitle == "Daily"))) _welcome.Enqueue(MaybeShowFeaturedOffer);
-            else MaybeShowFeaturedOffer();
-        }
+        /// <summary>After the welcome cards, when nothing else is open.</summary>
+        void QueueOffer() { _welcome.Enqueue(MaybeShowFeaturedOffer); }
 
         void MaybeShowFeaturedOffer()
         {
@@ -724,7 +720,7 @@ namespace Ironhorse.Game
             var ends = UIKit.Label(hc.transform, "", 22, new Color(1, 0.96f, 0.86f), TextAnchor.MiddleLeft);
             UIKit.Size(ends.gameObject, -1, 30);
             ends.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.6f);
-            Action live = () => ends.text = (S.State.passXp % Balance.PassXpPerTier) + "/" + Balance.PassXpPerTier + " season XP to the next tier · ends in " + Fmt.Time(S.SeasonEndsIn);
+            Action live = () => ends.text = S.PassTier >= Balance.PassTiers ? "Every tier reached · ends in " + Fmt.Time(S.SeasonEndsIn) : (S.State.passXp % Balance.PassXpPerTier) + "/" + Balance.PassXpPerTier + " season XP to the next tier · ends in " + Fmt.Time(S.SeasonEndsIn);
             live(); Live(live);
             var buyCol = UIKit.Node("Buy", head.transform);
             UIKit.VStack(buyCol, 8, 0, TextAnchor.MiddleCenter);

@@ -128,6 +128,7 @@ namespace Ironhorse.Game
         {
             var there = Read();
             if (there != null && offered != null && there.stamp != offered.stamp && there.stamp != Known) { Propose(there); return false; }
+            if (Deferred && Unreadable(there)) { Offer = null; return false; }
             Offer = null;
             // Android: the player chose to keep this railroad over that crate; the write is only confirmed later.
             if (Deferred && offered != null && there != null && there.stamp == offered.stamp) Know(offered.stamp);

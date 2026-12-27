@@ -81,7 +81,7 @@ namespace Ironhorse.Game
 
         void StoryBoard(Transform body, Transform right)
         {
-            if (!S.StoryActive) { CloseWindow(); return; }
+            if (!S.StoryActive || _windowTitle != S.StorySeason.Name) { CloseWindow(); return; }
             var season = S.StorySeason;
             Pill(right, t => MedalIcon(t, 50), Fmt.Num(S.State.story.medals), 34);
             Pill(right, t => RenownIcon(t, 50), Fmt.Num(S.State.story.renown), 34);
@@ -228,7 +228,7 @@ namespace Ironhorse.Game
             if (prem) Pill(left.transform, t => CheckBadge(t, 48), "Active", 36, BGood, BTile);
             else
             {
-                UIKit.Size(T(left.transform, "Tiers you have already reached pay out at once.", 25, BLabel, TextAnchor.LowerLeft, false, UIKit.Heading).gameObject, -1, 60);
+                UIKit.Size(T(left.transform, "Tiers you have already reached can be claimed at once.", 25, BLabel, TextAnchor.LowerLeft, false, UIKit.Heading).gameObject, -1, 60);
                 PriceBtn(left.transform, "Unlock", UIKit.Gold, t => UIKit.NuggetIcon(t, 44), Fmt.Num(Stories.PremiumNuggets), () =>
                 {
                     var r = S.BuyStoryPremium();

@@ -66,6 +66,8 @@ namespace Ironhorse.Game
 
         void ChristmasBoard(Transform body, Transform right)
         {
+            if (!S.ChristmasOpen) { CloseWindow(); return; } // it ended while the board was open
+            if (!S.ChristmasActive) _xmasTab = "pass";
             Pill(right, t => UIKit.Icon(t, "candy_cane", 46), Fmt.Num(S.Canes), 34, Color.white, BerryDeep);
             var ends = Pill(right, tr => ClockIcon(tr, 40), "", 30);
             var et = ends.GetComponentInChildren<Text>();

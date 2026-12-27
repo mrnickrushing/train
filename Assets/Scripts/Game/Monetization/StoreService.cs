@@ -34,6 +34,7 @@ namespace Ironhorse.Game
     {
         static IStore _store;
         static float _openUntil;
+        static bool _unanswered;
         public static IStore Current
         {
             get
@@ -66,9 +67,11 @@ namespace Ironhorse.Game
         {
             // One at a time: RevenueCat keeps a single callback, so a second tap would take over the first purchase's answer.
             if (Time.realtimeSinceStartup < _openUntil) { if (done != null) done(ActionResult.Fail("The store is still answering. Try again in a moment.")); return; }
+            var can = G.Session.CanBuy(productId);
+            if (!can.Ok) { if (done != null) done(can); return; }
             var markers = G.Session.State.pendingPurchases;
             var before = new System.Collections.Generic.List<PendingPurchase>(markers);
-            G.Session.BeginPurchase(productId);
+            var marker = G.Session.BeginPurchase(productId);
             if (!GameRoot.Instance.Save())
             {
                 // The marker never reached the disk. Paying now and crashing would leave a charge nothing could deliver.
@@ -80,17 +83,25 @@ namespace Ironhorse.Game
             }
             Ridership.Clip("buy.start", productId);
             _openUntil = Time.realtimeSinceStartup + 120; // shortcut: an answer that never comes frees the shop after two minutes
+            bool late = _unanswered; // an earlier purchase never answered, so this answer may be that one's
+            _unanswered = true;
             Current.Purchase(productId, (outcome, txOrMessage) =>
             {
                 _openUntil = 0;
+                _unanswered = late;
                 ActionResult r;
                 switch (outcome)
                 {
+                    case PurchaseOutcome.Paid when late: // for this try or the earlier one: the store's list says which
+                        r = ActionResult.Success("Thank you! Your purchase is on its way.");
+                        Reconcile();
+                        break;
                     case PurchaseOutcome.Paid:
-                        r = G.Session.GrantPurchase(productId, txOrMessage);     // "purchase" is counted as it is granted
+                        r = G.Session.GrantPurchase(productId, txOrMessage, marker);     // "purchase" is counted as it is granted
+                        Reconcile(); // an earlier try at it may have been charged too
                         break;
                     case PurchaseOutcome.Cancelled:
-                        G.Session.EndPurchase(productId);
+                        if (!late) G.Session.EndPurchase(productId); // else the marker stays and the store's list decides
                         Ridership.Clip("buy.cancel", productId);
                         r = ActionResult.Fail(txOrMessage);
                         break;
@@ -261,12 +272,14 @@ namespace Ironhorse.Game
                 if (result.UserCancelled) { done(PurchaseOutcome.Cancelled, "Purchase cancelled."); return; }
                 if (result.Error != null) { done(PurchaseOutcome.Failed, result.Error.Message); return; }
                 var tx = result.StoreTransaction;
-                string id = tx != null ? tx.TransactionIdentifier : null;
-                if (string.IsNullOrEmpty(id)) // fall back to the account's newest transaction for this product
-                {
-                    var r = ToReceipts(result.CustomerInfo);
-                    if (r != null) id = r.Where(x => x.ProductId == productId).OrderByDescending(x => x.PurchasedAt).Select(x => x.TransactionId).FirstOrDefault();
-                }
+                // The answer to an earlier purchase, given up on after two minutes: its own marker delivers that one.
+                if (tx != null && !string.IsNullOrEmpty(tx.ProductIdentifier) && tx.ProductIdentifier != productId) { done(PurchaseOutcome.Failed, "The store is still answering. Your purchase will arrive in a moment."); return; }
+                // The id RevenueCat's own list uses, so the list never looks like a second payment. The store's id only if the
+                // list that came along doesn't have this purchase yet (shortcut: buying the same pack again within a minute of
+                // that could deliver the first twice; holding everyone's reward back until the list agrees would be worse).
+                var r = ToReceipts(result.CustomerInfo);
+                string id = r != null ? r.Where(x => x.ProductId == productId).OrderByDescending(x => x.PurchasedAt).Select(x => x.TransactionId).FirstOrDefault() : null;
+                if (tx != null && (string.IsNullOrEmpty(id) || G.Session.State.transactions.Contains(id))) id = tx.TransactionIdentifier;
                 done(PurchaseOutcome.Paid, id);
             }, "inapp");
         }
@@ -298,8 +311,8 @@ namespace Ironhorse.Game
                 _switching = Switching = false;
                 if (_askedFor != appUserId) { Identify(_askedFor); return; }   // asked for another account meanwhile
                 if (info == null) return;
+                Ironhorse.Game.Store.Deliver(ToReceipts(info)); // first: a Starter Pack still owed comes with its coins and nuggets
                 if (!string.IsNullOrEmpty(appUserId)) G.Session.RestoreNonConsumables(info.AllPurchasedProductIdentifiers); // one-time items follow the account
-                Ironhorse.Game.Store.Deliver(ToReceipts(info));
             };
             if (!string.IsNullOrEmpty(appUserId))
                 _purchases.LogIn(appUserId, (info, created, error) =>
@@ -321,6 +334,7 @@ namespace Ironhorse.Game
             _purchases.RestorePurchases((info, error) =>
             {
                 if (error != null) { done(-1); return; }
+                Ironhorse.Game.Store.Deliver(ToReceipts(info)); // what is still owed comes whole, before ownership is restored
                 done(G.Session.RestoreNonConsumables(info.AllPurchasedProductIdentifiers));
             });
         }

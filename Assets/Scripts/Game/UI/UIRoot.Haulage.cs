@@ -393,6 +393,8 @@ namespace Ironhorse.Game
         float _siteTick;
 
         public bool SiteOpen { get { return _site != null; } }
+        /// <summary>The project whose delivery view is open, or null.</summary>
+        public string SiteId { get { return _siteId; } }
 
         /// <summary>Flies to a project on the map and opens its delivery view.</summary>
         public void OpenProjectSite(string projectId)
@@ -419,7 +421,7 @@ namespace Ironhorse.Game
             _site = null;
             _siteId = null;
             _siteLive.Clear();
-            SetHudVisible(true);
+            SetHudVisible(!WindowOpen);
         }
 
         /// <summary>Rebuilds the open site view (on any change) and runs its live timers.</summary>
@@ -441,6 +443,7 @@ namespace Ironhorse.Game
             if (def == null || pr.done || !S.IsProjectUnlocked(def)) { CloseProjectSite(); return; } // finished, or its season ended
             float scroll = -1;
             bool first = _site == null;
+            int layer = first ? -1 : _site.transform.GetSiblingIndex(); // a popup on top of the site stays on top
             if (_site != null)
             {
                 var old = _site.GetComponentInChildren<ScrollRect>();
@@ -453,6 +456,7 @@ namespace Ironhorse.Game
 
             var root = UIKit.Node("Site", _popupLayer);
             UIKit.Stretch(root);
+            if (layer >= 0) root.transform.SetSiblingIndex(layer);
             _site = root;
             var block = root.AddComponent<Image>();
             block.color = new Color(0, 0, 0, 0); // the map stays visible but doesn't take taps while the view is up

@@ -155,13 +155,11 @@ namespace Ironhorse.Game
             }
         }
 
-        /// <summary>Opens dispatch for the first idle train (the destination list is right there), else the fleet.</summary>
+        /// <summary>Opens dispatch for this outpost with a train that can go there, else the fleet.</summary>
         void SendTrainTo(DestinationDef d)
         {
-            var idle = S.State.trains.FirstOrDefault(t => t.IsIdle && !S.HasArrived(t));
-            if (idle != null) OpenTrain(idle.uid);
-            else OpenFleet();
-            Toast("Send a train to " + d.Name, true);
+            OpenTrainTo(d.Id);
+            if (WindowOpen && _windowTitle == "Send a Train") Toast("Send a train to " + d.Name, true);
         }
 
         public void CloseResourceInfo()

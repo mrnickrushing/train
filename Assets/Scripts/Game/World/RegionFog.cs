@@ -91,7 +91,7 @@ namespace Ironhorse.Game
             if (_poll > 0) return;
             _poll = 0.5f;
             var ui = UIRoot.Instance;
-            bool busy = ui == null || ui.WindowOpen || ui.SiteOpen || (Celebrations.Instance != null && Celebrations.Instance.Busy)
+            bool busy = ui == null || ui.WindowOpen || ui.SiteOpen || (TownView.Instance != null && TownView.Instance.PlacingDefId != null) || (Celebrations.Instance != null && Celebrations.Instance.Busy)
                 || (ProjectSites.Instance != null && ProjectSites.Instance.Animating);
             if (G.Session.NorthOpen && !busy) StartCoroutine(Lift());
         }

@@ -41,6 +41,7 @@ namespace Ironhorse.Game
                 {
                     int got = S.CollectAllRent();
                     if (got > 0) { AudioManager.Play(Sfx.Coin); Toast("+" + got + " coins collected", true); }
+                    else Toast("No rent waiting yet", false);
                 }, 380, 80, true, 34);
 
             var row = UIKit.Node("Row", body);
@@ -73,8 +74,9 @@ namespace Ironhorse.Game
 
             var lv = HBox(card.transform, 12, 0, TextAnchor.MiddleLeft, -1, 40);
             T(lv.transform, "Level", 32, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading).horizontalOverflow = HorizontalWrapMode.Overflow;
-            Segs(lv.transform, Balance.MaxBuildingLevel, b.level, 0, 24);
-            T(lv.transform, b.level + " / " + Balance.MaxBuildingLevel, 32, Color.white, TextAnchor.MiddleRight, true).horizontalOverflow = HorizontalWrapMode.Overflow;
+            int most = Mathf.Max(b.level, d.Effect == CivicEffect.ContractSlot ? Balance.MaxTelegraphLevel : Balance.MaxBuildingLevel);
+            Segs(lv.transform, most, b.level, 0, 24);
+            T(lv.transform, b.level + " / " + most, 32, Color.white, TextAnchor.MiddleRight, true).horizontalOverflow = HorizontalWrapMode.Overflow;
             string about = d.Category == BuildingCategory.Residential ? "Home to " + Mathf.RoundToInt(d.Population * Balance.BuildingLevelMultiplier(b.level)) + " settlers who pay rent." : d.Blurb;
             var blurb = T(card.transform, about, 30, BLabel, TextAnchor.UpperLeft, false, UIKit.Heading);
             UIKit.Size(blurb.gameObject, -1, 76);
@@ -89,7 +91,8 @@ namespace Ironhorse.Game
             var up = Box(card.transform, BChip, -1, -1, "Upgrade");
             Stack(up.gameObject, 10, new RectOffset(16, 16, 12, 14), TextAnchor.UpperLeft);
             T1(up.transform, "Upgrade to level " + (b.level + 1), 34, BGold, TextAnchor.MiddleLeft, true);
-            string what = d.Category == BuildingCategory.Residential ? "+25% settlers and rent" : d.Category == BuildingCategory.Production ? "+25% speed and +1 batch" : "+25% effect";
+            string what = d.Category == BuildingCategory.Residential ? "+25% settlers and rent" : d.Category == BuildingCategory.Production ? "+25% speed and +1 batch"
+                : d.Effect == CivicEffect.ContractSlot ? "+1 contract slot" : d.Effect == CivicEffect.CoinCap ? "+30 minutes of rent storage" : d.Style == BuildingStyle.Garage ? "+1 truck bay" : "+25% effect";
             T1(up.transform, what, 30, Color.white, TextAnchor.MiddleLeft, false, UIKit.Heading);
             var res = S.BuildingUpgradeResources(b).Where(r => r.amount > 0).ToArray();
             if (res.Length > 0)
@@ -217,6 +220,7 @@ namespace Ironhorse.Game
             {
                 double left = job.endsAt - S.Now;
                 bool queued = S.Now < job.startsAt;
+                if (left <= 0 && !finished) _dirty = true; // Collect and Speed up change with it
                 lbl.text = left <= 0 ? "Ready" : queued ? "Queued" : Fmt.Time(left);
                 double total = job.endsAt - job.startsAt;
                 UIKit.SetBar(bar, left <= 0 ? 1 : queued || total <= 0 ? 0 : (float)((S.Now - job.startsAt) / total));
@@ -241,10 +245,12 @@ namespace Ironhorse.Game
             big.horizontalOverflow = HorizontalWrapMode.Overflow;
             var bar = Track(card.transform, 34, BGold);
             var note = T(card.transform, "", 30, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
+            bool some = S.PendingRent(b) > 0;
             Action live = () =>
             {
                 var bb = S.Building(uid);
                 if (bb == null) return;
+                if (!some && S.PendingRent(bb) > 0) _dirty = true; // Collect lights up
                 big.text = Fmt.Num(S.PendingRent(bb));
                 UIKit.SetBar(bar, S.RentFill(bb));
                 note.text = S.RentFill(bb) >= 1 ? "The strongbox is full. Collect before rent goes to waste." : "Settlers pay into the strongbox for up to " + Fmt.Time(S.RentStorageSeconds) + ".";
@@ -266,7 +272,7 @@ namespace Ironhorse.Game
             T(card.transform, now ?? d.Blurb, now != null ? 64 : 40, BGold, TextAnchor.MiddleLeft, true);
             if (now != null) T(card.transform, d.Blurb, 32, Color.white, TextAnchor.MiddleLeft, false, UIKit.Heading);
             if (now != null && S.CanUpgradeBuilding(b)) T(card.transform, "Level " + (b.level + 1) + ": " + EffectText(d, b.level + 1), 32, BGood, TextAnchor.MiddleLeft, false, UIKit.Heading);
-            if (d.Category == BuildingCategory.Decoration) T(card.transform, "Decorations make the town nicer to look at and count toward its population goals.", 32, Color.white, TextAnchor.MiddleLeft, false, UIKit.Heading);
+            if (d.Category == BuildingCategory.Decoration) T(card.transform, "Decorations make the town nicer to look at.", 32, Color.white, TextAnchor.MiddleLeft, false, UIKit.Heading);
             Flex(p);
         }
 

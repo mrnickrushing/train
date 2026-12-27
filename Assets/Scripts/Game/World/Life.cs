@@ -17,6 +17,7 @@ namespace Ironhorse.Game
             public Vector3 Target;
             public float Speed, Wait, Phase;
             public Animation Anim;   // drop-in art: Walk / Idle clips
+            public string Walk, Idle, Playing; // their names, and which is on (AnimationState.name makes a new string each time)
             public float GroundTimer;
         }
 
@@ -121,8 +122,13 @@ namespace Ironhorse.Game
                 var w = new Walker { T = go.transform, Area = area, Y = y, Speed = R(0.9f, 1.5f), Phase = R(0, 10), Anim = anim };
                 if (anim != null)
                 {
-                    foreach (AnimationState st in anim) { st.wrapMode = WrapMode.Loop; st.time = R(0, st.length); }
-                    Play(w, "Idle");
+                    foreach (AnimationState st in anim)
+                    {
+                        st.wrapMode = WrapMode.Loop; st.time = R(0, st.length);
+                        if (st.name.EndsWith("Walk", System.StringComparison.Ordinal)) { w.Walk = st.name; st.speed = w.Speed / 1.3f; } // one stride ≈ 1.3 m
+                        else if (st.name.EndsWith("Idle", System.StringComparison.Ordinal)) w.Idle = st.name;
+                    }
+                    Play(w, w.Idle);
                 }
                 w.T.position = RandomIn(area, y);
                 w.Y = Ground(w.T.position, y);
@@ -150,9 +156,9 @@ namespace Ironhorse.Game
 
         static void Play(Walker w, string clip)
         {
-            if (w.Anim == null) return;
-            foreach (AnimationState st in w.Anim)
-                if (st.name.EndsWith(clip)) { if (!w.Anim.IsPlaying(st.name)) w.Anim.CrossFade(st.name, 0.25f); return; }
+            if (w.Anim == null || clip == null || w.Playing == clip) return;
+            w.Playing = clip;
+            w.Anim.CrossFade(clip, 0.25f);
         }
 
         // ---------------------------------------------------------------- carts
@@ -241,7 +247,7 @@ namespace Ironhorse.Game
                 to.y = 0;
                 if (to.sqrMagnitude < 0.05f)
                 {
-                    Play(w, "Idle");
+                    Play(w, w.Idle);
                     w.Wait -= dt;
                     if (w.Wait <= 0)
                     {
@@ -259,8 +265,7 @@ namespace Ironhorse.Game
                 if (w.GroundTimer <= 0) { w.GroundTimer = 0.2f; w.Y = Ground(p, w.Y); }
                 if (w.Anim != null)
                 {
-                    Play(w, "Walk");
-                    foreach (AnimationState st in w.Anim) if (st.name.EndsWith("Walk")) st.speed = w.Speed / 1.3f; // one stride ≈ 1.3 m
+                    Play(w, w.Walk);
                     p.y = w.Y;
                 }
                 else p.y = w.Y + Mathf.Abs(Mathf.Sin((Time.time + w.Phase) * 7f)) * 0.05f; // walking bob

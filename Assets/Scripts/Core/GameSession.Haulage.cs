@@ -173,7 +173,7 @@ namespace Ironhorse.Core
             if (!State.haulerGranted && HaulageUnlocked) GrantStarterHauler();
         }
 
-        /// <summary>A new territory: projects start over, so loads on the way come back to the (emptied) warehouse.</summary>
+        /// <summary>A new territory: projects start over; loads on the way stay behind with the old warehouse.</summary>
         void ResetHaulers()
         {
             foreach (var h in State.haulers)

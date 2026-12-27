@@ -63,10 +63,10 @@ namespace Ironhorse.Game
             for (int i = S.State.deliveries.Count; i < Motor.DeliverySlots; i++) EmptyDelivery(cards);
         }
 
-        /// <summary>The truck that would take this order: the smallest idle one with room.</summary>
+        /// <summary>The truck that would take this order: the smallest idle one with room, one that needs repair only if there is no other.</summary>
         TruckState TruckFor(DeliveryState d)
         {
-            return S.State.trucks.Where(t => !t.OnJob && S.TruckLoad(t) >= d.amount).OrderBy(S.TruckLoad).FirstOrDefault();
+            return S.State.trucks.Where(t => !t.OnJob && S.TruckLoad(t) >= d.amount).OrderBy(t => S.TripsLeft(t) > 0 ? 0 : 1).ThenBy(S.TruckLoad).FirstOrDefault();
         }
 
         void DeliveryCard(Transform p, DeliveryState d)
@@ -122,7 +122,7 @@ namespace Ironhorse.Game
             var c = t != null ? Motor.Customer(t.job.customerId) : null;
             if (t != null && c != null) DepartureBanner(GameSession.TruckName(t) + " rolls out!", "to " + c.Name + " · back in " + Fmt.Time(S.TruckRemaining(t)));
             // Like the dispatch board: stay open while another truck can go, otherwise watch it pull out.
-            bool more = S.State.deliveries.Any(d => TruckFor(d) != null && S.Amount(d.resourceId) >= d.amount);
+            bool more = S.State.deliveries.Any(d => S.CanSendTruck(TruckFor(d), d).Ok);
             if (!more) CloseWindow();
         }
 

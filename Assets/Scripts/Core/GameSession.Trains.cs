@@ -214,7 +214,7 @@ namespace Ironhorse.Core
             t.cargoAmount -= moved;
             int xpMoved = t.xpCargo < 0 ? moved : Math.Min(moved, t.xpCargo);
             if (t.xpCargo >= 0) t.xpCargo -= xpMoved;
-            AddXp(Balance.XpForCargo(res, xpMoved));
+            if (xpMoved > 0) AddXp(Balance.XpForCargo(res, xpMoved));
 
             string msg = "+" + moved + " " + res.Name + UnloadStoryRaw(t);
             if (t.cargoAmount <= 0)
@@ -274,6 +274,7 @@ namespace Ironhorse.Core
             var d = GameDatabase.Locomotive(defId);
             if (d == null) return ActionResult.Fail("Unknown locomotive");
             if (!IsLocoUnlocked(d)) return ActionResult.Fail("Unlocks at level " + d.UnlockLevel);
+            if (d.PriceCoins == 0 && d.PriceNuggets == 0) return ActionResult.Fail("That engine isn't for sale");
             if (State.trains.Count >= FleetCapacity) return ActionResult.Fail(FullText);
             if (!CanAfford(d.PriceCoins, null, d.PriceNuggets)) return ActionResult.Fail(MissingText(d.PriceCoins, null, d.PriceNuggets));
             Pay(d.PriceCoins, null, d.PriceNuggets);

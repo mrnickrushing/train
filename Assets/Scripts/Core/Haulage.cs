@@ -112,7 +112,6 @@ namespace Ironhorse.Core
         public static int SellPrice(HaulerDef d, int level)
         {
             int price = d.PriceCoins > 0 ? d.PriceCoins : d.PriceNuggets * 200;
-            if (price <= 0) price = 400;
             long ups = 0;
             for (int l = 1; l < level; l++) ups += UpgradeCoins(d, l);
             return (int)(price / 2 + ups / 4);

@@ -193,7 +193,7 @@ everything (`LocalDate`, from `UtcOffsetSeconds`): `ChristmasSeason` (Dec 1-26) 
 (season, level 2, past the tutorial) the gameplay, `ChristmasOpen` keeps the board open until the 31st while rewards wait.
 State is `State.christmas`, reset when a new year's season starts (`RollChristmas`). Candy canes come from every
 `AddPassXp` (trains, contracts, goods, building), daily jobs, wishes and presents. The 25-tier Christmas Pass has a
-free track (five Evergreen blueprints = the full set) and a premium track for 450 nuggets (the Evergreen Express itself
+free track (five Evergreen blueprints = the full set) and a premium track for 600 nuggets (`Christmas.PremiumNuggets`) (the Evergreen Express itself
 at tier 12; a full blueprint set if every platform is taken). Spending canes in the Market never lowers the tier. Real money: `ironhorse.xmas_pass` ($4.99, the premium track, consumable so it sells again next year) and
 cane packs `ironhorse.canes_150` / `canes_550` ($0.99 / $2.99), all in `Catalog.Products`. Also:
 the advent calendar (missed doors for 10 nuggets or an advert, `AdReward.Advent`), three townsfolk wishes paid in
@@ -224,7 +224,7 @@ Works coin prices grow with the player's level at the start of the season (`Stor
 nuggets a season speeds up part of it and hurrying everything takes about $20 on top of what play earns; check this after any price change.
 Measure changes with the balance bot: `BOT=casual dotnet run --project Tools/BalanceSim/current -c Release "-p:BotExtra=STORY%3BWAVES" -- 29 4`
 (and without BOT for the busy player): every chapter should be finished before the next opens, the busy one not past the pass before day 9.
-Season goods live outside the warehouse limit and leftovers become medallions when the season turns.
+Season goods live outside the warehouse limit and leftovers are sold for coins when the season turns.
 UI: `UIRoot.Story.cs` (HUD banner, season board, news pages, Contracts > Story), `UIRoot.Works.cs`, `StoryScene.cs` (dialogue over the
 live map) with the lines in `StorySeasonLines.cs`. Links: `ironhorse://story[/pass|shop|rank]`. World: `ProjectSites.Stories.cs` (five
 spots used in turn, set pieces per season, centrepiece `event_<season>`), `StoryWorks.cs` (`works_<season>`). `Stories.SiteMeters` must
@@ -284,6 +284,13 @@ New events: add the name to `EVENT_NAMES` in `Tools/ridership/worker.js` (and re
 
 `ironhorse://christmas[/advent|wishes|market]` and `ironhorse://shop` (`UI/UIRoot.Links.cs`, scheme registered in
 `ProjectSetup`). The App Store in-app event's deep link is `ironhorse://christmas`. Links wait in the welcome queue.
+
+## Purchases that arrive late or twice
+
+`BeginPurchase` saves a marker before the store's sheet opens; `GrantPurchase(product, id, marker)` (the store's answer) and `ReconcilePurchases`
+(RevenueCat's customer info) both deliver against it. RevenueCat's list and the store name the same payment by **different ids**: the list's id is
+the one recorded, the store's only when the list lags behind, and a marker also counts what it was given (`settled`) so neither path repeats the other.
+A pass already unlocked, or a Christmas purchase after the 26th, pays nuggets instead (`PaidGrant`); `CanBuy` is asked before the sheet opens.
 
 ## Rewarded adverts
 

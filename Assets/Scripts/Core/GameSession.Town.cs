@@ -98,7 +98,7 @@ namespace Ironhorse.Core
         public bool CanUpgradeBuilding(BuildingState b)
         {
             var d = GameDatabase.Building(b.defId);
-            return d.Category != BuildingCategory.Decoration && b.level < Balance.MaxBuildingLevel;
+            return d.Category != BuildingCategory.Decoration && b.level < (d.Effect == CivicEffect.ContractSlot ? Balance.MaxTelegraphLevel : Balance.MaxBuildingLevel);
         }
 
         public ActionResult UpgradeBuilding(int uid)

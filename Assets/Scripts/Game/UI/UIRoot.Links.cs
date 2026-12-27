@@ -12,10 +12,15 @@ namespace Ironhorse.Game
     {
         public const string LinkScheme = "ironhorse";
 
+        static string _coldLink;
+
         void ListenForLinks()
         {
             Application.deepLinkActivated += OnDeepLink;
-            if (!string.IsNullOrEmpty(Application.absoluteURL)) OnDeepLink(Application.absoluteURL); // cold start from a link
+            // Cold start from a link. The address stays the same when the scene is built again (a charter, another railroad).
+            if (string.IsNullOrEmpty(Application.absoluteURL) || Application.absoluteURL == _coldLink) return;
+            _coldLink = Application.absoluteURL;
+            OnDeepLink(_coldLink);
         }
 
         void OnDestroy() { Application.deepLinkActivated -= OnDeepLink; }

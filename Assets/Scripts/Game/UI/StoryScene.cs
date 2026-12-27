@@ -225,7 +225,7 @@ namespace Ironhorse.Game
 
             for (float t = 1; t > 0; t -= Time.unscaledDeltaTime / 0.18f) { group.alpha = t; yield return null; }
             Object.Destroy(root.gameObject);
-            if (UIRoot.Instance != null) UIRoot.Instance.SetHudVisible(!UIRoot.Instance.WindowOpen);
+            if (UIRoot.Instance != null) UIRoot.Instance.SetHudVisible(!UIRoot.Instance.WindowOpen && !UIRoot.Instance.SiteOpen);
         }
 
         static Image LetterBar(Transform p, float y)

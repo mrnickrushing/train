@@ -24,7 +24,7 @@ namespace Ironhorse.Game
 
         void WorksBoard(Transform body, Transform right)
         {
-            if (!S.StoryActive) { CloseWindow(); return; }
+            if (!S.StoryActive || _windowTitle != S.StorySeason.WorksName) { CloseWindow(); return; }
             var season = S.StorySeason;
             var x = S.State.story;
             _boardSub = "Level " + S.StoryWorksLevel;
@@ -173,7 +173,7 @@ namespace Ironhorse.Game
             var foot = HBox(v.transform, 12, 0, TextAnchor.MiddleLeft, -1, 92);
             var notes = VBox(foot.transform, 6, 0, TextAnchor.MiddleLeft, -1, -1, 1);
             var mend = T1(notes.transform, "", 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
-            Action tick = () => { double m = S.WorksMendsIn; mend.text = m <= 0 ? "In full repair" : "+1 in " + Fmt.Time(m); };
+            Action tick = () => { double m = S.WorksMendsIn; mend.text = m <= 0 ? "In full repair" : "+1 in " + Fmt.Time(m); if (S.WorksUsesLeft != left_) _dirty = true; };
             tick(); Live(tick);
             T1(notes.transform, x.premium ? "Pass bonus: +" + Stories.PremiumUses : "Premium pass: +" + Stories.PremiumUses + " durability", 26, x.premium ? BGold : BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
             if (S.WorksReady > 0) Big(foot.transform, "Collect", UIKit.Gold, () => Result(S.CollectWorks(), Sfx.Coin), 250, 88, true, 42);
@@ -198,7 +198,7 @@ namespace Ironhorse.Game
         /// <summary>The works' upgrades: durability and repair time on top, each product's batch below.</summary>
         void WorksUpgradeBoard(Transform body, Transform right)
         {
-            if (!S.StoryActive) { CloseWindow(); return; }
+            if (!S.StoryActive || _windowTitle != S.StorySeason.WorksName) { CloseWindow(); return; }
             var season = S.StorySeason;
             _boardSub = "Level " + S.StoryWorksLevel;
             Pill(right, t => UIKit.ResIcon(t, season.RawId, 46), Fmt.Num(S.Amount(season.RawId)), 34);

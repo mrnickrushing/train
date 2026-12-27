@@ -152,6 +152,7 @@ namespace Ironhorse.Game
         /// <summary>Builds the world over several frames so the loading screen can draw and animate.</summary>
         System.Collections.IEnumerator BuildWorld(GameState state, bool fresh)
         {
+            double lastPlayed = state.lastSavedAt; // before the first save of this launch
             _loading.SetProgress(0.05f, "Surveying the valley...");
             yield return null;
             var world = new GameObject("World").transform;
@@ -203,7 +204,7 @@ namespace Ironhorse.Game
                 PendingWelcome = null;
                 StartCoroutine(Delayed(1.5f, () => Celebrations.Instance.Play("project", "Welcome to " + state.townName + "!", msg, force: true)));
             }
-            else if (!fresh) WelcomeBack(state);
+            else if (!fresh) WelcomeBack(state, lastPlayed);
             else Invoke(nameof(Intro), 2.2f);
             _worldUp = true;
             yield return _loading.Finish();
@@ -221,9 +222,9 @@ namespace Ironhorse.Game
             UIRoot.Instance.Toast("Welcome to " + G.Session.State.townName + "! Tap Trains to send Dusty out for timber.", true);
         }
 
-        void WelcomeBack(GameState state)
+        void WelcomeBack(GameState state, double lastPlayed)
         {
-            double away = Clock.Now - state.lastSavedAt;
+            double away = Clock.Now - lastPlayed;
             UIRoot.Instance.QueueWelcome(); // the away summary and today's payday
             if (away < 60 || G.Session.Away != null) return;
             int arrived = 0;
@@ -267,7 +268,7 @@ namespace Ironhorse.Game
                 if (Time.unscaledTime - _saveWarnedAt > 60 && UIRoot.Instance != null)
                 {
                     _saveWarnedAt = Time.unscaledTime;
-                    UIRoot.Instance.Toast("Couldn't save your railroad. Check your iPhone's free storage.", false);
+                    UIRoot.Instance.Toast("Couldn't save your railroad. Check your phone's free storage.", false);
                 }
             }
             return ok;
@@ -307,7 +308,7 @@ namespace Ironhorse.Game
         public void Adopt(GameState state, Strongbox.Crate from)
         {
             state.lastSavedAt = Math.Max(state.lastSavedAt, Clock.Now);
-            if (!SaveSystem.Save(state)) { UIRoot.Instance.Toast("Couldn't load the iCloud railroad. Check your iPhone's free storage.", false); Strongbox.AskAgain(); return; }
+            if (!SaveSystem.Save(state)) { UIRoot.Instance.Toast("Couldn't load the iCloud railroad. Check your phone's free storage.", false); Strongbox.AskAgain(); return; }
             Strongbox.Accepted(from);
             PendingWelcome = "Your railroad from iCloud is here. Welcome back to " + state.townName + "!";
             Instance = null;

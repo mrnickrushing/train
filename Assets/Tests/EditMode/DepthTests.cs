@@ -28,6 +28,19 @@ namespace Ironhorse.Tests
         // ---------------------------------------------------------------- conveyor & crew
 
         [Test]
+        public void ForemansOrders_NeverAskForMoreThanARailroadCanOwn()
+        {
+            int power = GameDatabase.Locomotives.OrderByDescending(d => d.Power).Take(Balance.Platforms).Sum(d => d.Power);
+            for (int i = 0; i < 400; i++)
+                foreach (var t in DepthContent.TaskSet(i).Tasks)
+                {
+                    if (t.Kind == TaskKind.TotalPower) Assert.LessOrEqual(t.Count, power, "set " + i);
+                    if (t.Kind == TaskKind.LocoLevels) Assert.LessOrEqual(t.Count, Balance.Platforms * Balance.MaxLocoLevel, "set " + i);
+                    if (t.Kind == TaskKind.Population) Assert.LessOrEqual(t.Count, 900, "set " + i);
+                }
+        }
+
+        [Test]
         public void Conveyor_RunsJobsBackToBack()
         {
             var b = BuildSawmill();
