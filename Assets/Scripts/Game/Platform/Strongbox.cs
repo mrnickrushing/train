@@ -107,8 +107,9 @@ namespace Ironhorse.Game
             if (crate == null) return local;
             // No railroad here (new install, or the local save is gone): the iCloud copy, even one this device wrote. After an
             // erase another device's copy is only offered.
+            if (Doomed(crate)) return local;    // erased here, and iCloud hasn't been reached since
             if (fresh && !Deferred && !erased) { var mine = Open(crate); if (mine != null) { adopted = crate; return mine; } return local; }
-            if (Seen(crate.stamp) || Doomed(crate) || Open(crate) == null) return local;
+            if (Seen(crate.stamp) || Open(crate) == null) return local;
             Propose(crate);
             return local;
         }
@@ -133,7 +134,7 @@ namespace Ironhorse.Game
             PayEmptyOwed();
             if (Deferred && Owed.Length > 0) return false;      // the emptying goes first; it is confirmed later
             var there = Read();
-            if (there != null && !Seen(there.stamp) && Open(there) != null) { Propose(there); return false; }
+            if (there != null && !Seen(there.stamp) && !Doomed(there) && Open(there) != null) { Propose(there); return false; }
             if (Deferred && Unreadable(there)) return false;
             return Write(s);
         }

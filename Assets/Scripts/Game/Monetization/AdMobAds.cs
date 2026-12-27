@@ -113,7 +113,8 @@ namespace Ironhorse.Game
 
         void Load()
         {
-            if (_loading || !_sdkUp || !ConsentInformation.CanRequestAds()) return;
+            if (_loading || !_sdkUp) return;
+            if (!ConsentInformation.CanRequestAds()) { _retryAt = Time.unscaledTime + 60; return; }
             _loading = true; _retryAt = 0;
             int round = _privacyRound;
             var request = new AdRequest();

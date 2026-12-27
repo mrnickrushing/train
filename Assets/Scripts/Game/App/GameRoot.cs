@@ -317,6 +317,7 @@ namespace Ironhorse.Game
             if (state.transactions == null) state.transactions = new List<string>();
             state.pendingPurchases.AddRange(here.pendingPurchases.Where(m => !state.pendingPurchases.Any(x => x.productId == m.productId && x.startedAt == m.startedAt)));
             state.transactions.AddRange(here.transactions.Except(state.transactions).ToList());
+            new GameSession(state, Clock).RestoreNonConsumables(here.ownedProducts); // so are the one-time items
             if (!SaveSystem.Save(state)) { UIRoot.Instance.Toast("Couldn't load the " + Strongbox.Cloud + " railroad. Check your phone's free storage.", false); Strongbox.AskAgain(); return; }
             Strongbox.Accepted(from);
             if (here.raceKey != state.raceKey) RaceWire.Leave(here); // the replaced railroad leaves the leaderboard
