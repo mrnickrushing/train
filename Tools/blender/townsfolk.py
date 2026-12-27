@@ -65,6 +65,14 @@ UP = Vector((0, 0, 1))
 
 ORDER = [b.name for b in arm.data.bones]  # parents come before children
 
+# The models arrive with their arms held out (the lady's straight out): how far to turn each upper arm so it hangs.
+HANG = {}
+for side in ("Left", "Right"):
+    d = pbs[side + "ForeArm"].matrix.translation - pbs[side + "Arm"].matrix.translation
+    out = math.degrees(math.atan2(d.x, -d.z))           # 0 = straight down, + = towards +X
+    HANG[side + "Arm"] = [(Vector((0, 1, 0)), out - math.copysign(13, out))]
+    print("[folk]", pid, side, "arm held out", round(out), "degrees")
+
 
 def pose(rots, hip_lift=0.0):
     """rots: {bone: [(axis, degrees), ...]} applied in armature space about each bone's head."""
@@ -78,7 +86,7 @@ def pose(rots, hip_lift=0.0):
         pb = pbs[name]
         m = pb.matrix.copy()
         head = m.translation.copy()
-        for axis, deg in rots.get(name, []):
+        for axis, deg in HANG.get(name, []) + rots.get(name, []):
             r = Matrix.Rotation(math.radians(deg), 4, axis)
             m = Matrix.Translation(head) @ r @ Matrix.Translation(-head) @ m
         if name == "Hips" and hip_lift:

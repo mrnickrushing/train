@@ -1,6 +1,6 @@
 # January update: store listing + Reels plan
 
-Prepared 2026-12-09 for the first update of 2027. Nothing here is live yet. Everything in "Ships with the update" goes
+Prepared 2026-12-09; the listing part shipped with 2.0 (see `store/listing.md`), the Reels plan is still open. Everything in "Ships with the update" goes
 in with that version's submission (the keyword field and screenshots only change with a new version on the App Store),
 so it costs no extra review. Rule from the owner: no extra App Store submissions just for this.
 
@@ -61,7 +61,7 @@ after entering Play mode can fail with a NullReference while the camera spins up
 ```bash
 unity command --project-path . script eval --result-only \
   "$(sed "s/__W__/2868/; s/__H__/1320/; s/__HUD__/false/; s#__OUT__#/abs/raw1.png#" Tools/store-shot.cs)"
-python3 Tools/store-caption.py /abs/raw1.png store/shots/1_iphone.png "Run your own Wild West railroad"
+python3 Tools/store-compose.py <raw folder> iphone <out folder>
 ```
 
 iPad 13": 2752x2064. Place the camera with `CameraRig.Instance.FlyTo(pos, distance)` and the time of day with
