@@ -175,11 +175,11 @@ namespace Ironhorse.Game
                 if (jobs.Count > 0 && jobs[jobs.Count - 1].endsAt > now + 60)
                     list.Add((jobs[jobs.Count - 1].endsAt - now, s.StorySeason.WorksName + " is finished", "The goods for the story are ready to collect."));
                 var next = s.NextStoryChapter;
-                if (next != null)
+                if (next != null && s.ChapterWaitsFor(next) == null)
                 {
                     double opens = s.ChapterOpensIn(next), at = s.Now + s.UtcOffsetSeconds + opens;
                     opens += Math.Max(0, 9.5 * 3600 - (at - Math.Floor(at / 86400.0) * 86400.0));
-                    list.Add((opens, "New chapter: " + next.Def.Name, next.CharacterName + " is waiting for you, and the leaderboard starts again from zero."));
+                    list.Add((opens, "New chapter: " + next.Def.Name, next.CharacterName + " is waiting for you."));
                 }
             }
             // Christmas: tomorrow's advent door, at 9 in the morning local time.

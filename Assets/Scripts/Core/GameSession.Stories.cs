@@ -37,8 +37,15 @@ namespace Ironhorse.Core
             x.chapters.RemoveAll(p => p == null || StorySeason.Chapters.All(c => c.Def.Id != p.id));
             foreach (var c in StorySeason.Chapters)
                 if (x.chapters.All(p => p.id != c.Def.Id)) x.chapters.Add(new ProjectProgress { id = c.Def.Id });
-            // A chapter that lost a stage in an update must not point past its end.
-            foreach (var p in x.chapters) if (!p.done) p.stage = Math.Max(0, Math.Min(p.stage, Stories.Chapter(p.id).Def.Stages.Length - 1));
+            // A chapter that changed in an update must not point past its end, nor hold more than its order asks for.
+            foreach (var p in x.chapters)
+            {
+                if (p.done) continue;
+                var stages = Stories.Chapter(p.id).Def.Stages;
+                p.stage = Math.Max(0, Math.Min(p.stage, stages.Length - 1));
+                var st = stages[p.stage];
+                p.delivered = Math.Max(0, Math.Min(p.delivered, Math.Min(st.Amount, st.Alt != null ? st.Alt.Amount : st.Amount) - 1));
+            }
         }
 
         // ================================================================ Calendar
@@ -76,18 +83,25 @@ namespace Ironhorse.Core
         public double StoryEndsIn { get { return Math.Max(0, (StoryStartDay + Stories.SeasonDays) * 86400.0 - StoryNow); } }
 
         // Ranking rounds: three days each from the season's first midnight; the season's end cuts the last one short.
-        int StoryRoundToday { get { return Math.Max(0, Math.Min(Stories.Rounds - 1, (StoryDay - StoryStartDay) / Stories.ChapterDays)); } }
-        int StoryRoundDays { get { return Math.Min(Stories.ChapterDays, Stories.SeasonDays - State.story.round * Stories.ChapterDays); } }
-        public double StoryRoundEndsIn { get { return Math.Max(0, (StoryStartDay + State.story.round * Stories.ChapterDays + StoryRoundDays) * 86400.0 - StoryNow); } }
+        int StoryRoundToday { get { return Math.Max(0, Math.Min(Stories.Rounds - 1, (StoryDay - StoryStartDay) / Stories.RoundDays)); } }
+        int StoryRoundDays { get { return Math.Min(Stories.RoundDays, Stories.SeasonDays - State.story.round * Stories.RoundDays); } }
+        public double StoryRoundEndsIn { get { return Math.Max(0, (StoryStartDay + State.story.round * Stories.RoundDays + StoryRoundDays) * 86400.0 - StoryNow); } }
         double StoryRoundShare { get { return Math.Max(0, 1 - StoryRoundEndsIn / (StoryRoundDays * 86400.0)); } }
 
         /// <summary>Seconds until a chapter opens (0 = open).</summary>
         public double ChapterOpensIn(ChapterStory c)
         {
-            return Math.Max(0, (StoryStartDay + c.Index * Stories.ChapterDays) * 86400.0 - StoryNow);
+            return Math.Max(0, (StoryStartDay + Stories.OpensOnDay(c.Index)) * 86400.0 - StoryNow);
         }
 
-        public bool IsChapterOpen(ChapterStory c) { return StoryActive && StorySeason.Chapters.Contains(c) && ChapterOpensIn(c) <= 0; }
+        /// <summary>The unfinished chapter at the same place that has to be done before this one can start, or null.</summary>
+        public ChapterStory ChapterWaitsFor(ChapterStory c)
+        {
+            var before = StorySeason.Chapters.LastOrDefault(x => x.Site == c.Site && x.Index < c.Index);
+            return before != null && !Progress(before.Def.Id).done ? before : null;
+        }
+
+        public bool IsChapterOpen(ChapterStory c) { return StoryActive && StorySeason.Chapters.Contains(c) && ChapterOpensIn(c) <= 0 && ChapterWaitsFor(c) == null; }
 
         public IEnumerable<ChapterStory> OpenChapters { get { return StoryActive ? StorySeason.Chapters.Where(IsChapterOpen) : Enumerable.Empty<ChapterStory>(); } }
 

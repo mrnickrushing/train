@@ -69,12 +69,17 @@ namespace Ironhorse.Core
 
     /// <summary>
     /// Story seasons: every 14 days the story, the works in the valley and everything it makes change; within a
-    /// season a new chapter opens, and the ranking starts again, every three days. The rules are in GameSession.Stories.cs, the dialogue in
+    /// season ten chapters open one after another (OpensOnDay) and the ranking starts again every three days. The rules are in GameSession.Stories.cs, the dialogue in
     /// UI/StorySeasonLines.cs, the art in Tools/art/ai_story.py.
     /// </summary>
     public static class Stories
     {
-        public const int SeasonDays = 14, ChapterDays = 3;
+        public const int SeasonDays = 14, RoundDays = 3, Chapters = 10;
+        static readonly double[] OpenDays = { 0, 1, 2.5, 4, 5.5, 7, 8, 9.5, 10.5, 12 };
+        /// <summary>Days into the season a chapter opens (noon or midnight UTC). The last leaves two days to finish it.</summary>
+        public static double OpensOnDay(int index) { return OpenDays[index]; }
+        /// <summary>Renown of each pair of chapters. The leaderboard server allows a round every pair up to it and 500 more (mostRenown).</summary>
+        static readonly int[] RoundRenown = { 150, 190, 230, 270, 400 };
         /// <summary>Day (UTC, days since 1970) the first season starts: 27 December 2026. The leaderboard server counts from the same one.</summary>
         public const int FirstDay = 20814;
         public const int UnlockLevel = 4;
@@ -148,12 +153,14 @@ namespace Ironhorse.Core
             return a;
         }
 
-        static ChapterStory Ch(string season, int index, int site, string who, string whoName, string name, string desc, params ProjectStage[] stages)
+        static ChapterStory Ch(string season, int index, int pairStages, int site, string who, string whoName, string name, string desc, params ProjectStage[] stages)
         {
             for (int s = 0; s < stages.Length; s++)
                 for (var st = stages[s]; st != null; st = st.Alt)
                 {
-                    st.Renown = 30 + 10 * index + 5 * s;
+                    // Shared evenly by the pair's stages; what is left over goes to the last of them.
+                    int total = RoundRenown[index / 2];
+                    st.Renown = total / pairStages + (index % 2 == 1 && s == stages.Length - 1 ? total % pairStages : 0);
                     st.Medals = st.Renown / 2;
                 }
             return new ChapterStory
@@ -162,7 +169,7 @@ namespace Ironhorse.Core
                 Def = new ProjectDef
                 {
                     Id = season + (index + 1), Name = name, Description = desc, UnlockLevel = UnlockLevel, Stages = stages,
-                    Reward = new Grant { Nuggets = 5 + 3 * index, Coins = 800 + 600 * index, Medals = 40 + 15 * index },
+                    Reward = new Grant { Nuggets = 3 + 2 * index / 3, Coins = 400 + 130 * index, Medals = 20 + 10 * index / 3 },
                 },
             };
         }
@@ -176,15 +183,22 @@ namespace Ironhorse.Core
             d.Products = new[] { a, b, e };
             // One batch with the upgrades the story has got to: the third order of the season is the first that needs one.
             Func<WorksProduct, int, ProjectStage> one = (p, upgrades) => S(p.Id, p.Batch(upgrades));
-            Func<int, ProjectStage[], ChapterStory> ch = (i, st) => Ch(id, i, c[i].site, c[i].who, c[i].whoName, c[i].name, c[i].desc, st);
-            d.Chapters = new[]
+            Func<(int site, string who, string whoName, string name, string desc, string a, string b), ProjectStage, string, int, ProjectStage> Pick = (x, make, good, n) => Choice(x.a, make, x.b, good, n);
+            // Every second chapter is a short one: a player with two short sessions a day should see the last one finished.
+            ProjectStage[][] orders =
             {
-                ch(0, new[] { S(raw, 30), one(a, 0), Choice(c[0].a, one(a, 0), c[0].b, good1, 40), one(a, 1) }),
-                ch(1, new[] { one(a, 1), S(raw, 60), Choice(c[1].a, one(a, 2), c[1].b, good2, 60), one(b, 0) }),
-                ch(2, new[] { one(a, 3), one(b, 0), Choice(c[2].a, one(b, 1), c[2].b, good3, 80), one(b, 2) }),
-                ch(3, new[] { S(raw, 120), one(b, 2), Choice(c[3].a, one(e, 0), c[3].b, good1, 100), one(e, 1) }),
-                ch(4, new[] { one(a, 4), one(b, 3), Choice(c[4].a, one(b, 4), c[4].b, good2, 120), S(raw, 90), one(e, 2) }),
+                new[] { S(raw, 30), one(a, 0), Pick(c[0], one(a, 0), good1, 40) },
+                new[] { one(a, 1), Pick(c[1], one(a, 1), good3, 45) },
+                new[] { one(a, 2), S(raw, 30), Pick(c[2], one(a, 2), good2, 50) },
+                new[] { one(b, 0), Pick(c[3], one(b, 0), good3, 55) },
+                new[] { one(a, 3), one(b, 1), Pick(c[4], one(b, 1), good1, 60) },
+                new[] { one(b, 1), Pick(c[5], one(a, 3), good2, 60) },
+                new[] { S(good3, 40), one(b, 2), Pick(c[6], one(e, 0), good1, 65) },
+                new[] { one(e, 0), Pick(c[7], one(b, 2), good3, 70) },
+                new[] { one(b, 3), S(raw, 60), Pick(c[8], one(e, 1), good1, 75) },
+                new[] { one(a, 4), Pick(c[9], one(b, 4), good2, 80), one(e, 2) },
             };
+            d.Chapters = orders.Select((st, i) => Ch(id, i, orders[i / 2 * 2].Length + orders[i / 2 * 2 + 1].Length, c[i].site, c[i].who, c[i].whoName, c[i].name, c[i].desc, st)).ToArray();
             return d;
         }
 
@@ -197,36 +211,56 @@ namespace Ironhorse.Core
                 "Thaw Works", 0x5FA8D8, "ev_salt", "ev_grit", "ev_rations", "ev_brine", "coal", "grain", "timber", new[]
                 {
                     (0, "mags", Mags, "Dig Out the Mail", "The night mail is stuck in a drift with forty aboard.", "Clear the siding", "Keep the boiler lit"),
-                    (3, "amos", Amos, "The Doctor's Road", "The hospital road is a sheet of ice and the doctor has rounds to make.", "Grit the hill", "Feed the ward"),
+                    (2, "amos", Amos, "The Frozen Pump", "The town pump froze, and the school stove with it.", "Grit the school path", "Stack the school stove"),
+                    (3, "amos", Amos, "The Doctor's Road", "A road of ice, and a doctor with rounds to make.", "Grit the hill", "Feed the ward"),
                     (1, "mags", Mags, "Lanterns on the Ridge", "Three farms on the ridge have gone dark.", "Send supper up", "Send firewood up"),
+                    (4, "mags", Mags, "The Snowbound Herd", "Two hundred cattle are standing in a white canyon.", "Feed the drovers", "Keep the fires lit"),
+                    (0, "amos", Amos, "Wires Under Ice", "The wire is down. Nobody knows who needs help.", "Grit the pole road", "Feed the linemen"),
                     (2, "amos", Amos, "Fever at Fort Calder", "Medicine for the fort is frozen in the yard.", "Thaw the points", "Heat the infirmary"),
+                    (3, "mags", Mags, "The Schoolhouse Train", "Nineteen children, one teacher, one stopped train.", "Pack their suppers", "Shore up the snowshed"),
+                    (1, "mags", Mags, "The Last Drift", "One drift before the pass, taller than the depot.", "Melt the face", "Fire the plow"),
                     (4, "mags", Mags, "Open the Pass", "One last push and trains run over the top again.", "Provision the crew", "Stock the pass house"),
                 }),
             Season("expo", "The Grand Exposition", "The biggest show in the West picked your valley. Build it before the crowds arrive.",
                 "Exposition Workshop", 0xC8402E, "ev_canvas", "ev_tents", "ev_stalls", "ev_balloons", "timber", "grain", "coal", new[]
                 {
                     (4, "zora", Zora, "Raise the Big Top", "No tents, no show.", "Raise the side show", "Build the grandstand"),
+                    (1, "zora", Zora, "Two Elephants, One Bridge", "The elephants do not care for the bridge.", "Tent the elephants", "Heat the elephant barn"),
                     (0, "otto", Otto, "Hungry Crowds", "Ten thousand visitors and one bakery.", "Shade the picnic field", "Bake for opening day"),
                     (2, "zora", Zora, "The Midway", "Every great fair needs a street of wonders.", "Open more stalls", "Light the midway"),
+                    (3, "otto", Otto, "Thirty-One Horses", "The carousel came in crates, without instructions.", "Open the ticket stalls", "Build the turntable"),
+                    (4, "zora", Zora, "The Great Parade", "No one buys a ticket to a fair they haven't heard.", "Dress the wagons", "Feed the marching band"),
                     (1, "otto", Otto, "Up, Up and Away", "Otto promised balloons. Plural.", "Fly a second balloon", "Build the launch deck"),
+                    (0, "otto", Otto, "Rehearsal in the Rain", "The last rehearsal, and the sky has other plans.", "Cover the food stalls", "Dry the costumes"),
+                    (2, "zora", Zora, "Blackwell's Bigger Fair", "A second fair opens down the road. It's Blackwell's.", "Fly a banner balloon", "Raise a bigger gate"),
                     (3, "zora", Zora, "Opening Night", "The governor is coming, and so is Blackwell.", "Feed the governor's party", "Feed the whole town"),
                 }),
             Season("highwater", "High Water", "Spring melt has the river over its banks. Hold the levees and keep the town dry.",
                 "Flood Works", 0x2E8C8A, "ev_clay", "ev_bricks", "ev_skiffs", "ev_crocks", "coal", "timber", "grain", new[]
                 {
                     (3, "joss", Joss, "Hold the West Bank", "The levee is weeping. It will not weep for long.", "Double the wall", "Fire the pumps"),
+                    (2, "ines", Ines, "The Mail Must Float", "The post office is an island this morning.", "Raise the front steps", "Feed the mail crew"),
                     (0, "ines", Ines, "The Drowned Road", "The north road is under four feet of river.", "Brick the culvert", "Plank the crossing"),
                     (1, "ines", Ines, "Boats for Low Street", "Families are waiting on their roofs.", "Launch more boats", "Carry food to the roofs"),
+                    (4, "joss", Joss, "Save the Seed Barn", "Next year's whole harvest is sitting in one barn.", "Row the seed out", "Dry the seed"),
+                    (3, "ines", Ines, "The Loose Barge", "Sixty tons of barge slipped its rope in the night.", "Brace the pier", "Lay a log boom"),
                     (2, "joss", Joss, "Supper on the Levee", "Two hundred shovels and not one hot meal.", "Cook for the night shift", "Keep the fires going"),
+                    (0, "ines", Ines, "The Island School", "The schoolhouse hill has water on every side.", "Row them home", "Send up supper"),
+                    (1, "joss", Joss, "The Night Watch", "Someone has to watch the wall until the crest comes.", "Hot supper for the watch", "Light the whole bank"),
                     (4, "ines", Ines, "The Crest", "The river peaks tonight.", "Man the rescue line", "Brace the bridge"),
                 }),
             Season("bonerush", "The Bone Rush", "A flood cut open the red canyon and something enormous looked out. Get it to the museum before Blackwell does.",
                 "Field Workshop", 0xC98A3A, "ev_plaster", "ev_jackets", "ev_casts", "ev_fossils", "grain", "coal", "timber", new[]
                 {
                     (2, "wren", Wren, "A Tooth in the Wall", "One tooth, as long as your hand.", "Wrap the jaw", "Feed the diggers"),
+                    (3, "tobias", Tobias, "What the Rain Uncovered", "One night of rain, and now there are more of them.", "Cover the new bones", "Roof the dig"),
                     (1, "tobias", Tobias, "Front Page News", "The paper wants proof, and so does the bank.", "Wrap the ribs", "Run the presses"),
                     (0, "wren", Wren, "The Missing Leg", "She has one leg here and one leg somewhere else.", "Cast the footprints", "Shore up the trench"),
+                    (4, "tobias", Tobias, "The Man Who Said Cow", "A famous expert from the east says she is a cow.", "Send him a cast", "Host the doubters"),
+                    (2, "wren", Wren, "The Nest", "Eleven round stones, in a ring. They are not stones.", "Wrap the eggs", "Keep the tent warm"),
                     (3, "tobias", Tobias, "Claim Jumpers", "Someone moved the survey stakes in the night.", "Crate the skull", "Lay a night's supplies"),
+                    (1, "wren", Wren, "Crossing the Canyon", "She has to cross a canyon to reach the railroad.", "Brace the long bones", "Build the loading ramp"),
+                    (0, "tobias", Tobias, "The Midnight Train", "The Syndicate plans to stop our train. We planned too.", "Load decoy crates", "Feed the night guard"),
                     (4, "wren", Wren, "She Stands", "Sixty feet of queen, and a town to see her.", "Cast a second skeleton", "Light the great hall"),
                 }),
         };
@@ -291,7 +325,7 @@ namespace Ironhorse.Core
             new RivalLine { Name = "Dusty Gulch Tramway", Pace = 0.9f },
         };
 
-        public static int Rounds { get { return (SeasonDays + ChapterDays - 1) / ChapterDays; } }
+        public static int Rounds { get { return (SeasonDays + RoundDays - 1) / RoundDays; } }
 
         /// <summary>The renown that wins a round: about what finishing its chapter and running trains in between earns.</summary>
         public static int TopScore(int round) { return 260 + 50 * round; }

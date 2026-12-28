@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using Ironhorse.Core;
 using NUnit.Framework;
@@ -49,7 +50,8 @@ namespace Ironhorse.Tests
             Assert.AreEqual(ids.Count, ids.Distinct().Count());
             foreach (var s in Stories.Seasons)
             {
-                Assert.AreEqual(5, s.Chapters.Length);
+                Assert.AreEqual(Stories.Chapters, s.Chapters.Length);
+                for (int i = 5; i < s.Chapters.Length; i++) Assert.AreEqual(s.Chapters[i - 5].Site, s.Chapters[i].Site, "a place is used again five chapters later");
                 Assert.AreEqual(s.Id, GameDatabase.Resource(s.RawId).Season);
                 foreach (var c in s.Chapters)
                 {
@@ -66,16 +68,61 @@ namespace Ironhorse.Tests
         }
 
         [Test]
-        public void Chapters_OpenEveryThreeDays()
+        public void Chapters_OpenThroughTheSeason()
         {
             Assert.IsTrue(_s.StoryActive);
-            for (int i = 0; i < 5; i++)
+            double start = Math.Floor(_clock.Now / Day) * Day;
+            var days = new[] { 0, 1, 2.5, 4, 5.5, 7, 8, 9.5, 10.5, 12 };
+            for (int i = 0; i < Stories.Chapters; i++)
             {
+                Assert.AreEqual(days[i], Stories.OpensOnDay(i));
+                _clock.Now = start + days[i] * Day + 60;
+                _s.Tick();
                 Assert.AreEqual(i + 1, _s.OpenChapters.Count());
-                Assert.AreEqual(i < 4, _s.NextStoryChapter != null);
-                _clock.Now += Stories.ChapterDays * Day;
-                if (i < 4) _s.Tick();
+                Assert.AreEqual(i < Stories.Chapters - 1, _s.NextStoryChapter != null);
+                Finish(_s.StorySeason.Chapters[i]);
             }
+        }
+
+        [Test]
+        public void SmallerOrderInAnUpdate_CanStillBeFinished()
+        {
+            var c = _s.StorySeason.Chapters[0];
+            var pr = _s.Progress(c.Def.Id);
+            pr.delivered = 500;
+            pr.stage = 0;
+            var s = new GameSession(_s.State, _clock);
+            string id = c.Def.Stages[0].ResourceId;
+            s.State.inventory.Change(id, 50);
+            Assert.IsTrue(s.DeliverToProject(c.Def.Id).Ok);
+            Assert.AreEqual(1, s.Progress(c.Def.Id).stage);
+        }
+
+        [Test]
+        public void SecondChapterAtAPlace_WaitsForTheFirst()
+        {
+            var c = _s.StorySeason.Chapters;
+            _clock.Now += 8 * Day;
+            _s.Tick();
+            Assert.AreEqual(0, _s.ChapterOpensIn(c[5]));
+            Assert.IsFalse(_s.IsChapterOpen(c[5]));
+            Assert.AreSame(c[0], _s.ChapterWaitsFor(c[5]));
+            StringAssert.Contains(c[0].Def.Name, _s.ProjectLockText(c[5].Def));
+            Finish(c[0]);
+            Assert.IsTrue(_s.IsChapterOpen(c[5]));
+        }
+
+        [Test]
+        public void ARound_PaysWhatTheServerAllows()
+        {
+            var most = new[] { 150, 190, 230, 270, 400 }; // mostRenown in Tools/ridership/worker.js
+            foreach (var s in Stories.Seasons)
+                for (int r = 0; r < most.Length; r++)
+                {
+                    Assert.AreEqual(most[r], s.Chapters.Where(c => c.Index / 2 == r).Sum(c => c.Def.Stages.Sum(st => st.Renown)));
+                    int open = s.Chapters.Where(c => Stories.OpensOnDay(c.Index) < (r + 1) * Stories.RoundDays).Sum(c => c.Def.Stages.Sum(st => st.Renown));
+                    Assert.LessOrEqual(open, most.Take(r + 1).Sum() + 250, "all of it done in one round stays well under the server's limit (500 more)");
+                }
         }
 
         [Test]
@@ -85,14 +132,14 @@ namespace Ironhorse.Tests
             {
                 var season = _s.StorySeason;
                 Assert.AreSame(Stories.Seasons[run % Stories.Seasons.Count], season);
-                _clock.Now += 12 * Day;
+                _clock.Now += 13 * Day;
                 _s.Tick();
                 foreach (var c in season.Chapters) Finish(c);
                 Assert.IsNull(_s.CurrentStoryChapter);
                 Assert.Greater(St.renown, 1000);
                 _s.State.inventory.Change(season.RawId, 40);
                 int coins = _s.Coins;
-                _clock.Now += 2 * Day;
+                _clock.Now += 1 * Day;
                 _s.Tick();
                 Assert.AreEqual(run + 1, St.run);
                 Assert.AreEqual(0, _s.Amount(season.RawId), "last season's goods are sold");
@@ -228,7 +275,7 @@ namespace Ironhorse.Tests
             foreach (var season in Stories.Seasons)
             {
                 var a = season.Products[0];
-                Assert.AreEqual(new[] { 50, 50, 60 }, season.Chapters[0].Def.Stages.Where(x => x.ResourceId == a.Id).Select(x => x.Amount).ToArray(), "the third order needs an upgrade");
+                Assert.AreEqual(new[] { 50, 50, 60 }, season.Chapters.SelectMany(c => c.Def.Stages).Where(x => x.ResourceId == a.Id).Take(3).Select(x => x.Amount).ToArray(), "the third order needs an upgrade");
                 var had = season.Products.ToDictionary(p => p.Id, p => 0);
                 foreach (var c in season.Chapters)
                     foreach (var stage in c.Def.Stages)
@@ -405,7 +452,7 @@ namespace Ironhorse.Tests
             var s = new GameSession(_s.State, _clock);
             s.Tick();
             Assert.IsTrue(s.StoryActive);
-            Assert.AreEqual(5, s.State.story.chapters.Count);
+            Assert.AreEqual(Stories.Chapters, s.State.story.chapters.Count);
         }
 
         [Test]

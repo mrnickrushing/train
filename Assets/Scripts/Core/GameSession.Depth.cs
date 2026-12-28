@@ -39,7 +39,7 @@ namespace Ironhorse.Core
         public string ProjectLockText(ProjectDef p)
         {
             var chapter = Stories.Chapter(p.Id);
-            if (chapter != null) return ChapterOpensIn(chapter) > 0 ? "This chapter hasn't opened yet" : "This story is over";
+            if (chapter != null) return ChapterOpensIn(chapter) > 0 ? "This chapter hasn't opened yet" : ChapterWaitsFor(chapter) != null ? "Finish " + ChapterWaitsFor(chapter).Def.Name + " first" : "This story is over";
             if (!RequirementMet(p)) return "Finish " + DepthContent.Project(p.Requires).Name + " first";
             return "Opens at level " + p.UnlockLevel;
         }

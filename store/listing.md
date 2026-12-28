@@ -16,7 +16,7 @@ Run your own Wild West railroad. Send steam trains to mines, ranches and logging
 
 NEW IN 2.0: A STORY EVERY TWO WEEKS
 • Four big stories take turns: a blizzard on the pass, the grandest fair in the West, a river in flood and a race for buried bones
-• Each story brings five chapters, its own characters, a new material and three goods to make in its own workshop
+• Each story brings ten chapters, its own characters, a new material and three goods to make in its own workshop
 • Upgrade the workshop to make bigger batches, finish the orders and raise something new in your valley
 • A fresh race for first place every three days: everyone starts again from zero
 
@@ -45,7 +45,7 @@ Ironhorse Frontier is free to play. Optional in-app purchases are available.
 
 The biggest update yet.
 
-• STORY SEASONS: a new story takes over your valley every two weeks. Five chapters, new characters, and a workshop with goods of its own to make and upgrade.
+• STORY SEASONS: a new story takes over your valley every two weeks. Ten chapters, new characters, and a workshop with goods of its own to make and upgrade.
 • RANKING: race for first place. Everyone starts again from zero every three days.
 • REPAIRS AND UPGRADES: engines, trucks, wagons and boats wear with use. Fix them with wrenches and upgrade their cargo and durability.
 • NEW WAYS TO RUN: scenic, express and risky runs, matched trains that haul more, rush orders, and the Six O'Clock Special.
@@ -64,7 +64,7 @@ Thank you for riding with us!
 ### Release notes
 
 The biggest update yet.
-• A new story every two weeks: five chapters, new characters, a workshop to upgrade
+• A new story every two weeks: ten chapters, new characters, a workshop to upgrade
 • A fresh ranking race every three days
 • Repair and upgrade engines, trucks, wagons and boats
 • Scenic, express and risky runs, rush orders and the Six O'Clock Special
