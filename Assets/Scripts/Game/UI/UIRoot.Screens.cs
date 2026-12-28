@@ -47,6 +47,7 @@ namespace Ironhorse.Game
             OpenTrain(idle.uid);
             _selDest = destId;
             _selByUser = true;
+            FitFor(idle.uid, destId);
             ScrollToDestination(destId);
             RebuildWindow();
         }
@@ -95,6 +96,14 @@ namespace Ironhorse.Game
             var view = TrainManager.Instance.View(uid);
             if (view != null && view.IsShownAtStation) CameraRig.Instance.FlyTo(view.LeadPosition, 70);
             ShowBoard("Send a Train", DispatchBoard);
+        }
+
+        /// <summary>The Send a Train board with the wagons to choose from open.</summary>
+        void OpenWagons(int uid)
+        {
+            OpenTrain(uid);
+            _wagonPick = uid;
+            RebuildWindow();
         }
 
         void DispatchBoard(Transform body, Transform right)
@@ -165,9 +174,9 @@ namespace Ironhorse.Game
             var card = Box(p, BCard, 540, -1, "Loco");
             Stack(card.gameObject, 5, new RectOffset(20, 20, 8, 8), TextAnchor.UpperCenter);
             T1(card.transform, d.Name, 46, BGold, TextAnchor.MiddleCenter, true);
-            var hero = Box(card.transform, BTile, -1, 158, "Hero");
+            var hero = Box(card.transform, BTile, -1, 138, "Hero");
             Row(hero.gameObject, 8, new RectOffset(8, 12, 6, 6));
-            LocoArt(hero.transform, d, 296, 146);
+            LocoArt(hero.transform, d, 270, 126);
             var stats = VBox(hero.transform, 6, 0, TextAnchor.MiddleRight, -1, -1, 1);
             stats.GetComponent<VerticalLayoutGroup>().childForceExpandWidth = false;
             Pill(stats.transform, Ico("nav_depot", 40), "Pulls " + d.Power, 30);
@@ -177,7 +186,11 @@ namespace Ironhorse.Game
             ConditionRow(card.transform, S.WearOf(t), t.durability, () => S.RepairTrain(wearUid), () => OpenVehicle(VehicleKind.Train, wearUid));
 
             var wagons = S.WagonsOf(t);
-            UIKit.Size(T1(card.transform, "Wagons  " + wagons.Count + " / " + d.Power + (t.IsIdle && !S.HasArrived(t) && wagons.Count > 0 ? "  ·  tap one to uncouple" : ""), 32, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading).gameObject, -1, 40);
+            var wt = HBox(card.transform, 10, 0, TextAnchor.MiddleLeft, -1, 54);
+            bool picking = _wagonPick == t.uid;
+            UIKit.Size(T1(wt.transform, picking && wagons.Count > 0 ? "Tap one to take it off" : "Wagons  " + wagons.Count + " / " + d.Power, 32, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading).gameObject, -1, -1, 1);
+            int pickUid = t.uid;
+            if (t.IsIdle && !S.HasArrived(t) && !picking) Tag(Big(wt.transform, "Change", BBlue, () => { _wagonPick = pickUid; RebuildWindow(); }, 190, 54, true, 32), "wagon.change");
             var slotsHolder = HBox(card.transform, 0, 0, TextAnchor.MiddleLeft, -1, 112);
             var slots = Scroller(slotsHolder.transform, "wagons", true, 12);
             var depot = S.DepotWagons();
@@ -284,6 +297,7 @@ namespace Ironhorse.Game
                 }, 380, 100, true, 46, true), "dispatch.send");
             else if (S.TripsLeft(t) <= 0) Big(bar.transform, "Repair", UIKit.Gold, () => OpenVehicle(VehicleKind.Train, uid), 380, 100, true, 44);
             else if (p.Reason != null && p.Reason.Contains("fuel")) Big(bar.transform, "Get fuel", FuelOrange, () => OpenFuel(), 380, 100, true, 44);
+            else if (t.IsIdle) Big(bar.transform, "Change wagons", BBlue, () => { _wagonPick = uid; RebuildWindow(); }, 380, 100, true, 44);
             else Big(bar.transform, "Get wagons", UIKit.WoodLight, () => OpenDepot("wagons"), 380, 100, true, 44);
         }
 
@@ -366,7 +380,8 @@ namespace Ironhorse.Game
                 return;
             }
             UIKit.Size(T(r1.transform, "Haul", 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading).gameObject, -1, -1, 1);
-            T(r1.transform, pv.Amount > 0 ? "+" + pv.Amount + " " + cargo : "No wagon", 32, pv.Amount > 0 ? BGood : BBad, TextAnchor.MiddleRight, true);
+            int spare = pv.Amount > 0 ? 0 : S.SpareWagonsFor(dest).Count;
+            T(r1.transform, pv.Amount > 0 ? "+" + pv.Amount + " " + cargo : spare > 0 ? "Wagons ready" : "No wagon", 32, pv.Amount > 0 ? BGood : spare > 0 ? BGold : BBad, TextAnchor.MiddleRight, true);
             var r2 = HBox(card.transform, 8, 0, TextAnchor.MiddleCenter, -1, 50);
             Pill(r2.transform, tr => ClockIcon(tr, 32), Fmt.Time(pv.Seconds), 26);
             Pill(r2.transform, Ico("xp", 30), "+" + pv.Xp, 26);
@@ -379,7 +394,17 @@ namespace Ironhorse.Game
             }
             card.raycastTarget = true;
             string id = dest.Id;
-            if (!sel) Clickable(card.gameObject, () => { _selDest = id; _selByUser = true; RebuildWindow(); });
+            int forUid = t.uid;
+            if (!sel) Clickable(card.gameObject, () => { _selDest = id; _selByUser = true; FitFor(forUid, id); RebuildWindow(); });
+        }
+
+        /// <summary>A destination was picked: the train takes the wagons for it that wait in the depot.</summary>
+        void FitFor(int trainUid, string destId)
+        {
+            int n = S.FitWagons(trainUid, destId);
+            if (n == 0) return;
+            AudioManager.Play(Sfx.Click);
+            Toast(n + (n == 1 ? " wagon" : " wagons") + " coupled for " + ResName(GameDatabase.Destination(destId).ResourceId), true);
         }
 
         // ================================================================ Wagon picker
@@ -389,12 +414,12 @@ namespace Ironhorse.Game
         {
             int have = S.WagonsOf(t).Count;
             var head = HBox(col, 14, 0, TextAnchor.MiddleLeft, -1, 68);
-            T(head.transform, "Couple a wagon", 42, Color.white, TextAnchor.MiddleLeft, true);
+            T(head.transform, "Choose wagons", 42, Color.white, TextAnchor.MiddleLeft, true);
             Flex(head.transform);
             T(head.transform, have + " / " + d.Power + " wagons", 30, BLabel, TextAnchor.MiddleRight, false, UIKit.Heading);
             Tag(Big(head.transform, "Done", BBlue, () => { _wagonPick = 0; RebuildWindow(); }, 170, 64, true, 34), "couple.done");
 
-            var grid = HBox(col, 0, 0, TextAnchor.UpperLeft, -1, 470);
+            var grid = HBox(col, 0, 0, TextAnchor.UpperLeft, -1, 508);
             grid.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = true;
             var strip = Scroller(grid.transform, "wagonpick", true, DestGap);
             // Usable wagons first (the ones for the chosen destination leading), locked ones last.
@@ -405,12 +430,13 @@ namespace Ironhorse.Game
             Flex(col);
             var tip = Box(col, BCard, -1, 70, "Tip");
             Row(tip.gameObject, 12, new RectOffset(20, 20, 0, 0));
-            T1(tip.transform, have >= d.Power ? d.Name.Split(' ')[0] + " can't pull more. Tap a wagon on the train to uncouple it." : "Tap a wagon on the train to uncouple it and send it to the depot.", 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
+            T1(tip.transform, have >= d.Power ? "The train is full: a wagon you swap in takes the place of one of another kind." : "Tap a wagon on the train to take it off. It goes to the depot.", 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
         }
 
         void WagonPickCard(Transform p, TrainState t, LocomotiveDef d, WagonDef wd, DestinationDef want)
         {
-            bool locked = !S.IsWagonUnlocked(wd), full = S.WagonsOf(t).Count >= d.Power;
+            bool locked = !S.IsWagonUnlocked(wd), full = S.WagonsOf(t).Count >= d.Power, can = !full || S.WagonToSwap(t, wd.Id) != null;
+            int on = S.WagonsOf(t).Count(w => w.defId == wd.Id);
             var inDepot = S.DepotWagons().Where(w => w.defId == wd.Id).ToList();
             bool fits = want != null && GameDatabase.Resource(want.ResourceId).Cargo == wd.Cargo;
             var card = Box(p, fits ? Palette.Hex(0x3B3426) : BCard, 300, -1, "Wagon " + wd.Id);
@@ -429,20 +455,21 @@ namespace Ironhorse.Game
             var stats = HBox(card.transform, 8, 0, TextAnchor.MiddleCenter, -1, 44);
             Pill(stats.transform, null, "Holds " + S.WagonCapacity(wd), 24);
             int own = S.WagonsOwned(wd.Id);
-            if (own > 0) Pill(stats.transform, null, "Own " + own, 24, BGood);
+            if (on > 0) Pill(stats.transform, null, on + " on", 24, BGold);
+            else if (own > 0 && inDepot.Count == 0) Pill(stats.transform, null, "Own " + own, 24, BGood);
             if (inDepot.Count > 0) Pill(stats.transform, null, inDepot.Count + " spare", 24, BGood);
             if (fits) T1(card.transform, "Right for " + want.Name.Split(' ')[0], 22, BGold, TextAnchor.MiddleCenter, false, UIKit.Heading);
             Flex(card.transform);
             int tuid = t.uid;
             string id2 = wd.Id;
-            Action after = () => { if (S.WagonsOf(S.Train(tuid)).Count >= d.Power) _wagonPick = 0; }; // a full train goes back to the destinations
+            Action after = () => { if (!full && S.WagonsOf(S.Train(tuid)).Count >= d.Power) _wagonPick = 0; }; // the last place filled: back to the destinations
             if (locked) T1(card.transform, "Unlocks at level " + wd.UnlockLevel, 26, BLabel, TextAnchor.MiddleCenter, false, UIKit.Heading);
             else if (inDepot.Count > 0)
             {
                 int wuid = inDepot[0].uid;
-                Tag(Big(card.transform, "Couple", UIKit.Green, () => { var r = S.AttachWagon(wuid, tuid); Result(r, Sfx.Click); if (r.Ok) after(); }, 260, 80, !full, 36), "wagon.couple." + wd.Id);
+                Tag(Big(card.transform, !full ? "Couple" : can ? "Swap in" : "All on", UIKit.Green, () => { var r = full ? S.SwapWagon(wuid, tuid) : S.AttachWagon(wuid, tuid); Result(r, Sfx.Click); if (r.Ok) after(); }, 260, 80, can, 36), "wagon.couple." + wd.Id);
             }
-            else Tag(PriceBtn(card.transform, "Buy", UIKit.Green, tr => UIKit.CoinIcon(tr, 40), Fmt.Num(wd.PriceCoins), () => { var r = S.BuyWagon(id2, tuid); Result(r, Sfx.Coin); if (r.Ok) after(); }, 260, 80, !full && S.Coins >= wd.PriceCoins, 32), "wagon.buy." + wd.Id);
+            else Tag(PriceBtn(card.transform, "Buy", UIKit.Green, tr => UIKit.CoinIcon(tr, 40), Fmt.Num(wd.PriceCoins), () => { var r = S.BuyWagon(id2, tuid); Result(r, Sfx.Coin); if (r.Ok) after(); }, 260, 80, can && S.Coins >= wd.PriceCoins, 32), "wagon.buy." + wd.Id);
         }
 
         const float DestWidth = 330, DestGap = 18;
@@ -1090,7 +1117,11 @@ namespace Ironhorse.Game
             if (train != null)
             {
                 var wagons = S.WagonsOf(train);
-                UIKit.Size(T(colC.transform, "Wagons  " + wagons.Count + " / " + d.Power, 36, Color.white, TextAnchor.MiddleLeft, true).gameObject, -1, 44);
+                int wtUid = train.uid;
+                bool home = train.IsIdle && !S.HasArrived(train);
+                var wt = HBox(colC.transform, 10, 0, TextAnchor.MiddleLeft, -1, 64);
+                UIKit.Size(T1(wt.transform, "Wagons  " + wagons.Count + " / " + d.Power, 36, Color.white, TextAnchor.MiddleLeft, true).gameObject, -1, -1, 1);
+                if (home) Big(wt.transform, "Change wagons", BBlue, () => OpenWagons(wtUid), 330, 62, true, 34);
                 var wh = HBox(colC.transform, 0, 0, TextAnchor.MiddleLeft, -1, 138);
                 var slots = Scroller(wh.transform, "depotwagons", true, 12);
                 foreach (var w in wagons) { var wd = GameDatabase.Wagon(w.defId); { var tile = Box(slots, BTile, 220, 136, "Wagon"); UIKit.HStack(tile.gameObject, 0, 0, TextAnchor.MiddleCenter); WagonArt(tile.transform, wd, 206, 122); } }
@@ -1100,7 +1131,7 @@ namespace Ironhorse.Game
                     var pl = T(e.transform, "+", 56, new Color(1, 1, 1, 0.3f), TextAnchor.MiddleCenter, true);
                     UIKit.Stretch(pl.gameObject);
                     e.raycastTarget = true;
-                    Clickable(e.gameObject, () => { _depotTab = "wagons"; RebuildWindow(); });
+                    Clickable(e.gameObject, () => { if (home) OpenWagons(wtUid); else { _depotTab = "wagons"; RebuildWindow(); } });
                 }
                 Flex(colC.transform);
                 var bottom = HBox(colC.transform, 16, 0, TextAnchor.MiddleLeft, -1, 92);

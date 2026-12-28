@@ -301,7 +301,9 @@ namespace Ironhorse.Core
             State.wagons.Add(w);
             if (attachToTrainUid != 0)
             {
-                var r = AttachWagon(w.uid, attachToTrainUid);
+                var t = Train(attachToTrainUid);
+                bool full = t != null && WagonsOf(t).Count >= GameDatabase.Locomotive(t.defId).Power;
+                var r = full ? SwapWagon(w.uid, attachToTrainUid) : AttachWagon(w.uid, attachToTrainUid);
                 if (!r) { RaiseChanged(); return ActionResult.Success(d.Name + " bought and sent to the depot (" + r.Message + ")"); }
             }
             RaiseChanged();
@@ -346,6 +348,56 @@ namespace Ironhorse.Core
             w.slot = consist.Count == 0 ? 0 : consist.Max(x => x.slot) + 1;
             RaiseChanged();
             return ActionResult.Success();
+        }
+
+        /// <summary>Spare wagons in the depot that carry what a destination loads, the roomiest first.</summary>
+        public List<WagonState> SpareWagonsFor(DestinationDef d)
+        {
+            var cargo = GameDatabase.Resource(d.ResourceId).Cargo;
+            return DepotWagons().Where(w => GameDatabase.Wagon(w.defId).Cargo == cargo).OrderByDescending(w => WagonCapacity(GameDatabase.Wagon(w.defId))).ToList();
+        }
+
+        /// <summary>Makes a train at the station up for a destination from what stands in the depot: the roomiest wagons for its cargo, others only
+        /// where there aren't enough. Wagons of other trains stay where they are. Returns how many were coupled.</summary>
+        public int FitWagons(int trainUid, string destinationId)
+        {
+            var t = Train(trainUid);
+            var d = GameDatabase.Destination(destinationId);
+            if (t == null || d == null || !t.IsIdle) return 0;
+            var cargo = GameDatabase.Resource(d.ResourceId).Cargo;
+            var now = WagonsOf(t);
+            int power = GameDatabase.Locomotive(t.defId).Power;
+            bool Right(WagonState w) { return GameDatabase.Wagon(w.defId).Cargo == cargo; }
+            var made = now.Where(Right).Concat(SpareWagonsFor(d)).OrderByDescending(w => WagonCapacity(GameDatabase.Wagon(w.defId))).Take(power).ToList(); // a tie keeps the one that is on
+            int added = made.Count(w => w.trainUid != t.uid);
+            if (added == 0) return 0;
+            made.AddRange(now.Where(w => !Right(w)).Take(power - made.Count));
+            foreach (var w in now) { w.trainUid = 0; w.slot = 0; }
+            for (int i = 0; i < made.Count; i++) { made[i].trainUid = t.uid; made[i].slot = i; }
+            RaiseChanged();
+            return added;
+        }
+
+        /// <summary>The wagon a full train gives up for one of another type: the last that isn't of that type; null when all are.</summary>
+        public WagonState WagonToSwap(TrainState t, string defId) { return WagonsOf(t).LastOrDefault(x => x.defId != defId); }
+
+        /// <summary>Puts a wagon on a train in the place of one of another type, which goes to the depot.</summary>
+        public ActionResult SwapWagon(int wagonUid, int trainUid)
+        {
+            var w = State.wagons.FirstOrDefault(x => x.uid == wagonUid);
+            var t = Train(trainUid);
+            if (w == null || t == null) return ActionResult.Fail("Unknown wagon or train");
+            if (w.trainUid == t.uid) return ActionResult.Fail("That wagon is on this train");
+            var off = WagonToSwap(t, w.defId);
+            if (off == null) return ActionResult.Fail("Every wagon on this train is one already");
+            if (w.trainUid != 0 && !Train(w.trainUid).IsIdle) return ActionResult.Fail("That wagon is out on a trip");
+            int slot = off.slot;
+            var r = DetachWagon(off.uid);
+            if (r.Ok) r = AttachWagon(w.uid, trainUid);
+            if (!r.Ok) return r;
+            w.slot = slot;
+            RaiseChanged();
+            return ActionResult.Success(GameDatabase.Wagon(w.defId).Name + " in, " + GameDatabase.Wagon(off.defId).Name + " to the depot");
         }
 
         public ActionResult DetachWagon(int wagonUid)

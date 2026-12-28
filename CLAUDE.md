@@ -72,6 +72,8 @@ no longer started: it costs money per build minute. See README → "Building for
 - How to get something: `GetMore` lists numbered steps (`StepsTo`) with have / need and a button each; the site's info row names the next one
   (`NextStepTo`) and the HUD's next-step button walks the story order (`StoryAdvice`: make, collect, haul). The story works is the first
   card under Build > Industry (`WorksCard`). A new way of making goods must appear in all of these.
+- Wagons: picking a destination makes the train up from the depot's spares (`FitWagons`; never another train's wagons). Change (Send a Train, Depot)
+  opens the list to choose by hand; on a full train `SwapWagon` trades one of another kind.
 - Rating: `UI/UIRoot.Rate.cs` asks after the level-up at levels 6, 12 and 20 (Apple's sheet on iPhone, one small card
   on Android) through the welcome queue; Settings has a Rate button.
 
