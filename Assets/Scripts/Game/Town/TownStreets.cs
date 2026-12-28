@@ -31,7 +31,7 @@ namespace Ironhorse.Game
             int before = _built;
             Rebuild();
             string news = StageNews(before, _built);
-            if (news != null && UIRoot.Instance != null) UIRoot.Instance.Toast(news, true);
+            if (news != null && UIRoot.Instance != null) UIRoot.Instance.News(news);
             Fx.Burst(new Vector3(0, 6, 20), 60);
         }
 

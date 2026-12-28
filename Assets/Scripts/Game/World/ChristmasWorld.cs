@@ -195,7 +195,7 @@ namespace Ironhorse.Game
             _sleigh.SetActive(true);
             AudioManager.Play(Sfx.Bell);
             if (G.Session != null && G.Session.SleighReady && UIRoot.Instance != null)
-                UIRoot.Instance.Toast("Santa's sleigh is crossing the sky! Tap it for a gift.", true);
+                UIRoot.Instance.News("Santa's sleigh is crossing the sky! Tap it for a gift.");
             return true;
         }
 

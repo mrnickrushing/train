@@ -5,7 +5,6 @@ Pictures: `store/play/phone_1..8.jpg` (Google Play); the App Store sets are made
 
 ## App Store
 
-- **App:** 6830036020, Games (Simulation, Strategy), 2026 Rushing Technologies. Privacy and support pages: `store/site/`.
 - **Name:** Ironhorse Frontier: Train Game
 - **Subtitle:** Railroad Tycoon & Town Builder
 - **Keywords:** railway,locomotive,steam,station,western,west,wild,cowboy,idle,sim,transport,empire,city,rail,engine
@@ -50,6 +49,7 @@ The biggest update yet.
 • RANKING: race for first place. Everyone starts again from zero every three days.
 • REPAIRS AND UPGRADES: engines, trucks, wagons and boats wear with use. Fix them with wrenches and upgrade their cargo and durability.
 • NEW WAYS TO RUN: scenic, express and risky runs, matched trains that haul more, rush orders, and the Six O'Clock Special.
+• EASIER TO PLAY: pick a destination and the right wagons couple by themselves, and a step-by-step list shows how to get anything you need.
 • BIGGER PICTURES AND WORDS on every screen.
 • Better snow, shadows, sky and townsfolk, and a long list of fixes.
 
@@ -68,5 +68,6 @@ The biggest update yet.
 • A fresh ranking race every three days
 • Repair and upgrade engines, trucks, wagons and boats
 • Scenic, express and risky runs, rush orders and the Six O'Clock Special
-• Bigger pictures and words on every screen
+• The right wagons couple by themselves; clear steps for every order
+• Bigger pictures and words
 • Better snow, shadows and townsfolk, and many fixes

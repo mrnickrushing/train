@@ -15,6 +15,7 @@
 //        state = SHA-256(key) and the token's nonce must be SHA-256("nonce:" + key). {token, given, refresh} or 404.
 //        `refresh` is Apple's refresh token for the Services ID (traded from the code when the answer came in): useless
 //        without the worker's key, the phone keeps it only to send back to /v1/apple-signout when the player deletes.
+//   GET  /v1/version  {ios, android: {latest, required}}   the versions in the stores (wrangler.toml); the game offers or demands an update.
 //   GET  /v1/now   {now}   the time, in unix seconds. The game's story calendar goes by it, not by the phone's clock.
 //   POST /v1/race  {"key": "<43 characters>", "run": 3, "round": 1, "score": 120, "name": "4-11-2", "test": 0|1}
 //        the story leaderboard: files a railroad's renown for the round being played (by this server's clock) and answers
@@ -358,6 +359,10 @@ export default {
     if (request.method === "POST" && pathname === "/v1/apple-mail") return appleMail(request, env);
     if (request.method === "POST" && pathname === "/v1/apple-mail/pickup") return appleMailPickup(request, env);
     if (request.method === "GET" && pathname === "/v1/now") return reply(200, { now: unixNow() });
+    if (request.method === "GET" && pathname === "/v1/version") return reply(200, {
+      ios: { latest: env.LATEST_IOS || "", required: env.REQUIRED_IOS || "" },
+      android: { latest: env.LATEST_ANDROID || "", required: env.REQUIRED_ANDROID || "" },
+    });
     if (request.method === "POST" && pathname === "/v1/race") return race(request, env);
     if (request.method === "POST" && pathname === "/v1/race/result") return raceResult(request, env);
     if (request.method === "POST" && pathname === "/v1/race/leave") return raceLeave(request, env);

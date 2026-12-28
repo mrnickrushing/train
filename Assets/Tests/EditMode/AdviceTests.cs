@@ -49,6 +49,32 @@ namespace Ironhorse.Tests
         }
 
         [Test]
+        public void StoryOrder_IsMadeCollectedAndHauled()
+        {
+            _clock.Now = Stories.FirstDay * 86400.0 + 3600;
+            _s.State.level = Haulage.UnlockLevel > Stories.UnlockLevel ? Haulage.UnlockLevel : Stories.UnlockLevel;
+            _s.State.buildings.Clear();
+            _s.Tick();
+            _s.State.contracts.Clear();
+            _s.State.dailyTasks.Clear();
+            _s.State.platforms = Balance.Platforms; // nothing to lay
+            var ch = _s.CurrentStoryChapter;
+            _s.Progress(ch.Def.Id).stage = 1; // the first order for something made
+            string id = _s.StageOf(ch.Def, _s.Progress(ch.Def.Id)).ResourceId;
+            var p = _s.StorySeason.Products.First(x => x.Id == id);
+            Assert.AreNotEqual(AdviceKind.MakeStory, _s.NextAction().Kind, "nothing to make it from yet");
+            foreach (var i in p.Recipe.Inputs) _s.State.inventory.Change(i.id, i.amount);
+            Assert.AreEqual(AdviceKind.MakeStory, _s.NextAction().Kind);
+            Assert.AreEqual(id, _s.NextAction().Icon);
+            Assert.IsTrue(_s.ProduceStory(id).Ok);
+            Assert.AreNotEqual(AdviceKind.MakeStory, _s.NextAction()?.Kind, "one batch is on");
+            _clock.Advance(_s.WorksSeconds(p) + 1);
+            Assert.AreEqual(AdviceKind.CollectWorks, _s.NextAction().Kind);
+            Assert.IsTrue(_s.CollectWorks().Ok);
+            Assert.AreEqual(AdviceKind.HaulStory, _s.NextAction().Kind);
+        }
+
+        [Test]
         public void TrainOnTheLine_NothingToDo()
         {
             Assert.IsTrue(_s.Dispatch(Dusty.uid, "pinecrest").Ok);

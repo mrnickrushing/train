@@ -149,7 +149,7 @@ namespace Ironhorse.Game
 
         void UpdateWelcome()
         {
-            if (_welcome.Count == 0 || WindowOpen || SiteOpen || _welcomeCard != null || _popupLayer.Find("LevelUp") != null || Celebrations.Instance == null || Celebrations.Instance.Busy) { _welcomeWait = 0.6f; return; }
+            if (_welcome.Count == 0 || _mustUpdate != null || WindowOpen || SiteOpen || _welcomeCard != null || _popupLayer.Find("LevelUp") != null || Celebrations.Instance == null || Celebrations.Instance.Busy) { _welcomeWait = 0.6f; return; }
             _welcomeWait -= Time.unscaledDeltaTime;
             if (_welcomeWait > 0) return;
             _welcomeWait = 0.6f;
@@ -374,13 +374,13 @@ namespace Ironhorse.Game
 
         void OnRush(ContractState c)
         {
-            Toast("Rush order! " + GameSession.RushText(c), true);
+            News("Rush order! " + GameSession.RushText(c));
         }
 
         void OnTelegram(ContractState c)
         {
             AudioManager.Play(Sfx.Bell);
-            Toast("Telegram! " + GameSession.TelegramText(c), true);
+            News("Telegram! " + GameSession.TelegramText(c));
         }
 
         /// <summary>Header for an express order card: a red telegram band with the countdown.</summary>
@@ -412,12 +412,12 @@ namespace Ironhorse.Game
             var d = GameDatabase.Destination(e.destinationId);
             switch (e.kind)
             {
-                case MapEventKind.GoldStrike: AudioManager.Play(Sfx.Bell); Toast(S.Brewing(e) ? "Word of a gold strike at " + d.Name + ": it starts in " + Fmt.Time(S.BrewLeft(e)) + "." : "Gold strike at " + d.Name + "! Double cargo from there.", true); break;
+                case MapEventKind.GoldStrike: AudioManager.Play(Sfx.Bell); News(S.Brewing(e) ? "Word of a gold strike at " + d.Name + ": it starts in " + Fmt.Time(S.BrewLeft(e)) + "." : "Gold strike at " + d.Name + "! Double cargo from there."); break;
                 case MapEventKind.Bandits: Toast(S.Brewing(e) ? "A gang is riding for the " + d.Name + " line: there in " + Fmt.Time(S.BrewLeft(e)) + "." : "Bandits spotted on the " + d.Name + " line!", false); break;
-                case MapEventKind.Traveler: Toast("A stranded traveler is waiting at the station.", true); break;
-                case MapEventKind.Present: AudioManager.Play(Sfx.Bell); Toast("Someone left a Christmas present in town. Find it!", true); break;
-                case MapEventKind.Windfall: AudioManager.Play(Sfx.Bell); Toast("A windfall of " + GameDatabase.Resource(d.ResourceId).Name + " is waiting at " + d.Name + "!", true); break;
-                default: Toast("Tumbleweeds are blowing through town. Tap them for coins!", true); break;
+                case MapEventKind.Traveler: News("A stranded traveler is waiting at the station."); break;
+                case MapEventKind.Present: AudioManager.Play(Sfx.Bell); News("Someone left a Christmas present in town. Find it!"); break;
+                case MapEventKind.Windfall: AudioManager.Play(Sfx.Bell); News("A windfall of " + GameDatabase.Resource(d.ResourceId).Name + " is waiting at " + d.Name + "!"); break;
+                default: News("Tumbleweeds are blowing through town. Tap them for coins!"); break;
             }
         }
 

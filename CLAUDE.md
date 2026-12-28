@@ -65,6 +65,15 @@ no longer started: it costs money per build minute. See README → "Building for
 - Text size: `T`/`T1` on the boards draw small lettering larger than the size you pass (`UIRoot.Legible`), because a canvas unit is only about
   a third of a point on a phone. Give captions room: check a new board at `CAP_W=1794 CAP_H=828` for wrapped or cut text, and prefer fewer,
   larger cards (the Depot's are 520 wide) to more small ones.
+- Lines at the top of the screen: `Toast` answers a tap and shows at once in place of the one before; `News` (a telegram, a windfall, `S.Notify`) waits
+  until no window is open and takes its turn. Never draw several at once: they used to pile up on launch.
+- The project site view (`UIRoot.Haulage.cs`) is not rebuilt on a change: `SiteHead` and `SiteCards` redraw only what changed, by a signature
+  (add whatever a card shows to its `sig`), and cards keep their place while it is open.
+- How to get something: `GetMore` lists numbered steps (`StepsTo`) with have / need and a button each; the site's info row names the next one
+  (`NextStepTo`) and the HUD's next-step button walks the story order (`StoryAdvice`: make, collect, haul). The story works is the first
+  card under Build > Industry (`WorksCard`). A new way of making goods must appear in all of these.
+- Wagons: picking a destination makes the train up from the depot's spares (`FitWagons`; never another train's wagons). Change (Send a Train, Depot)
+  opens the list to choose by hand; on a full train `SwapWagon` trades one of another kind.
 - Rating: `UI/UIRoot.Rate.cs` asks after the level-up at levels 6, 12 and 20 (Apple's sheet on iPhone, one small card
   on Android) through the welcome queue; Settings has a Rate button.
 
@@ -291,6 +300,14 @@ levels, guide goals, purchases, adverts, charters. Rules and queue in `Core/Ride
 `Game/Platform/Ridership.cs`, Settings switch "Share play statistics" (`settings.shareStats`), wiped by "Delete
 account and data". `python3 Tools/ridership/report.py` answers "how many are playing"; see `Tools/ridership/README.md`.
 New events: add the name to `EVENT_NAMES` in `Tools/ridership/worker.js` (and redeploy) or the server drops them.
+
+## Updates (from 2.0)
+
+At launch and on return the game asks the stats worker (`/v1/version`) which version its store has (`UI/UIRoot.Update.cs`, rules in
+`Core/AppUpdate.cs`, off in the Editor: call `UIRoot.Instance.StoreHas("9.0", "")` to see the page). A newer one is offered with a Later button, at
+most once a day; below `REQUIRED_` the page stays until the game is updated. No or an unreadable answer: the game plays. The versions are
+in `Tools/ridership/wrangler.toml`: about a day after a release is live, raise `LATEST_IOS` / `LATEST_ANDROID` and deploy the worker.
+Leave `REQUIRED_` empty unless a version harms players. Copies older than 2.0 don't ask.
 
 ## Deep links
 

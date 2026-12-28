@@ -209,6 +209,7 @@ namespace Ironhorse.Game
             else if (!fresh) WelcomeBack(state, lastPlayed);
             else Invoke(nameof(Intro), 2.2f);
             _worldUp = true;
+            UIRoot.Instance.CheckForUpdate();
             yield return _loading.Finish();
         }
 
@@ -221,7 +222,7 @@ namespace Ironhorse.Game
 
         void Intro()
         {
-            UIRoot.Instance.Toast("Welcome to " + G.Session.State.townName + "! Tap Trains to send Dusty out for timber.", true);
+            UIRoot.Instance.News("Welcome to " + G.Session.State.townName + "! Tap Trains to send Dusty out for timber.");
         }
 
         void WelcomeBack(GameState state, double lastPlayed)
@@ -233,7 +234,7 @@ namespace Ironhorse.Game
             foreach (var t in state.trains) if (!t.IsIdle && Clock.Now >= t.arrivesAt) arrived++;
             string msg = "Welcome back! You were away " + Fmt.Time(away) + ".";
             if (arrived > 0) msg += " " + arrived + " train" + (arrived > 1 ? "s have" : " has") + " arrived.";
-            StartCoroutine(Delayed(1f, () => UIRoot.Instance.Toast(msg, true)));
+            StartCoroutine(Delayed(1f, () => UIRoot.Instance.News(msg)));
         }
 
         System.Collections.IEnumerator Delayed(float s, Action a) { yield return new WaitForSeconds(s); a(); }
@@ -284,6 +285,7 @@ namespace Ironhorse.Game
             {
                 ReadTimeZone(); // the player may have flown somewhere, or the clocks changed, while the game slept
                 Store.Reconcile();
+                if (_worldUp) UIRoot.Instance.CheckForUpdate();
                 Signalbox.Resume();     // Android: the Google account may have changed; the saved game is read again
             }
         }

@@ -102,7 +102,7 @@ namespace Ironhorse.Game
             _lifting = true;
             CameraRig.Instance.FlyTo(new Vector3(-20, 0, 560), 320);
             yield return new WaitForSecondsRealtime(1.2f);
-            if (UIRoot.Instance != null) UIRoot.Instance.Toast("The clouds part over Eagle Lake country: new storylines await!", true);
+            if (UIRoot.Instance != null) UIRoot.Instance.News("The clouds part over Eagle Lake country: new storylines await!");
             AudioManager.Play(Sfx.LevelUp);
             if (_block == null) _block = new MaterialPropertyBlock();
             for (float k = 0; k < 1; k += Time.unscaledDeltaTime / 3.5f)

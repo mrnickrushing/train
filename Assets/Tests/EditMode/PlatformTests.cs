@@ -28,6 +28,55 @@ namespace Ironhorse.Tests
         void Stock(params ResourceAmount[] goods) { foreach (var g in goods) _s.State.inventory.Change(g.id, g.amount); }
 
         [Test]
+        public void FullTrain_TradesAWagonOfAnotherKind()
+        {
+            int power = GameDatabase.Locomotive("lark").Power;
+            var t = AddTrain("lark", Enumerable.Repeat("flatcar", power).ToArray());
+            var other = GameDatabase.Wagons.First(w => w.Id != "flatcar");
+            _s.State.level = 30;
+            _s.State.coins = 1000000;
+            Assert.IsTrue(_s.BuyWagon(other.Id, t.uid).Ok);
+            Assert.AreEqual(power, _s.WagonsOf(t).Count);
+            Assert.AreEqual(1, _s.WagonsOf(t).Count(w => w.defId == other.Id));
+            Assert.AreEqual(1, _s.WagonsInDepot("flatcar"));
+            for (int i = 1; i < power; i++) _s.BuyWagon(other.Id, t.uid);
+            Assert.IsTrue(_s.WagonsOf(t).All(w => w.defId == other.Id));
+            Assert.AreEqual(Enumerable.Range(0, power), _s.WagonsOf(t).Select(w => w.slot), "each takes the place of the one it replaces");
+            _s.BuyWagon(other.Id);
+            int spare = _s.DepotWagons().First(w => w.defId == other.Id).uid;
+            Assert.IsFalse(_s.SwapWagon(spare, t.uid).Ok, "nothing left to trade");
+            Assert.IsTrue(_s.SwapWagon(_s.DepotWagons().First(w => w.defId == "flatcar").uid, t.uid).Ok);
+            Assert.IsTrue(_s.Dispatch(t.uid, "pinecrest").Ok);
+            Assert.IsFalse(_s.SwapWagon(spare, t.uid).Ok, "not while the train is out");
+            Assert.AreEqual(power, _s.WagonsOf(t).Count);
+        }
+
+        [Test]
+        public void PickingADestination_CouplesTheSpareWagonsForIt()
+        {
+            _s.State.level = 30;
+            _s.State.wagons.Clear();
+            var t = AddTrain("lark", "boxcar", "boxcar", "boxcar");
+            var busy = AddTrain("lark", "hopper");
+            var coal = GameDatabase.Destination("blackhollow");
+            Assert.AreEqual(0, _s.FitWagons(t.uid, coal.Id), "the other train keeps its hopper");
+            Assert.AreEqual(3, _s.WagonsOf(t).Count(w => w.defId == "boxcar"));
+            void Spare(string id) { _s.State.wagons.Add(new WagonState { uid = _s.State.nextUid++, defId = id }); }
+            Spare("hopper"); Spare("hopper");
+            Assert.AreEqual(2, _s.FitWagons(t.uid, coal.Id));
+            Assert.AreEqual(new[] { "hopper", "hopper", "boxcar" }, _s.WagonsOf(t).Select(w => w.defId).ToArray());
+            Assert.AreEqual(2, _s.WagonsInDepot("boxcar"));
+            Assert.AreEqual(1, _s.WagonsOf(busy).Count);
+            Spare("steelhopper"); Spare("steelhopper");
+            Assert.AreEqual(2, _s.FitWagons(t.uid, coal.Id), "the roomiest first");
+            Assert.AreEqual(2, _s.WagonsOf(t).Count(w => w.defId == "steelhopper"));
+            Assert.AreEqual(0, _s.FitWagons(t.uid, coal.Id), "nothing better: the train stays as it is");
+            Assert.AreEqual(Enumerable.Range(0, 3), _s.WagonsOf(t).Select(w => w.slot));
+            Assert.IsTrue(_s.Dispatch(t.uid, coal.Id).Ok);
+            Assert.AreEqual(0, _s.FitWagons(t.uid, "willowflats"), "not while it is out");
+        }
+
+        [Test]
         public void NewGame_StartsWithThreePlatforms()
         {
             Assert.AreEqual(Balance.StartPlatforms, _s.PlatformsBuilt);
