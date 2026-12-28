@@ -177,7 +177,7 @@ namespace Ironhorse.Game
             var hero = Box(card.transform, BTile, -1, 138, "Hero");
             Row(hero.gameObject, 8, new RectOffset(8, 12, 6, 6));
             LocoArt(hero.transform, d, 270, 126);
-            var stats = VBox(hero.transform, 6, 0, TextAnchor.MiddleRight, -1, -1, 1);
+            var stats = VBox(hero.transform, 0, 0, TextAnchor.MiddleRight, -1, -1, 1);
             stats.GetComponent<VerticalLayoutGroup>().childForceExpandWidth = false;
             Pill(stats.transform, Ico("nav_depot", 40), "Pulls " + d.Power, 30);
             Pill(stats.transform, null, Mathf.RoundToInt(d.Speed * Balance.LocoSpeedMultiplier(t.level)) + " mph", 30);

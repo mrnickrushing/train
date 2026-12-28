@@ -516,11 +516,13 @@ namespace Ironhorse.Game
             if (_siteId == null) return;
             if (WindowOpen) { CloseProjectSite(); return; }
             if (dirty) BuildSiteView();
+            if (_siteId == null) return; // the last load came in: the view has closed and the map is back
             _siteTick -= Time.unscaledDeltaTime;
             if (_siteTick > 0) return;
             _siteTick = 0.25f;
             SetHudVisible(false); // a scene or a window that closed over the site brings it back
-            if (!dirty) { SiteHead(DepthContent.Project(_siteId), S.Progress(_siteId)); SiteCards(); } // a batch finishes, Speed up gets cheaper
+            if (!dirty) BuildSiteView(); // a batch finishes, Speed up gets cheaper
+            if (_siteId == null) return;
             foreach (var a in _siteLive.ToList()) a();
             foreach (var c in _siteCards) foreach (var a in c.Live) a();
         }
@@ -614,13 +616,14 @@ namespace Ironhorse.Game
             var def = DepthContent.Project(_siteId);
             if (def == null || _siteCardList == null) return;
             var route = Haulage.Route(def.Id);
-            // Haulers at work here first, then the idle ones, then the rest of the yard, then ones to buy.
-            var now = S.State.haulers
+            // Only what can reach this place: haulers at work here first, then the idle ones, then the busy, then ones that can be bought now.
+            bool Reaches(HaulerDef d) { return Haulage.Distance(d, route) > 0; }
+            var now = S.State.haulers.Where(h => Reaches(Haulage.Hauler(h.defId)))
                 .OrderBy(h => h.projectId == def.Id ? 0 : h.IsIdle ? 1 : 2)
                 .ThenBy(h => { int l; double sec; return S.CantHaul(h, def.Id, out l, out sec) == null ? 0 : 1; })
                 .ThenByDescending(h => S.HaulCapacity(h))
                 .Select(h => new SiteCard { Key = "#" + h.uid, Def = Haulage.Hauler(h.defId), Hauler = h })
-                .Concat(Haulage.Haulers.Where(d => Haulage.Distance(d, route) > 0 && S.HaulersOwned(d.Id) == 0).Select(d => new SiteCard { Key = d.Id, Def = d })).ToList();
+                .Concat(Haulage.Haulers.Where(d => Reaches(d) && S.IsHaulerUnlocked(d) && S.HaulersOwned(d.Id) == 0).Select(d => new SiteCard { Key = d.Id, Def = d })).ToList();
             foreach (var gone in _siteCards.Where(c => now.All(n => n.Key != c.Key)).ToList())
             {
                 int at = _siteCards.IndexOf(gone);
@@ -635,7 +638,7 @@ namespace Ironhorse.Game
                 var c = _siteCards[i];
                 var h = c.Hauler = c.Hauler == null ? null : S.Hauler(c.Hauler.uid);
                 int load = 0; double secs = 0;
-                string sig = h == null ? S.IsHaulerUnlocked(c.Def) + "|" + (c.Def.PriceNuggets > 0 ? S.Nuggets >= c.Def.PriceNuggets : S.Coins >= c.Def.PriceCoins)
+                string sig = h == null ? "" + (c.Def.PriceNuggets > 0 ? S.Nuggets >= c.Def.PriceNuggets : S.Coins >= c.Def.PriceCoins)
                     : h.projectId + "|" + h.arrivesAt + "|" + h.level + "|" + S.CantHaul(h, def.Id, out load, out secs) + "|" + load + "|" + secs + "|" + S.WearOn + "|" + GameSession.Rating(S.WearOf(h))
                       + "|" + (S.TripsLeft(h) <= 0) + "|" + (S.Wrenches > 0) + (h.IsIdle ? "" : "|" + S.HaulRushCost(h) + "|" + (S.Nuggets >= S.HaulRushCost(h)));
                 if (c.Go == null || sig != c.Sig)
@@ -917,27 +920,14 @@ namespace Ironhorse.Game
         GameObject BuyHaulerCard(Transform p, HaulerDef d)
         {
             Transform art, foot;
-            bool locked = !S.IsHaulerUnlocked(d);
             var card = CardShell(p, d, out art, out foot, false);
-            var shade = Box(art, new Color(0.05f, 0.07f, 0.1f, locked ? 0.65f : 0.35f), -1, -1, "Shade");
+            var shade = Box(art, new Color(0.05f, 0.07f, 0.1f, 0.35f), -1, -1, "Shade");
             UIKit.Stretch(shade.gameObject);
-            var tag = Pill(art, locked ? (Action<Transform>)(tr => UIKit.Icon(tr, "lock", 30)) : null, locked ? "Level " + d.UnlockLevel : "Not owned", 28, Color.white, new Color(0.1f, 0.12f, 0.17f, 0.9f));
+            var tag = Pill(art, null, "Not owned", 28, Color.white, new Color(0.1f, 0.12f, 0.17f, 0.9f));
             Ignore(tag);
             UIKit.Place(tag, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 10), new Vector2(220, 46));
-            if (locked)
-            {
-                Pill(foot, tr => UIKit.Icon(tr, "crate", 34), Haulage.CapacityAt(d, 1).ToString(), 28, BLabel, BTile);
-                PriceTag(foot, d, false);
-                return card;
-            }
             PriceBtnFor(foot, d, 306, 70);
             return card;
-        }
-
-        void PriceTag(Transform p, HaulerDef d, bool can)
-        {
-            bool nug = d.PriceNuggets > 0;
-            Pill(p, tr => { if (nug) UIKit.NuggetIcon(tr, 38); else UIKit.CoinIcon(tr, 38); }, Fmt.Num(nug ? d.PriceNuggets : d.PriceCoins), 28, can ? Color.white : BBad, BTile);
         }
 
         void PriceBtnFor(Transform p, HaulerDef d, float w, float h)
