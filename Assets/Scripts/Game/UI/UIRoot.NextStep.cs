@@ -206,6 +206,9 @@ namespace Ironhorse.Game
                 case AdviceKind.Dispatch: OpenTrain(a.Uid); break;
                 case AdviceKind.CollectTruck: CollectTruck(a.Uid); break;
                 case AdviceKind.SendTruck: OpenGarage("orders"); break;
+                case AdviceKind.CollectWorks: Result(S.CollectWorks(), Sfx.Coin); break;
+                case AdviceKind.MakeStory: OpenWorks(a.Icon); break;
+                case AdviceKind.HaulStory: if (S.CurrentStoryChapter != null) OpenProjectSite(S.CurrentStoryChapter.Def.Id); break;
             }
         }
     }

@@ -848,6 +848,7 @@ namespace Ironhorse.Game
             UIKit.Size(panel.gameObject, -1, -1, 1);
             Stack(panel.gameObject, 0, new RectOffset(14, 14, 14, 14));
             var cards = Scroller(panel.transform, "build " + _buildTab, true, 16);
+            if (_buildTab == BuildingCategory.Production && S.StoryActive) WorksCard(cards);
             foreach (var d in GameDatabase.Buildings.Where(b => b.Category == _buildTab)) BuildCard(cards, d);
         }
 
@@ -858,6 +859,34 @@ namespace Ironhorse.Game
                 var sp = ArtSprite("Buildings/" + id);
                 if (sp != null) Pic(t, sp, 100, 86);
             };
+        }
+
+        /// <summary>The season's works stands first among the places that make things.</summary>
+        void WorksCard(Transform p)
+        {
+            var season = S.StorySeason;
+            var ch = S.CurrentStoryChapter;
+            var stage = ch != null ? S.StageOf(ch.Def, S.Progress(ch.Def.Id)) : null;
+            var make = season.Products.FirstOrDefault(x => stage != null && x.Id == stage.ResourceId) ?? season.Products[0];
+            var card = Box(p, BCardDeep, 470, -1, "Build works");
+            var rim = card.gameObject.AddComponent<Outline>();
+            rim.effectColor = BGold;
+            rim.effectDistance = new Vector2(4, -4);
+            Stack(card.gameObject, 12, new RectOffset(18, 18, 16, 18), TextAnchor.UpperLeft);
+            var top = HBox(card.transform, 8, 0, TextAnchor.MiddleLeft, -1, 56);
+            UIKit.Size(T1(top.transform, season.WorksName, 40, BGold, TextAnchor.MiddleLeft, true).gameObject, -1, -1, 1);
+            Pill(top.transform, null, "Story", 28);
+            Photo(card.transform, StoryArt("room_" + season.Id), -1, 270);
+            var rec = HBox(card.transform, 8, 0, TextAnchor.MiddleCenter, -1, 96);
+            foreach (var i in make.Recipe.Inputs) { var id = i.id; Well(rec.transform, 86, tr => UIKit.ResIcon(tr, id, 56), i.amount.ToString()); }
+            T(rec.transform, "»", 54, BGold, TextAnchor.MiddleCenter, true);
+            Well(rec.transform, 86, tr => UIKit.ResIcon(tr, make.Id, 56), S.WorksBatch(make).ToString(), Palette.Hex(0x4B5A3C));
+            Pill(rec.transform, tr => ClockIcon(tr, 30), Fmt.Time(S.WorksSeconds(make)), 26);
+            Flex(card.transform);
+            int ready = S.WorksReady;
+            string pid = make.Id;
+            if (ready > 0) Big(card.transform, "Collect (" + ready + ")", UIKit.Gold, () => Result(S.CollectWorks(), Sfx.Coin), -1, 92, true, 40);
+            else Big(card.transform, "Open", UIKit.Green, () => OpenWorks(pid), -1, 92, true, 42);
         }
 
         void BuildCard(Transform p, BuildingDef d)

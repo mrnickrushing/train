@@ -341,54 +341,123 @@ namespace Ironhorse.Game
         string _siteId;
         string _siteFilter = "all";
 
-        /// <summary>"Get More Resources": where the goods come from (Go) and any finished batch waiting at the factory
-        /// that makes them (Claim).</summary>
+        /// <summary>One thing to do on the way to a resource.</summary>
+        sealed class GetStep
+        {
+            public string ResId, Title, Note, Button, Now; // Now: the state in a few words, when there is nothing to do but wait or collect
+            public int Have, Need; // Need 0: nothing to count
+            public bool Done;
+            public Action Do;
+        }
+
+        /// <summary>How a resource is come by, in order: what goes into it, then where it is made. Something raw is a single step.</summary>
+        List<GetStep> StepsTo(string resId)
+        {
+            var steps = new List<GetStep>();
+            var product = S.StoryActive ? S.StorySeason.Products.FirstOrDefault(p => p.Id == resId) : null;
+            var maker = MakerOf(resId);
+            if (product == null && maker == null) { steps.Add(FetchStep(resId, 0, false)); return steps; }
+            string name = GameDatabase.Resource(resId).Name;
+            var make = new GetStep { ResId = resId, Title = "Make " + name };
+            bool under = false; // a batch is on: its goods are already in it
+            if (product != null)
+            {
+                var job = S.State.story.jobs.FirstOrDefault(j => j.productId == resId);
+                under = job != null;
+                bool ready = job != null && job.endsAt <= S.Now;
+                string why = S.CantProduceStory(product);
+                make.Note = ready ? "A batch is finished at the " + S.StorySeason.WorksName : job != null ? "Ready in " + Fmt.Time(job.endsAt - S.Now) + " at the " + S.StorySeason.WorksName
+                    : product.Recipe.Inputs.All(i => S.Amount(i.id) >= i.amount) && why != null ? why : S.StorySeason.WorksName + ": " + S.WorksBatch(product) + " in " + Fmt.Time(S.WorksSeconds(product));
+                make.Now = ready ? name + " ready to collect" : job != null ? name + " in the making" : null;
+                make.Button = ready ? "Collect" : "Workshop";
+                make.Do = () => { if (ready) Result(S.CollectWorks(), Sfx.Coin); else GoGet(resId); };
+            }
+            else
+            {
+                var b = S.State.buildings.FirstOrDefault(x => x.defId == maker.Id);
+                bool ready = b != null && S.IsProductionDone(b);
+                under = b != null && (ready || S.IsProducing(b));
+                make.Note = b == null ? "Build a " + maker.Name + " in town first" : ready ? "Finished at the " + maker.Name : under ? "The " + maker.Name + " is at work" : "At the " + maker.Name + " in town";
+                make.Now = ready ? name + " ready to collect" : under ? name + " in the making" : null;
+                make.Button = ready ? "Collect" : b == null ? "Build" : "Open";
+                make.Do = () => { if (ready) Result(S.CollectProduction(b.uid)); else GoGet(resId); };
+            }
+            foreach (var i in (product != null ? product.Recipe : maker.Recipe).Inputs) steps.Add(FetchStep(i.id, i.amount, under));
+            steps.Add(make);
+            return steps;
+        }
+
+        GetStep FetchStep(string id, int need, bool under)
+        {
+            var res = GameDatabase.Resource(id);
+            var src = SourceOf(id);
+            var maker = MakerOf(id);
+            bool raw = S.StoryActive && id == S.StorySeason.RawId, train = raw || src != null;
+            return new GetStep
+            {
+                ResId = id, Have = S.Amount(id), Need = need, Done = need > 0 && (under || S.Amount(id) >= need),
+                Title = (train ? "Send trains for " : maker != null ? "Make " : "Get ") + res.Name,
+                Note = raw ? "Every train you unload brings some"
+                    : src != null ? "From " + src.Name : maker != null ? "At the " + maker.Name + " in town" : "From orders and rewards",
+                Button = train ? "Trains" : "Go", Do = () => GoGet(id),
+            };
+        }
+
+        /// <summary>The next thing to do for a resource, for the site's info row.</summary>
+        string NextStepTo(string resId)
+        {
+            var next = StepsTo(resId).First(x => !x.Done);
+            if (next.Now != null) return next.Now + ".";
+            string t = char.ToLowerInvariant(next.Title[0]) + next.Title.Substring(1);
+            return "Next: " + t + (next.Need > 0 ? " (" + next.Have + " / " + next.Need + ")" : "");
+        }
+
+        /// <summary>How to get a resource: numbered steps with what is there and what is missing, each with the button that leads to it.
+        /// The step to do now is lit.</summary>
         void GetMore(string resId)
         {
-            var res = GameDatabase.Resource(resId);
-            var maker = MakerOf(resId);
-            var src = SourceOf(resId);
-            var b = maker != null ? S.State.buildings.FirstOrDefault(x => x.defId == maker.Id) : null;
-            int waiting = 0;
-            if (b != null && S.IsProductionDone(b)) waiting = maker.Recipe.Output.amount * S.FinishedJobs(b);
+            var steps = StepsTo(resId);
+            bool ship = SiteOpen && steps.Count > 1;
             ClearToasts(); // they would cover its title
             var dim = UIKit.Panel(_popupLayer, new Color(0, 0, 0, 0.75f), "GetMore");
             dim.sprite = null;
             UIKit.Stretch(dim.gameObject);
-            var card = Box(dim.transform, BCardDeep, 900, 560, "Card");
-            UIKit.Place(card.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(900, 560));
-            card.gameObject.AddComponent<WindowIntro>();
-            Stack(card.gameObject, 16, new RectOffset(28, 28, 22, 26), TextAnchor.UpperCenter);
-            var top = HBox(card.transform, 0, 0, TextAnchor.MiddleLeft, -1, 64);
-            UIKit.Size(T(top.transform, "Get More Resources", 44, BGold, TextAnchor.MiddleLeft, true).gameObject, -1, -1, 1);
             var go = dim.gameObject;
-            Big(top.transform, "X", UIKit.Red, () => Destroy(go), 76, 64, true, 40);
-            var head = Box(card.transform, Palette.Hex(0xC9D3E3), 440, 130, "Res");
-            Row(head.gameObject, 16, new RectOffset(18, 18, 0, 0), TextAnchor.MiddleCenter);
-            UIKit.ResIcon(head.transform, resId, 96);
-            T(head.transform, res.Name, 38, Palette.Hex(0x1F2737), TextAnchor.MiddleLeft, false, UIKit.Heading);
-            Pill(head.transform, tr => UIKit.Icon(tr, "crate", 34), Fmt.Num(S.Amount(resId)), 30, null, BTile);
-            var row = HBox(card.transform, 24, 0, TextAnchor.MiddleCenter, -1, 230);
-            var a = VBox(row.transform, 10, 0, TextAnchor.MiddleCenter, 380);
-            T(a.transform, "Get more", 30, BLabel, TextAnchor.MiddleCenter, false, UIKit.Heading);
-            string where = res.Season != null ? (res.Manufactured ? S.StorySeason.WorksName : "Any train trip") : src != null ? src.Name : maker != null ? maker.Name : "the territory";
-            var place = Box(a.transform, BTile, 360, 110, "Where");
-            Row(place.gameObject, 10, new RectOffset(14, 14, 0, 0), TextAnchor.MiddleCenter);
-            UIKit.Icon(place.transform, "nav_territory", 54);
-            T1(place.transform, where, 30, Color.white, TextAnchor.MiddleLeft, true);
-            Big(a.transform, "Go", BBlue, () => { Destroy(go); CloseProjectSite(); GoGet(resId); }, 360, 84, true, 40);
-            if (maker != null)
+            float h = 136 + (steps.Count + (ship ? 1 : 0)) * 142;
+            var card = Box(dim.transform, BCardDeep, 1280, h, "Card");
+            UIKit.Place(card.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1280, h));
+            card.gameObject.AddComponent<WindowIntro>();
+            Stack(card.gameObject, 14, new RectOffset(28, 28, 22, 26), TextAnchor.UpperCenter);
+            var top = HBox(card.transform, 0, 0, TextAnchor.MiddleLeft, -1, 74);
+            UIKit.Size(T1(top.transform, "How to get " + GameDatabase.Resource(resId).Name, 48, BGold, TextAnchor.MiddleLeft, true).gameObject, -1, -1, 1);
+            Big(top.transform, "X", UIKit.Red, () => Destroy(go), 84, 72, true, 42);
+            int now = steps.FindIndex(x => !x.Done), n = 0;
+            foreach (var st in steps)
             {
-                var c = VBox(row.transform, 10, 0, TextAnchor.MiddleCenter, 380);
-                T(c.transform, "Factory produce", 30, BLabel, TextAnchor.MiddleCenter, false, UIKit.Heading);
-                var wait = Box(c.transform, BTile, 360, 110, "Waiting");
-                Row(wait.gameObject, 10, new RectOffset(14, 14, 0, 0), TextAnchor.MiddleCenter);
-                UIKit.ResIcon(wait.transform, resId, 54);
-                T(wait.transform, waiting.ToString(), 40, Color.white, TextAnchor.MiddleCenter, true);
-                int uid = b != null ? b.uid : 0;
-                Big(c.transform, "Claim", waiting > 0 ? UIKit.Green : UIKit.Disabled, () => { var r = S.CollectProduction(uid); Result(r); if (r.Ok) Destroy(go); }, 360, 84, waiting > 0, 40);
+                var x = st;
+                bool here = n == now;
+                var row = StepRow(card.transform, ++n, x.Done, here, x.ResId, x.Title, x.Note);
+                if (x.Need > 0) UIKit.Size(T1(row, x.Done && x.Have < x.Need ? "In use" : Fmt.Num(x.Have) + " / " + x.Need, 40, x.Done ? BGood : BBad, TextAnchor.MiddleCenter, true).gameObject, 170, -1);
+                Big(row, x.Button, here ? UIKit.Green : BBlue, () => { Destroy(go); if (x.Button != "Collect") CloseProjectSite(); x.Do(); }, 250, 90, true, 38);
             }
+            if (ship) StepRow(card.transform, ++n, false, false, "", "Send them with a hauler", "Tap Send on a wagon or a mule train right here");
         }
+
+        Transform StepRow(Transform p, int n, bool done, bool here, string resId, string title, string note)
+        {
+            var row = Box(p, here ? Palette.Hex(0x35496B) : BTile, -1, 128, "Step " + n);
+            if (here) { var o = row.gameObject.AddComponent<Outline>(); o.effectColor = BGold; o.effectDistance = new Vector2(3, -3); }
+            Row(row.gameObject, 18, new RectOffset(18, 16, 10, 10), TextAnchor.MiddleLeft);
+            var num = Box(row.transform, done ? BGreen : here ? BGold : BCardDeep, 64, 64, "No");
+            Row(num.gameObject, 0, new RectOffset(0, 0, 0, 0), TextAnchor.MiddleCenter);
+            T(num.transform, n.ToString(), 38, here && !done ? Palette.Hex(0x4A3306) : Color.white, TextAnchor.MiddleCenter, !here || done);
+            if (resId != "") UIKit.ResIcon(row.transform, resId, 92); else UIKit.Icon(row.transform, "crate", 80);
+            var col = VBox(row.transform, 2, 0, TextAnchor.MiddleLeft, -1, -1, 1);
+            T1(col.transform, title, 38, done ? BGood : Color.white, TextAnchor.MiddleLeft, true);
+            T(col.transform, note, 28, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading);
+            return row.transform;
+        }
+
         // The site view stays standing while it is open: a change redraws only the parts it touches, and every card keeps its
         // place, so the strip doesn't jump under a finger and a second tap can't land on another hauler's button.
         GameObject _site, _siteHead, _siteInfo;
@@ -450,7 +519,8 @@ namespace Ironhorse.Game
             _siteTick -= Time.unscaledDeltaTime;
             if (_siteTick > 0) return;
             _siteTick = 0.25f;
-            if (!dirty) SiteCards(); // Speed up gets cheaper as the minutes pass
+            SetHudVisible(false); // a scene or a window that closed over the site brings it back
+            if (!dirty) { SiteHead(DepthContent.Project(_siteId), S.Progress(_siteId)); SiteCards(); } // a batch finishes, Speed up gets cheaper
             foreach (var a in _siteLive.ToList()) a();
             foreach (var c in _siteCards) foreach (var a in c.Live) a();
         }
@@ -525,7 +595,7 @@ namespace Ironhorse.Game
         void SiteHead(ProjectDef def, ProjectProgress pr)
         {
             string sig = pr.stage + "|" + pr.delivered + "|" + S.InFlight(def.Id) + "|" + S.StillToSend(def.Id) + "|" + S.MustChoose(def, pr) + "|" + S.StageOf(def, pr).ResourceId
-                + "|" + S.Amount(S.StageOf(def, pr).ResourceId) + "|" + S.Coins + "|" + S.Nuggets + "|" + _siteFilter;
+                + "|" + S.Amount(S.StageOf(def, pr).ResourceId) + "|" + S.Coins + "|" + S.Nuggets + "|" + _siteFilter + "|" + (S.Amount(S.StageOf(def, pr).ResourceId) <= 0 ? NextStepTo(S.StageOf(def, pr).ResourceId) : "");
             if (sig == _siteHeadSig) return;
             _siteHeadSig = sig;
             _siteLive.Clear();
@@ -695,13 +765,13 @@ namespace Ironhorse.Game
             T(ib.transform, "i", 32, Color.white, TextAnchor.MiddleCenter, true);
             string msg = S.MustChoose(def, pr) ? "Choose which need to meet first."
                 : toSend <= 0 ? "The last batch is on its way."
-                : S.Amount(stage.ResourceId) <= 0 ? "No " + res.Name + " in the warehouse yet."
+                : S.Amount(stage.ResourceId) <= 0 ? NextStepTo(stage.ResourceId)
                 : "Tap a hauler to deliver the " + res.Name + ".";
             T(chip.transform, msg, 32, Color.white, TextAnchor.MiddleLeft, false, UIKit.Heading).horizontalOverflow = HorizontalWrapMode.Overflow;
             if (toSend > 0 && S.Amount(stage.ResourceId) <= 0 && !S.MustChoose(def, pr))
             {
                 string rid = stage.ResourceId;
-                Big(info.transform, "Get " + res.Name, BBlue, () => GetMore(rid), 300, 60, true, 30);
+                Big(info.transform, "Show me how", UIKit.Green, () => GetMore(rid), 260, 60, true, 30);
             }
             if (NarrowSite) info = HBox(area, 12, 0, TextAnchor.MiddleLeft, -1, 64);
             var route = Haulage.Route(def.Id);

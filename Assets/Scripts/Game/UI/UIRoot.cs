@@ -736,6 +736,7 @@ namespace Ironhorse.Game
         // ================================================================ toasts & popups
 
         readonly List<string> _news = new List<string>();
+        bool _newsUp; // the line showing now is news, not an answer
 
         /// <summary>Something happened (a telegram, a windfall, a chapter): told at the top of the screen once the map is in view, one line at a time.
         /// Several arrive at once on launch; before, they were drawn over each other and over the open window.</summary>
@@ -748,6 +749,7 @@ namespace Ironhorse.Game
             string next = _news[0];
             _news.RemoveAt(0);
             Toast(next, true);
+            _newsUp = true;
         }
 
         void ClearToasts() { for (int i = _toasts.childCount - 1; i >= 0; i--) DestroyImmediate(_toasts.GetChild(i).gameObject); }
@@ -757,6 +759,7 @@ namespace Ironhorse.Game
         {
             if (string.IsNullOrEmpty(message)) return;
             ClearToasts();
+            _newsUp = false;
             var t = UIKit.Panel(_toasts, good ? new Color(0.13f, 0.09f, 0.06f, 0.94f) : new Color(0.55f, 0.16f, 0.1f, 0.95f), "Toast", UIKit.RoundedGrad, true);
             t.gameObject.AddComponent<Outline>().effectColor = good ? new Color(UIKit.Brass.r, UIKit.Brass.g, UIKit.Brass.b, 0.8f) : new Color(1, 0.6f, 0.5f, 0.7f);
             UIKit.HStack(t.gameObject, 0, 16, TextAnchor.MiddleCenter);

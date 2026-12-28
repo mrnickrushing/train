@@ -2,7 +2,7 @@ using System.Linq;
 
 namespace Ironhorse.Core
 {
-    public enum AdviceKind { Unload, WarehouseFull, Deliver, Payday, CollectGoods, DailyTask, LayPlatform, Dispatch, Rent, CollectTruck, SendTruck }
+    public enum AdviceKind { Unload, WarehouseFull, Deliver, Payday, CollectGoods, DailyTask, LayPlatform, Dispatch, Rent, CollectTruck, SendTruck, CollectWorks, MakeStory, HaulStory }
 
     /// <summary>The one thing worth doing right now, for the HUD's next-step button.</summary>
     public sealed class Advice
@@ -34,7 +34,8 @@ namespace Ironhorse.Core
                 var res = GameDatabase.Resource(home.cargoId);
                 if (Fits(home))
                     return new Advice { Kind = AdviceKind.Unload, Uid = home.uid, Icon = res != null ? res.Id : null, Text = "Unload " + ShortName(home),
-                                        Detail = res != null && home.cargoAmount > 0 ? "+" + home.cargoAmount + " " + res.Name : "" };
+                                        Detail = (res != null && home.cargoAmount > 0 ? "+" + home.cargoAmount + " " + res.Name : "")
+                                            + (StoryActive && home.storyRaw > 0 ? ", +" + home.storyRaw + " " + GameDatabase.Resource(StorySeason.RawId).Name : "") };
                 if (!State.contracts.Any(CanDeliver)) return new Advice { Kind = AdviceKind.WarehouseFull, Text = "Warehouse full", Detail = ShortName(home) + " can't unload: upgrade or sell goods" };
             }
 
@@ -63,13 +64,16 @@ namespace Ironhorse.Core
                                     Detail = "+" + amount + " " + (r != null ? r.Name : d.Recipe.Output.id) };
             }
 
+            var story = StoryAdvice();
+            if (story != null) return story;
+
             if (PastTutorial && State.dailyTasks.Count > 0 && DailyClaimable > 0) return new Advice { Kind = AdviceKind.DailyTask, Text = "Claim a daily reward", Detail = "Dispatcher's board" };
 
             if (CanLayPlatform().Ok)
                 return new Advice { Kind = AdviceKind.LayPlatform, Text = "Lay platform " + (PlatformsBuilt + 1), Detail = "Room for one more engine" };
 
             var idle = State.trains.Where(t => t.IsIdle && WagonsOf(t).Count > 0 && GameDatabase.Destinations.Any(d => PreviewDispatch(t, d).Possible)).OrderBy(t => t.platform).FirstOrDefault();
-            if (idle != null) return new Advice { Kind = AdviceKind.Dispatch, Uid = idle.uid, Text = "Send " + ShortName(idle) + " out", Detail = "Idle at platform " + (idle.platform + 1) };
+            if (idle != null) return new Advice { Kind = AdviceKind.Dispatch, Uid = idle.uid, Text = "Send " + ShortName(idle) + " out", Detail = StoryActive ? "Brings home " + GameDatabase.Resource(StorySeason.RawId).Name + " too" : "Idle at platform " + (idle.platform + 1) };
 
             TruckState truck;
             var job = BestDelivery(out truck);
@@ -87,6 +91,28 @@ namespace Ironhorse.Core
                 return new Advice { Kind = AdviceKind.Rent, Text = "Collect rent", Detail = "+" + total + " coins waiting" };
             }
             return null;
+        }
+
+        /// <summary>The open chapter's order, a step at a time: collect it at the works, haul it to the site, or make it.</summary>
+        Advice StoryAdvice()
+        {
+            if (!StoryActive) return null;
+            if (WorksReady > 0)
+            {
+                string made = State.story.jobs.First(j => Now >= j.endsAt).productId;
+                return new Advice { Kind = AdviceKind.CollectWorks, Icon = made, Text = "Collect " + GameDatabase.Resource(made).Name, Detail = "At the " + StorySeason.WorksName };
+            }
+            var ch = CurrentStoryChapter;
+            if (ch == null) return null;
+            var pr = Progress(ch.Def.Id);
+            if (MustChoose(ch.Def, pr) || StillToSend(ch.Def.Id) <= 0) return null;
+            string id = StageOf(ch.Def, pr).ResourceId, name = GameDatabase.Resource(id).Name;
+            int load; double secs;
+            if (State.haulers.Any(h => CantHaul(h, ch.Def.Id, out load, out secs) == null))
+                return new Advice { Kind = AdviceKind.HaulStory, Icon = id, Text = "Haul " + name, Detail = "To " + ch.Def.Name };
+            var p = StorySeason.Products.FirstOrDefault(x => x.Id == id);
+            if (p == null || Amount(id) >= StillToSend(ch.Def.Id) || State.story.jobs.Any(j => j.productId == id) || CantProduceStory(p) != null) return null;
+            return new Advice { Kind = AdviceKind.MakeStory, Icon = id, Text = "Make " + name, Detail = "For " + ch.Def.Name };
         }
     }
 }

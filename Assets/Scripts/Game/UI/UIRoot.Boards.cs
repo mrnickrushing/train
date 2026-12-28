@@ -42,6 +42,7 @@ namespace Ironhorse.Game
         public void ShowBoard(string title, Action<Transform, Transform> build, float width = 1940, float height = 860)
         {
             CloseWindow();
+            if (_newsUp) ClearToasts(); // it would cover the title
             AudioManager.Play(Sfx.Open);
             SetHudVisible(false);
             _windowTitle = title;

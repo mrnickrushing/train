@@ -69,6 +69,9 @@ no longer started: it costs money per build minute. See README → "Building for
   until no window is open and takes its turn. Never draw several at once: they used to pile up on launch.
 - The project site view (`UIRoot.Haulage.cs`) is not rebuilt on a change: `SiteHead` and `SiteCards` redraw only what changed, by a signature
   (add whatever a card shows to its `sig`), and cards keep their place while it is open.
+- How to get something: `GetMore` lists numbered steps (`StepsTo`) with have / need and a button each; the site's info row names the next one
+  (`NextStepTo`) and the HUD's next-step button walks the story order (`StoryAdvice`: make, collect, haul). The story works is the first
+  card under Build > Industry (`WorksCard`). A new way of making goods must appear in all of these.
 - Rating: `UI/UIRoot.Rate.cs` asks after the level-up at levels 6, 12 and 20 (Apple's sheet on iPhone, one small card
   on Android) through the welcome queue; Settings has a Rate button.
 
