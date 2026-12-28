@@ -65,6 +65,10 @@ no longer started: it costs money per build minute. See README → "Building for
 - Text size: `T`/`T1` on the boards draw small lettering larger than the size you pass (`UIRoot.Legible`), because a canvas unit is only about
   a third of a point on a phone. Give captions room: check a new board at `CAP_W=1794 CAP_H=828` for wrapped or cut text, and prefer fewer,
   larger cards (the Depot's are 520 wide) to more small ones.
+- Lines at the top of the screen: `Toast` answers a tap and shows at once in place of the one before; `News` (a telegram, a windfall, `S.Notify`) waits
+  until no window is open and takes its turn. Never draw several at once: they used to pile up on launch.
+- The project site view (`UIRoot.Haulage.cs`) is not rebuilt on a change: `SiteHead` and `SiteCards` redraw only what changed, by a signature
+  (add whatever a card shows to its `sig`), and cards keep their place while it is open.
 - Rating: `UI/UIRoot.Rate.cs` asks after the level-up at levels 6, 12 and 20 (Apple's sheet on iPhone, one small card
   on Android) through the welcome queue; Settings has a Rate button.
 
