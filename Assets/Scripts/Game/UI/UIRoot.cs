@@ -84,7 +84,7 @@ namespace Ironhorse.Game
         {
             S.Changed += () => _dirty = true;
             S.LeveledUp += OnLevelUp;
-            S.Notify += msg => Toast(msg, true);
+            S.Notify += News;
             S.TrainArrived += t => AudioManager.Play(Sfx.Bell, 0.5f);
             S.ContractCompleted += OnContractCompleted;
             S.ChapterCompleted += OnChapterCompleted;
@@ -139,6 +139,7 @@ namespace Ironhorse.Game
                 UpdateCoach();
             }
             UpdateWelcome();
+            TellNews();
             UpdateSiteView(wasDirty);
             UpdateMarkers();
             AnimateNextStep();
@@ -734,9 +735,28 @@ namespace Ironhorse.Game
 
         // ================================================================ toasts & popups
 
+        readonly List<string> _news = new List<string>();
+
+        /// <summary>Something happened (a telegram, a windfall, a chapter): told at the top of the screen once the map is in view, one line at a time.
+        /// Several arrive at once on launch; before, they were drawn over each other and over the open window.</summary>
+        public void News(string message) { if (!string.IsNullOrEmpty(message) && !_news.Contains(message)) _news.Add(message); }
+
+        void TellNews()
+        {
+            if (_news.Count == 0 || _toasts.childCount > 0 || WindowOpen || _welcomeCard != null || _welcome.Count > 0 || _popupLayer.Find("GetMore") != null
+                || Celebrations.Instance == null || Celebrations.Instance.Busy) return;
+            string next = _news[0];
+            _news.RemoveAt(0);
+            Toast(next, true);
+        }
+
+        void ClearToasts() { for (int i = _toasts.childCount - 1; i >= 0; i--) DestroyImmediate(_toasts.GetChild(i).gameObject); }
+
+        /// <summary>The answer to a tap: shows at once, in place of the line before it.</summary>
         public void Toast(string message, bool good)
         {
             if (string.IsNullOrEmpty(message)) return;
+            ClearToasts();
             var t = UIKit.Panel(_toasts, good ? new Color(0.13f, 0.09f, 0.06f, 0.94f) : new Color(0.55f, 0.16f, 0.1f, 0.95f), "Toast", UIKit.RoundedGrad, true);
             t.gameObject.AddComponent<Outline>().effectColor = good ? new Color(UIKit.Brass.r, UIKit.Brass.g, UIKit.Brass.b, 0.8f) : new Color(1, 0.6f, 0.5f, 0.7f);
             UIKit.HStack(t.gameObject, 0, 16, TextAnchor.MiddleCenter);
@@ -746,7 +766,6 @@ namespace Ironhorse.Game
             UIKit.Size(l.gameObject, 780, -1);
             t.gameObject.AddComponent<ToastFade>();
             if (!good) AudioManager.Play(Sfx.Error);
-            while (_toasts.childCount > 4) DestroyImmediate(_toasts.GetChild(0).gameObject);
         }
 
         /// <summary>Shows an ActionResult: green toast on success, red on failure.</summary>

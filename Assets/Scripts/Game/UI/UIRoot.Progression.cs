@@ -183,7 +183,7 @@ namespace Ironhorse.Game
             Celebrations.Instance.Confetti();
             Celebrations.Instance.Play("levelup", "Chapter " + c.Number + " Complete!", c.Title + ". The territory remembers.", force: true);
             var next = ChapterContent.Chapters.FirstOrDefault(x => x.Number == c.Number + 1);
-            if (next != null) Toast("Chapter " + next.Number + ": " + next.Title + " begins", true);
+            if (next != null) News("Chapter " + next.Number + ": " + next.Title + " begins");
         }
     }
 }

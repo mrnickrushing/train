@@ -156,7 +156,7 @@ namespace Ironhorse.Game
             if (G.Session == null || !G.Session.HasPendingPurchases || receipts == null) return;
             var got = G.Session.ReconcilePurchases(receipts);
             GameRoot.Instance.Save();
-            if (got.Count > 0 && UIRoot.Instance != null) UIRoot.Instance.Toast("Your purchase arrived. " + string.Join(" ", got), true);
+            if (got.Count > 0 && UIRoot.Instance != null) UIRoot.Instance.News("Your purchase arrived. " + string.Join(" ", got));
         }
     }
 

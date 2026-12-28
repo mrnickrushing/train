@@ -255,7 +255,7 @@ namespace Ironhorse.Game
             var def = DepthContent.Project(s.Id);
             float f = Built(s.Id);
             if (UIRoot.Instance != null && def != null)
-                UIRoot.Instance.Toast(f >= 1 ? def.Name + " is finished!" : def.Name + ": " + Mathf.RoundToInt(f * 100) + "% built", true);
+                UIRoot.Instance.News(f >= 1 ? def.Name + " is finished!" : def.Name + ": " + Mathf.RoundToInt(f * 100) + "% built");
             _animating = false;
         }
 

@@ -274,7 +274,7 @@ namespace Ironhorse.Game
                     var dest = GameDatabase.Destination(id);
                     DepartureBanner(GameSession.ShortName(sent) + " departs!", (dest != null ? "for " + dest.Name + " · " : "") + "back in " + Fmt.Time(sent.arrivesAt - S.Now));
                     int dot = r.Message.IndexOf(". ", System.StringComparison.Ordinal);
-                    if (dot > 0) Toast(r.Message.Substring(dot + 2), true); // a mystery crate rode along
+                    if (dot > 0) News(r.Message.Substring(dot + 2)); // a mystery crate rode along
                     var next = S.State.trains.Where(x => x.IsIdle && !S.HasArrived(x) && S.WagonsOf(x).Count > 0 && S.TripsLeft(x) > 0).OrderBy(x => x.platform).FirstOrDefault();
                     if (next == null) { CloseWindow(); return; }
                     _selectedTrain = next.uid;
@@ -1330,7 +1330,7 @@ namespace Ironhorse.Game
         void OnContractCompleted(ContractState c)
         {
             AudioManager.Play(Sfx.Deliver);
-            Toast(c.client + ": " + StoryDirector.ClientThanks(c.client), true);
+            News(c.client + ": " + StoryDirector.ClientThanks(c.client));
             StoryDirector.Instance.OnContract();
             var parts = c.rewardParts != null ? c.rewardParts.ToArray() : new ResourceAmount[0];
             Celebrations.Instance.Enqueue(() => RewardMoment(c.client, "Contract Complete!", c.rewardCoins, c.rewardXp, c.rewardNuggets, parts));
