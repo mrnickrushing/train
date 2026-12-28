@@ -231,8 +231,9 @@ brings what was paid for on the replaced one (`CarryPurchases`, `State.paid`). A
 
 `Core/Stories.cs` (content, tuning) and `Core/GameSession.Stories.cs`; state in `State.story`. Four seasons (The Long White, The Grand
 Exposition, High Water, The Bone Rush) take turns, 14 days each, turning over at midnight UTC for everyone at once. A season brings its own raw material (rides
-home on every train), three goods made in its **works** building, five characters' **chapters** (a chapter opens every 3 days: days 0, 3,
-6, 9, 12), medallions with a shop, a 20-tier pass (premium track for nuggets, no real money) and a **leaderboard that starts from zero
+home on every train), three goods made in its **works** building, ten **chapters** told by its two
+characters (`Stories.OpensOnDay`: days 0, 1, 2.5 ... 12; two or three deliveries each, so two short sessions a day reach the last one; each of
+the five places is used twice, five chapters apart, and the second waits for the first), medallions with a shop, a 20-tier pass (premium track for nuggets, no real money) and a **leaderboard that starts from zero
 every 3 days** (`Stories.Rounds`, `SettleStoryRound`; prizes each round). A chapter
 is a `ProjectDef` with `Season` set, so haulers, stages and pins are the haulage code's; one stage per chapter offers a choice (`Alt`,
 `ChooseStage`). **Economy**: every season's works starts at level 1

@@ -212,7 +212,7 @@ static class Program
             {
                 _seenStage[x.run + c.Def.Id] = now;
                 if (pr.done) _tale.Add(string.Format("   chapter {0}: finished {1:0} h after opening, works level {2} (durability " + S.WorksUses + "), batches so far {3}, raw left {4}, player level {5}, coins {6:#,0}",
-                    c.Index + 1, (S.StoryNow - (Stories.FirstDay + x.run * 14 + c.Index * 3) * 86400.0) / 3600, S.StoryWorksLevel, _batches, S.Amount(raw), S.Level, st.coins));
+                    c.Index + 1, (S.StoryNow - (Stories.FirstDay + x.run * Stories.SeasonDays + Stories.OpensOnDay(c.Index)) * 86400.0) / 3600, S.StoryWorksLevel, _batches, S.Amount(raw), S.Level, st.coins));
             }
         }
         var ch = S.CurrentStoryChapter;

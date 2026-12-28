@@ -356,8 +356,8 @@ namespace Ironhorse.Game
             T(head.transform, "Round " + (S.State.story.round + 1) + " of " + Stories.Rounds, 36, BGold, TextAnchor.MiddleLeft, true).horizontalOverflow = HorizontalWrapMode.Overflow;
             UIKit.Size(T1(head.transform, !S.State.settings.onlineRace ? "Every line here is run by the game. Turn on Online leaderboard in Settings to race players."
                 : !S.RaceBoardIn ? "Waiting for the telegraph. Until it answers, every other line is run by the game."
-                : rows.Any(r => r.Game) ? "Players start again from zero every " + Stories.ChapterDays + " days. Lines marked Game fill the empty places."
-                : "Every line here is a player. All start again from zero every " + Stories.ChapterDays + " days.", 26, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading).gameObject, -1, -1, 1);
+                : rows.Any(r => r.Game) ? "Players start again from zero every " + Stories.RoundDays + " days. Lines marked Game fill the empty places."
+                : "Every line here is a player. All start again from zero every " + Stories.RoundDays + " days.", 26, BLabel, TextAnchor.MiddleLeft, false, UIKit.Heading).gameObject, -1, -1, 1);
             var reset = Pill(head.transform, t => ClockIcon(t, 36), "", 28);
             var rt = reset.GetComponentInChildren<Text>();
             Action live = () => rt.text = "Resets in " + Fmt.Time(S.StoryRoundEndsIn);
@@ -447,7 +447,7 @@ namespace Ironhorse.Game
                 UIKit.Icon(hold.transform, "lock", 96);
                 T(hold.transform, def.Description, 30, BLabel, TextAnchor.MiddleCenter, false, UIKit.Heading);
                 var t = T(hold.transform, "", 36, Color.white, TextAnchor.MiddleCenter, true);
-                Action live = () => t.text = "Opens in " + Fmt.Time(S.ChapterOpensIn(c));
+                Action live = () => { double left = S.ChapterOpensIn(c); var first = S.ChapterWaitsFor(c); t.text = left > 0 || first == null ? "Opens in " + Fmt.Time(left) : "Finish chapter " + (first.Index + 1) + " first"; };
                 live(); Live(live);
                 return;
             }
@@ -525,8 +525,8 @@ namespace Ironhorse.Game
             if (!S.StoryActive || !S.State.settings.tutorialDone) return null;
             if (!string.IsNullOrEmpty(S.State.story.report)) return "report";
             if (!S.State.storySeen.Contains("season_" + S.State.story.run)) return "season";
-            var c = S.OpenChapters.LastOrDefault();
-            return c != null && c.Index > 0 && !S.State.storySeen.Contains("news_" + c.Def.Id) && !S.Progress(c.Def.Id).done ? c.Def.Id : null;
+            var c = S.OpenChapters.LastOrDefault(x => x.Index > 0 && !S.State.storySeen.Contains("news_" + x.Def.Id) && !S.Progress(x.Def.Id).done);
+            return c != null ? c.Def.Id : null;
         }
 
         void ShowStoryNews()
@@ -550,7 +550,7 @@ namespace Ironhorse.Game
                 return;
             }
             var ch = Stories.Chapter(news);
-            S.State.storySeen.Add("news_" + news);
+            foreach (var open in S.OpenChapters) if (!S.State.storySeen.Contains("news_" + open.Def.Id)) S.State.storySeen.Add("news_" + open.Def.Id); // several opened while away: one page
             NewsPage(season, "Chapter " + (ch.Index + 1), ch.Def.Name, ch.Def.Description, ch.Character, "Go", () => OpenProjectSite(news));
         }
 

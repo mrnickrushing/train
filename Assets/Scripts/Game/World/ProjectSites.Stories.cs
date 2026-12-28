@@ -6,9 +6,9 @@ using UnityEngine;
 namespace Ironhorse.Game
 {
     /// <summary>
-    /// The story season's five places in the valley, one per chapter: dressed for the season from the day the chapter
-    /// opens, growing with every delivery like the territory projects. The first and last chapters end in the season's
-    /// centrepiece (Models/Buildings/event_{season}). Rebuilt when a new season starts.
+    /// The story season's five places in the valley, each used by two chapters: dressed for the season from the day the first
+    /// opens, growing with every delivery like the territory projects; the second builds on around it. The first and last chapters
+    /// end in the season's centrepiece (Models/Buildings/event_{season}). Rebuilt when a new season starts.
     /// </summary>
     public sealed partial class ProjectSites
     {
@@ -60,8 +60,10 @@ namespace Ironhorse.Game
             string season = _storySeason.Id;
             Func<float, float, Vector3> p = (dx, dz) => At(at.x + dx, at.z + dz);
             Action<Vector3, Action<MeshBuilder>> add = (pivot, build) => s.Pieces.Add(new Piece(pivot, build));
-            bool centre = c.Index == 0 || c.Index == 4;
+            bool second = Array.Exists(_storySeason.Chapters, x => x.Site == c.Site && x.Index < c.Index), centre = c.Index == 0 || c.Index == Stories.Chapters - 1;
             if (centre) { s.DoneModel = "event_" + season; s.DoneAt = at; s.DoneYaw = 180; s.KeepPieces = Around; }
+            if (second) { SecondPhase(s, season, at, add); if (centre) s.KeepPieces = s.Pieces.Count; return s; }
+            bool leave = Array.Exists(_storySeason.Chapters, x => x.Site == c.Site && x.Index == Stories.Chapters - 1); // the last chapter's centrepiece goes in the middle here
 
             // Around the edge: supplies and lights common to every camp, with the season's own set pieces between.
             Vector3 a = p(-8.5f, -4), b = p(8.5f, -5), d = p(-8, 5.5f), e = p(8.5f, 5), f = p(-3.5f, -8.5f), g = p(4, -8.5f), mid = at;
@@ -105,6 +107,7 @@ namespace Ironhorse.Game
                     add(mid, mb => Bonfire(mb, mid + new Vector3(0, 0, -3.5f)));
                     break;
             }
+            if (leave) s.Pieces.RemoveRange(s.Pieces.Count - 2, 2);
             s.Stakes = mb =>
             {
                 Stake(mb, a); Stake(mb, b);
@@ -126,6 +129,78 @@ namespace Ironhorse.Game
                 coach.transform.rotation = Quaternion.Euler(5, 74, 6) * coach.transform.rotation;
             };
             return s;
+        }
+
+        /// <summary>Level ground round a place, clear of track, roads and water and of what already stands: the nearest to where it is wanted.</summary>
+        static Vector3 FreeGround(Vector3 at, float dx, float dz, List<Vector3> taken)
+        {
+            Vector3 best = Vector3.zero;
+            float near = float.MaxValue, h = GY(at.x, at.z);
+            for (int k = 0; k < 90; k++)
+            {
+                float r = 12.5f + k / 30 * 1.7f, a = k % 30 * Mathf.PI / 15, x = at.x + Mathf.Cos(a) * r, z = at.z + Mathf.Sin(a) * r, d;
+                float far = (x - at.x - dx) * (x - at.x - dx) + (z - at.z - dz) * (z - at.z - dz);
+                if (far >= near) continue;
+                if (HaulRoutes.Blocks(x, z) || DestinationRoutes.Distance(x, z) < 7 || Mathf.Abs(z - WorldLayout.MainZ) < 9 || WorldLayout.ScenicLoop.SqrDistanceXZ(x, z) < 7 * 7) continue;
+                if (Cutoff.SqrDistanceXZ(x, z) < 8 * 8 || WireRoute.SqrDistanceXZ(x, z) < 5 * 5 || taken.Exists(t => (t.x - x) * (t.x - x) + (t.z - z) * (t.z - z) < 5.5f * 5.5f)) continue;
+                bool level = true;
+                for (int c = 0; c < 4 && level; c++)
+                {
+                    float px = x + (c % 2 == 0 ? 3 : -3), pz = z + (c < 2 ? 3 : -3);
+                    level = Mathf.Abs(GY(px, pz) - h) < 1.6f && ValleyTerrain.WaterMask(px, pz, out d) < 0.02f;
+                }
+                if (!level) continue;
+                near = far;
+                best = At(x, z);
+            }
+            if (best == Vector3.zero) best = At(at.x + dx * 0.4f, at.z - 7); // no room round it: between the first ring's pieces
+            taken.Add(best);
+            return best;
+        }
+
+        /// <summary>What the later chapter adds at a place that has been built on: a ring outside the first one, on whatever ground is free there.</summary>
+        void SecondPhase(Site s, string season, Vector3 at, Action<Vector3, Action<MeshBuilder>> add)
+        {
+            var taken = new List<Vector3>();
+            Vector3 a = FreeGround(at, -14, -3, taken), b = FreeGround(at, 14, -3, taken), d = FreeGround(at, -11, -10, taken), e = FreeGround(at, 11, -10, taken), f = FreeGround(at, -4, -14, taken), g = FreeGround(at, 4, -14, taken);
+            Func<Vector3, float, float, Vector3> by = (o, x, z) => At(o.x + x, o.z + z);
+            switch (season)
+            {
+                case "expo":
+                    add(d, mb => Pavilion(mb, d, 2.2f, 2.2f, Palette.PaintBlue));
+                    add(e, mb => Pavilion(mb, e, 2.2f, 2.2f, Palette.PaintRed));
+                    add(a, mb => { FlagPole(mb, a, 9); Crates(mb, by(a, 1.5f, -1)); });
+                    add(b, mb => { FlagPole(mb, b, 9); Barrels(mb, by(b, 1.5f, -1)); });
+                    add(f, mb => Awning(mb, f, 0));
+                    add(g, mb => { Awning(mb, g, 0); Lantern(mb, by(g, 2.6f, 0)); });
+                    break;
+                case "highwater":
+                    add(d, mb => Sandbags(mb, d, 70, 6));
+                    add(e, mb => Sandbags(mb, e, 110, 6));
+                    add(a, mb => Skiff(mb, a, 80));
+                    add(b, mb => { Awning(mb, b, 0); Lantern(mb, by(b, 2.6f, 0)); });
+                    add(f, mb => BrickPile(mb, f));
+                    add(g, mb => { Bonfire(mb, g); Barrels(mb, by(g, 2, 1)); });
+                    break;
+                case "bonerush":
+                    add(d, mb => { Awning(mb, d, 0); Lantern(mb, by(d, 2.6f, 0)); });
+                    add(e, mb => Scaffold(mb, e));
+                    add(a, mb => Drift(mb, a, 0.7f, DugEarth));
+                    add(b, mb => Crates(mb, b));
+                    add(f, mb => Sacks(mb, f));
+                    add(g, mb => LogPile(mb, g));
+                    break;
+                default: // whiteout
+                    add(d, mb => { Awning(mb, d, 0); Lantern(mb, by(d, 2.6f, 0)); });
+                    add(e, mb => LogPile(mb, e));
+                    add(a, mb => { Drift(mb, a, 0.7f); FlagPole(mb, by(a, 2, -2), 8); });
+                    add(b, mb => { Awning(mb, b, 0); Lantern(mb, by(b, 2.6f, 0)); });
+                    add(f, mb => Bonfire(mb, f));
+                    add(g, mb => Crates(mb, g));
+                    break;
+            }
+            s.Stakes = mb => { Stake(mb, d); Stake(mb, e); };
+            s.Camp = mb => { Stake(mb, by(d, 2.5f, -2)); Stake(mb, by(e, 2.5f, -2)); };
         }
 
         // ================================================================ set pieces

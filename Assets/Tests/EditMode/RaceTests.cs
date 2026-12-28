@@ -114,7 +114,7 @@ namespace Ironhorse.Tests
             _clock.Now -= 40 * Day;
             var offline = new GameSession(_s.State, _clock);
             offline.Tick();
-            Assert.AreEqual(2, offline.OpenChapters.Count());
+            Assert.AreEqual(4, offline.OpenChapters.Count());
             Assert.AreEqual(1, offline.State.story.round);
         }
 
@@ -125,7 +125,7 @@ namespace Ironhorse.Tests
         {
             var most = new[] { 150, 190, 230, 270, 400 }; // mostRenown in Tools/ridership/worker.js
             foreach (var c in Stories.Seasons.SelectMany(s => s.Chapters))
-                Assert.LessOrEqual(c.Def.Stages.Sum(st => st.Renown), most[c.Index], c.Def.Id);
+                Assert.LessOrEqual(c.Def.Stages.Sum(st => st.Renown), most[c.Index / 2], c.Def.Id);
         }
 
         [Test]

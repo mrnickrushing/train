@@ -105,9 +105,9 @@ test("a full board stays full when an older one loses a line", async () => {
 
 test("the rounds and the most a round can earn are the game's own (Stories.cs)", async () => {
   const cs = readFileSync(new URL("../../../Assets/Scripts/Core/Stories.cs", import.meta.url), "utf8");
-  assert.match(cs, /SeasonDays = 14, ChapterDays = 3/);
+  assert.match(cs, /SeasonDays = 14, RoundDays = 3/);
   assert.match(cs, /FirstDay = 20814;/);
-  assert.match(cs, /st\.Renown = 30 \+ 10 \* index \+ 5 \* s;/);   // per chapter 150, 190, 230, 270, 400 (RaceTests checks)
+  assert.match(cs, /RoundRenown = \{ 150, 190, 230, 270, 400 \};/);   // two chapters a round (StoryTests adds them up)
   clock = FIRST + 13 * DAY;
   assert.equal((await file(1, 1240, { round: 4 })).open, true);
 });
