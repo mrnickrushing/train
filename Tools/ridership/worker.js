@@ -86,17 +86,16 @@ async function plays(request, env) {
   const test = body.test === 1 || body.test === true ? 1 : 0;
   const country = typeof request.cf?.country === "string" && /^[A-Z]{2}$/.test(request.cf.country) ? request.cf.country : null;
   const today = new Date(now * 1000).toISOString().slice(0, 10);
-  const filed = await env.DB.prepare("SELECT n FROM day_share WHERE day = ?").bind(today).first();
-  if (filed && filed.n >= DAY_SHARE) return reply(429, { error: "full for today" });   // the game keeps them and sends them later
+  // Room is taken before the events are filed, in one statement, so batches that overlap can't go past the share.
+  const room = await env.DB.prepare("INSERT INTO day_share (day, n) VALUES (?1, ?2) ON CONFLICT (day) DO UPDATE SET n = n + ?2 WHERE n + ?2 <= ?3 RETURNING n")
+    .bind(today, events.length, DAY_SHARE).first();
+  if (!room) return reply(429, { error: "full for today" });   // the game keeps them and sends them later
   const insert = env.DB.prepare(
     // A phone that never heard the answer sends the same batch again: what is already here stays as it is.
     "INSERT INTO plays (player, name, at, day, os, version, test, country, level, minutes, detail) SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11 " +
     "WHERE NOT EXISTS (SELECT 1 FROM plays WHERE player = ?1 AND at = ?3 AND name = ?2 AND level IS ?9 AND minutes IS ?10 AND detail IS ?11)"
   );
-  await env.DB.batch([
-    ...events.map((e) => insert.bind(body.player, e.name, e.at, e.day, os, version, test, country, e.level, e.minutes, e.detail)),
-    env.DB.prepare("INSERT INTO day_share (day, n) VALUES (?1, ?2) ON CONFLICT (day) DO UPDATE SET n = n + ?2").bind(today, events.length),
-  ]);
+  await env.DB.batch(events.map((e) => insert.bind(body.player, e.name, e.at, e.day, os, version, test, country, e.level, e.minutes, e.detail)));
   return reply(200, { stored: events.length });
 }
 

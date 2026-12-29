@@ -49,9 +49,12 @@ test("a day's share of events, then no more until tomorrow", async () => {
   db.exec("DELETE FROM plays; DELETE FROM day_share");
   assert.equal((await send([{ name: "level.up", at, level: 2 }, { name: "level.up", at, level: 3 }])).status, 200);
   assert.equal(db.prepare("SELECT n FROM day_share WHERE day = ?").get(today).n, 2);
-  db.prepare("UPDATE day_share SET n = 3000").run();
-  assert.equal((await send([{ name: "level.up", at, level: 4 }])).status, 429);
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM plays").get().n, 2);
+  db.prepare("UPDATE day_share SET n = 2999").run();
+  assert.equal((await send([{ name: "level.up", at, level: 4 }, { name: "level.up", at, level: 5 }])).status, 429);   // two don't fit in one
+  const rush = await Promise.all([6, 7, 8, 9].map(level => send([{ name: "level.up", at, level }])));
+  assert.deepEqual(rush.map(r => r.status).sort(), [200, 429, 429, 429]);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM plays").get().n, 3);
+  assert.equal(db.prepare("SELECT n FROM day_share WHERE day = ?").get(today).n, 3000);
   db.prepare("UPDATE day_share SET day = '2020-01-01'").run();
   assert.equal((await send([{ name: "level.up", at, level: 4 }])).status, 200);
 });
