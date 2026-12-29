@@ -45,3 +45,6 @@ CREATE TABLE IF NOT EXISTS race (
 );
 CREATE INDEX IF NOT EXISTS race_board  ON race (run, round, test, grp, score);
 CREATE INDEX IF NOT EXISTS race_player ON race (player);
+
+-- How many events the statistics took today (worker.js DAY_SHARE): one row per UTC day, old ones pruned.
+CREATE TABLE IF NOT EXISTS day_share (day TEXT PRIMARY KEY, n INTEGER NOT NULL) WITHOUT ROWID;

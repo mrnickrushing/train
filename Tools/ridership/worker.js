@@ -38,6 +38,9 @@ const EVENT_NAMES = new Set([
 const MAX_BODY = 24 * 1024;
 const MAX_EVENTS = 60;
 const KEEP_DAYS = 400;
+// All the games' servers share one Cloudflare account and its free daily allowance of database writes, so the statistics
+// take at most this many events a day (many times what players send) and leave the rest to the leaderboard and sign-in.
+const DAY_SHARE = 3000;
 const PLAYER = /^[0-9a-f]{64}$/;
 const DETAIL = /^[A-Za-z0-9_.:\-]{1,64}$/;
 const VERSION = /^[0-9A-Za-z.\-]{1,20}$/;
@@ -82,13 +85,18 @@ async function plays(request, env) {
 
   const test = body.test === 1 || body.test === true ? 1 : 0;
   const country = typeof request.cf?.country === "string" && /^[A-Z]{2}$/.test(request.cf.country) ? request.cf.country : null;
+  const today = new Date(now * 1000).toISOString().slice(0, 10);
+  const filed = await env.DB.prepare("SELECT n FROM day_share WHERE day = ?").bind(today).first();
+  if (filed && filed.n >= DAY_SHARE) return reply(429, { error: "full for today" });   // the game keeps them and sends them later
   const insert = env.DB.prepare(
     // A phone that never heard the answer sends the same batch again: what is already here stays as it is.
     "INSERT INTO plays (player, name, at, day, os, version, test, country, level, minutes, detail) SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11 " +
     "WHERE NOT EXISTS (SELECT 1 FROM plays WHERE player = ?1 AND at = ?3 AND name = ?2 AND level IS ?9 AND minutes IS ?10 AND detail IS ?11)"
   );
-  await env.DB.batch(events.map((e) =>
-    insert.bind(body.player, e.name, e.at, e.day, os, version, test, country, e.level, e.minutes, e.detail)));
+  await env.DB.batch([
+    ...events.map((e) => insert.bind(body.player, e.name, e.at, e.day, os, version, test, country, e.level, e.minutes, e.detail)),
+    env.DB.prepare("INSERT INTO day_share (day, n) VALUES (?1, ?2) ON CONFLICT (day) DO UPDATE SET n = n + ?2").bind(today, events.length),
+  ]);
   return reply(200, { stored: events.length });
 }
 
@@ -337,6 +345,7 @@ async function raceLeave(request, env) {
 async function prune(env) {
   const cutoff = Math.floor(Date.now() / 1000) - KEEP_DAYS * 86400;
   await env.DB.prepare("DELETE FROM plays WHERE at < ?").bind(cutoff).run();
+  await env.DB.prepare("DELETE FROM day_share WHERE day < ?").bind(new Date(Date.now() - 86400e3).toISOString().slice(0, 10)).run();
   await env.DB.prepare("DELETE FROM race WHERE run < ?").bind(roundNow(unixNow()).run - 4).run();   // two months of boards
 }
 
